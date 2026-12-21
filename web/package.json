@@ -1,0 +1,13 @@
+{
+  "name": "mollang-viewer",
+  "private": true,
+  "version": "1.0.0",
+  "description": "2.5D 말랑 인형 키링 몰랑이 뷰어 (Three.js)",
+  "scripts": {
+    "build": "npm run build:viewer && npm run build:play",
+    "build:viewer": "esbuild src/main.js --bundle --format=iife --minify --loader:.glb=binary --outfile=dist/app.js",
+    "build:play": "esbuild src/play.js --bundle --format=iife --minify --loader:.glb=binary --outfile=dist/play.js"
+  },
+  "dependencies": { "three": "0.187.0" },
+  "devDependencies": { "esbuild": "^0.28.2" }
+}

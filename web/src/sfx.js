@@ -1,0 +1,179 @@
+// 에너지 효과음: 파일 없이 Web Audio로 직접 합성
+// 브라우저 정책상 첫 키 입력이나 클릭 뒤에 소리가 켜집니다.
+
+const SCALES = {
+  major: [0, 2, 4, 7, 9, 12, 14, 16],
+  minor: [0, 3, 5, 7, 10, 12, 15, 17],
+};
+// 기운별 음색
+export const VOICES = {
+  heart: { wave: 'triangle', base: 523.25, scale: 'major', sweep: 1200, sparkle: 0.09 },
+  bubble: { wave: 'sine', base: 392.0, scale: 'major', sweep: 700, sparkle: 0.07, bubbly: true },
+  star: { wave: 'square', base: 783.99, scale: 'major', sweep: 2200, sparkle: 0.045 },
+  leaf: { wave: 'sine', base: 440.0, scale: 'major', sweep: 900, sparkle: 0.1 },
+  diamond: { wave: 'sawtooth', base: 329.63, scale: 'minor', sweep: 1500, sparkle: 0.08 },
+};
+
+export function createSfx() {
+  let ctx = null, master = null, noiseBuf = null;
+  let muted = false;
+
+  function ensure() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 0.55;
+      const comp = ctx.createDynamicsCompressor();
+      master.connect(comp).connect(ctx.destination);
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  const env = (g, t, a, peak, d) => {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+  };
+
+  function tone(freq, { wave = 'sine', at = 0, attack = 0.01, dur = 0.3, vol = 0.2, to = null, filter = null } = {}) {
+    if (!ctx) return;
+    const t = ctx.currentTime + at;
+    const o = ctx.createOscillator();
+    o.type = wave;
+    o.frequency.setValueAtTime(freq, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t + attack + dur);
+    const g = ctx.createGain();
+    env(g, t, attack, vol, dur);
+    let node = o;
+    if (filter) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = filter; node.connect(f); node = f; }
+    node.connect(g).connect(master);
+    o.start(t);
+    o.stop(t + attack + dur + 0.05);
+  }
+
+  function noise({ at = 0, dur = 0.5, vol = 0.2, type = 'bandpass', from = 400, to = 3000, q = 1.2, attack = 0.05 } = {}) {
+    if (!ctx) return;
+    const t = ctx.currentTime + at;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(from, t);
+    f.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = ctx.createGain();
+    env(g, t, attack, vol, dur);
+    src.connect(f).connect(g).connect(master);
+    src.start(t);
+    src.stop(t + attack + dur + 0.05);
+  }
+
+  const note = (v, step) => v.base * Math.pow(2, SCALES[v.scale][step % SCALES[v.scale].length] / 12 + Math.floor(step / SCALES[v.scale].length));
+
+  return {
+    unlock: ensure,
+    setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.55; },
+    get muted() { return muted; },
+
+    // 기운 구슬 등장: 맑은 두 음
+    appear(shape) {
+      if (!ensure()) return;
+      const v = VOICES[shape];
+      tone(note(v, 0) / 2, { wave: 'sine', dur: 0.6, vol: 0.12 });
+      tone(note(v, 4) / 2, { wave: 'sine', at: 0.12, dur: 0.8, vol: 0.1 });
+    },
+    // 닿음: 반짝 올라가는 아르페지오
+    touch(shape) {
+      if (!ensure()) return;
+      const v = VOICES[shape];
+      [0, 2, 4, 5].forEach((s, i) => tone(note(v, s), { wave: v.wave, at: i * 0.06, dur: 0.25, vol: v.wave === 'square' || v.wave === 'sawtooth' ? 0.05 : 0.13, filter: 5000 }));
+    },
+    // 퍼짐: 휙 하고 퍼지는 바람
+    spread(shape) {
+      if (!ensure()) return;
+      noise({ dur: 0.55, vol: 0.22, from: 2500, to: 500, q: 0.8, attack: 0.02 });
+      tone(VOICES[shape].base / 4, { wave: 'sine', dur: 0.5, vol: 0.18, to: VOICES[shape].base / 8 });
+    },
+    // 회오리: 올라가는 바람 + 떨리는 음 + 색마다 다른 반짝이
+    swirl(shape, seconds = 2.8) {
+      if (!ensure()) return;
+      const v = VOICES[shape];
+      noise({ dur: seconds, vol: 0.2, from: 300, to: v.sweep * 2, q: 2.5, attack: 0.4 });
+      const t = ctx.currentTime;
+      const o = ctx.createOscillator();
+      o.type = v.wave;
+      o.frequency.setValueAtTime(v.base / 2, t);
+      o.frequency.exponentialRampToValueAtTime(v.base * 1.5, t + seconds);
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 7;
+      const lfoGain = ctx.createGain(); lfoGain.gain.value = v.base * 0.03;
+      lfo.connect(lfoGain).connect(o.frequency);
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2400;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v.wave === 'sine' || v.wave === 'triangle' ? 0.09 : 0.035, t + 0.6);
+      g.gain.setValueAtTime(v.wave === 'sine' || v.wave === 'triangle' ? 0.09 : 0.035, t + seconds - 0.4);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+      o.connect(f).connect(g).connect(master);
+      o.start(t); lfo.start(t);
+      o.stop(t + seconds + 0.05); lfo.stop(t + seconds + 0.05);
+      // 반짝이: 점점 높아지는 음들
+      const n = Math.round(seconds / v.sparkle);
+      for (let i = 0; i < n; i++) {
+        const step = Math.floor((i / n) * 8) + Math.floor(Math.random() * 3);
+        const at = i * v.sparkle + Math.random() * 0.03;
+        if (v.bubbly) tone(note(v, step), { wave: 'sine', at, dur: 0.09, vol: 0.06, to: note(v, step) * 1.6 });
+        else tone(note(v, step) * 2, { wave: v.wave === 'sawtooth' ? 'triangle' : v.wave, at, dur: 0.12, vol: v.wave === 'square' ? 0.018 : 0.04, filter: 6000 });
+      }
+    },
+    // 사라짐: 스르르 내려가는 음
+    fade(shape) {
+      if (!ensure()) return;
+      const v = VOICES[shape];
+      tone(v.base, { wave: 'sine', dur: 0.5, vol: 0.1, to: v.base / 3 });
+      noise({ dur: 0.4, vol: 0.08, from: 3000, to: 800, q: 1 });
+    },
+    // 홀이 채워질 때: 칸마다 한 음씩 올라가는 종소리
+    fill(index, shape) {
+      if (!ensure()) return;
+      const v = VOICES[shape] || VOICES.heart;
+      const f = 523.25 * Math.pow(2, [0, 2, 4, 7, 9][index % 5] / 12);
+      tone(f, { wave: 'sine', dur: 0.9, vol: 0.16, attack: 0.005 });
+      tone(f * 2, { wave: 'sine', at: 0.01, dur: 0.6, vol: 0.05, attack: 0.005 });
+      tone(f * 3, { wave: v.wave === 'square' ? 'triangle' : 'sine', at: 0.02, dur: 0.35, vol: 0.03 });
+    },
+    // 문 열림: 화음 아르페지오 + 낮은 바람
+    doorOpen() {
+      if (!ensure()) return;
+      [261.63, 329.63, 392.0, 523.25, 659.25, 783.99].forEach((f, i) => tone(f, { wave: 'triangle', at: i * 0.09, dur: 1.4 - i * 0.1, vol: 0.09 }));
+      tone(130.81, { wave: 'sine', dur: 1.6, vol: 0.18, attack: 0.2 });
+      noise({ dur: 1.4, vol: 0.12, from: 200, to: 1800, q: 1.5, attack: 0.3 });
+    },
+    // 문으로 들어감: 위로 빨려 올라가는 소리
+    enter() {
+      if (!ensure()) return;
+      noise({ dur: 1.1, vol: 0.22, from: 400, to: 6000, q: 2, attack: 0.2 });
+      tone(220, { wave: 'sine', dur: 1.1, vol: 0.14, to: 1760, attack: 0.1 });
+      [0, 4, 7, 12, 16].forEach((st, i) => tone(523.25 * Math.pow(2, st / 12), { wave: 'sine', at: 0.3 + i * 0.1, dur: 0.4, vol: 0.06 }));
+    },
+    // 공 부딪힘: 통! (작은 공일수록 높게)
+    bonk(strength = 0.6, radius = 0.2) {
+      if (!ensure()) return;
+      const f = 300 * (0.2 / radius);
+      tone(f, { wave: 'sine', dur: 0.14, vol: 0.22 * strength, to: f * 0.55, attack: 0.003 });
+      tone(f * 2.4, { wave: 'triangle', dur: 0.05, vol: 0.05 * strength, attack: 0.002 });
+    },
+    // 뚝 착지: 말랑한 '뽁'
+    thud(strength = 1) {
+      if (!ensure()) return;
+      tone(190, { wave: 'sine', dur: 0.22, vol: 0.4 * strength, to: 55, attack: 0.005 });
+      noise({ dur: 0.12, vol: 0.12 * strength, type: 'lowpass', from: 900, to: 200, q: 0.7, attack: 0.005 });
+      tone(620, { wave: 'triangle', at: 0.02, dur: 0.08, vol: 0.05 * strength, to: 380 });
+    },
+  };
+}

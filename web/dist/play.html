@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>몰랑이 · 기운을 모아 문을 열어요</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1f1a35; color: #f4eeff;
+    font-family: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", system-ui, sans-serif; overflow: hidden; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hud { position: fixed; left: 16px; top: 16px; padding: 12px 14px; width: 230px;
+    background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 14px; box-shadow: 4px 4px 0 #0e0b1c; }
+  h1 { font-size: 17px; margin: 0 0 6px; }
+  .keys { font-size: 12.5px; line-height: 1.7; opacity: .55; transition: opacity .4s; }
+  body.can-play .keys { opacity: 1; }
+  kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1.5px solid #c9b8ff; border-radius: 5px;
+    font: 700 11px system-ui; text-align: center; background: #3a3163; }
+  label { display: flex; gap: 6px; align-items: center; font-size: 12.5px; margin-top: 8px; }
+  button { margin-top: 8px; font: inherit; font-size: 12.5px; padding: 5px 10px; color: #2a2347; background: #e8dcff;
+    border: 2px solid #0e0b1c; border-radius: 8px; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #ffd59e; outline-offset: 2px; }
+  #status { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); padding: 8px 16px;
+    background: #fffaf0; color: #3a2a2e; border: 2px solid #3a2a2e; border-radius: 999px; font-weight: 700; font-size: 15px;
+    box-shadow: 3px 3px 0 #0e0b1c; white-space: nowrap; }
+  a { color: #c9b8ff; font-size: 12px; }
+  .speed { display: flex; align-items: center; gap: 6px; font-size: 12.5px; margin-top: 8px; }
+  .speed button { margin: 0; padding: 3px 10px; font-weight: 700; }
+  .speed button[aria-pressed="true"] { background: #ffd59e; box-shadow: 0 0 0 2px #fff inset; }
+  .hint-key { opacity: .7; }
+  body.fast .level::after { content: ' · x2'; color: #ffd59e; }
+  .level { font-size: 12.5px; color: #ffd59e; font-weight: 700; margin: -2px 0 6px; }
+  #holes { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; padding: 10px 16px;
+    background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 999px; box-shadow: 3px 3px 0 #0e0b1c; }
+  .hole { --c: transparent; width: 30px; height: 30px; border-radius: 50%; background: #0e0b1c;
+    box-shadow: inset 0 3px 6px #000c, 0 0 0 2px #c9b8ff55; transition: background .3s, box-shadow .3s; }
+  .hole.filled { background: radial-gradient(circle at 35% 35%, #fff 0 18%, var(--c) 45%); box-shadow: 0 0 14px var(--c), 0 0 0 2px #fff;
+    animation: pop .5s cubic-bezier(.3,1.8,.5,1); }
+  @keyframes pop { from { transform: scale(.3); } to { transform: scale(1); } }
+  #banner { position: fixed; top: 22%; left: 0; right: 0; text-align: center; font-size: 30px; font-weight: 900; color: #fff;
+    text-shadow: 0 3px 0 #0e0b1c, 0 0 18px #0008; opacity: 0; pointer-events: none; }
+  #banner.show { animation: banner 3.2s ease forwards; }
+  @keyframes banner { 0% { opacity: 0; transform: translateY(10px); } 15%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  #fade { position: fixed; inset: 0; background: #fffdf6; opacity: 0; pointer-events: none; transition: opacity .8s ease; }
+  #fade.on { opacity: 1; transition-duration: .9s; }
+  @media (prefers-reduced-motion: reduce) { .hole.filled, #banner.show { animation: none; opacity: 1; } }
+  .auto-note { font-size: 12px; margin-top: 6px; opacity: .75; }
+  body.auto .auto-note { opacity: 1; color: #ffd59e; font-weight: 700; }
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="의문의 공간에 떨어진 몰랑이"></canvas>
+<div class="hud">
+  <h1>몰랑이</h1>
+  <div id="level" class="level">공간 1</div>
+  <div class="keys">
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기 (방향키도 돼요)<br />
+    <kbd>Space</kbd> 꾹 &nbsp; <kbd>R</kbd> 다시 떨어지기<br />
+    <kbd>Z</kbd> 누르는 동안 멀리 둘러보기
+  </div>
+  <div class="auto-note">3초 동안 손을 떼면 몰랑이가 스스로 기운을 모으고 문으로 들어가요</div>
+  <div class="speed" role="group" aria-label="게임 속도">속도
+    <button data-speed="1" aria-pressed="true">x1</button><button data-speed="2" aria-pressed="false">x2</button>
+    <span class="hint-key"><kbd>X</kbd></span>
+  </div>
+  <label><input type="checkbox" id="sound" checked /> 소리 (키를 누르거나 클릭하면 켜져요)</label>
+  <label><input type="checkbox" id="stepped" checked /> 컷 애니메이션 (초당 12장)</label>
+  <button id="again">이 공간 다시</button> <button id="restart">처음 공간부터</button>
+  <div style="margin-top:8px"><a href="index.html">← 캐릭터 뷰어</a></div>
+</div>
+<div id="holes" aria-label="기운 홀 5개">
+  <span class="hole"></span><span class="hole"></span><span class="hole"></span><span class="hole"></span><span class="hole"></span>
+</div>
+<div id="banner" aria-live="polite"></div>
+<div id="fade"></div>
+<div id="status" role="status" aria-live="polite">…</div>
+<script src="play.js"></script>
+</body>
+</html>

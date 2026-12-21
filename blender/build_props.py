@@ -1,0 +1,335 @@
+"""공간에 놓이는 소품 전부(선물상자, 보석, 도넛, 피라미드, 행성, 수정, 별, 구름, 선인장, 나무, 버섯,
+산호, 사탕, 막대사탕, 눈사람, 전나무, 비치볼, 문)를 만드는 Blender 스크립트.
+실행: blender -b -P build_props.py -- <출력폴더>
+- 소품마다 최상위 빈 오브젝트 이름이 prop_<종류> 입니다. 게임은 이 이름으로 찾아 복제합니다.
+- 재질 이름 Prop_c0 / Prop_c1 / Prop_c2 는 게임에서 공간 색으로 물들이는 자리입니다.
+- 문(prop_door)의 door_hinge 는 경첩 축이라 게임에서 돌려 문을 엽니다."""
+import bpy, bmesh, math, os, sys, random
+from mathutils import Vector, Matrix, Euler
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from toon_materials import toon_material, outline_material, srgb_to_lin
+
+OUT = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else os.path.dirname(os.path.abspath(__file__))
+random.seed(7)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+OUTLINE = outline_material()
+
+# 미리보기 색 (c0~c2는 게임에서 공간 색으로 바뀜)
+COLORS = {
+    'c0': (1.0, 0.7, 0.78), 'c1': (0.66, 0.9, 0.81), 'c2': (1.0, 0.84, 0.62),
+    'white': (1, 1, 1), 'cream': (1.0, 0.95, 0.85), 'dough': (0.91, 0.72, 0.47), 'trunk': (0.48, 0.32, 0.21),
+    'green': (0.44, 0.68, 0.36), 'pine': (0.25, 0.48, 0.36), 'red': (0.91, 0.45, 0.35), 'yellow': (1.0, 0.89, 0.43),
+    'orange': (1.0, 0.6, 0.24), 'coal': (0.2, 0.18, 0.2), 'pink': (1.0, 0.56, 0.69), 'blue': (0.5, 0.8, 1.0),
+    'frame': (0.91, 0.86, 1.0), 'panel': (0.56, 0.5, 0.82), 'panel2': (0.47, 0.41, 0.72), 'gold': (1.0, 0.83, 0.43),
+    'eye': (0.18, 0.13, 0.15), 'blush': (1.0, 0.6, 0.65), 'sand': (0.95, 0.8, 0.55),
+}
+FLAT = {'eye', 'blush'}
+_mats = {}
+def M(key):
+    if key not in _mats:
+        _mats[key] = toon_material(f'Prop_{key}', COLORS[key], flat=key in FLAT, fuzz=0.6, grain=0.5)
+    return _mats[key]
+
+def select_only(o):
+    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o
+
+def finish(o, key, parent, subsurf=2, outline=0.006, smooth=True, bevel=0.0):
+    select_only(o)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    o.data.materials.clear(); o.data.materials.append(M(key))
+    for p in o.data.polygons: p.use_smooth = smooth
+    if bevel:
+        b = o.modifiers.new('Bevel', 'BEVEL'); b.width = bevel; b.segments = 3; b.limit_method = 'NONE'
+    if subsurf:
+        s = o.modifiers.new('Subsurf', 'SUBSURF'); s.levels = subsurf; s.render_levels = subsurf
+    if not outline or key in FLAT:
+        o['no_outline'] = 1  # 게임에서도 외곽선 없이
+    if outline and key not in FLAT:
+        o.data.materials.append(OUTLINE)
+        sol = o.modifiers.new('Outline', 'SOLIDIFY'); sol.thickness = outline; sol.offset = 1
+        sol.use_flip_normals = True; sol.material_offset = 1; sol.use_rim = False
+    o.parent = parent
+    return o
+
+def prim(kind, name, parent, key, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), **kw):
+    ops = bpy.ops.mesh
+    if kind == 'sphere': ops.primitive_uv_sphere_add(segments=kw.pop('seg', 24), ring_count=kw.pop('rings', 14), radius=1)
+    elif kind == 'ico': ops.primitive_ico_sphere_add(subdivisions=kw.pop('sub', 1), radius=1)
+    elif kind == 'cyl': ops.primitive_cylinder_add(vertices=kw.pop('verts', 24), radius=1, depth=2)
+    elif kind == 'cone': ops.primitive_cone_add(vertices=kw.pop('verts', 24), radius1=1, radius2=kw.pop('r2', 0), depth=2)
+    elif kind == 'cube': ops.primitive_cube_add(size=2)
+    elif kind == 'torus': ops.primitive_torus_add(major_radius=kw.pop('R', 1), minor_radius=kw.pop('r', 0.3), major_segments=kw.pop('ms', 32), minor_segments=kw.pop('ns', 12))
+    o = bpy.context.active_object
+    o.name = name; o.data.name = name
+    o.scale = scale; o.rotation_euler = rot
+    finish(o, key, parent, **kw)
+    o.location = loc
+    return o
+
+def bm_obj(name, bm, parent, key, loc=(0, 0, 0), **kw):
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); scene.collection.objects.link(o)
+    finish(o, key, parent, **kw); o.location = loc
+    return o
+
+def tube(name, pts, radius, parent, key, taper=0.0, **kw):
+    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'
+    cu.bevel_depth = radius; cu.bevel_resolution = 3; cu.use_fill_caps = True
+    sp = cu.splines.new('NURBS'); sp.points.add(len(pts) - 1)
+    for i, p in enumerate(pts):
+        sp.points[i].co = (*p, 1); sp.points[i].radius = 1 - taper * i / max(len(pts) - 1, 1)
+    sp.use_endpoint_u = True; sp.order_u = min(4, len(pts)); sp.resolution_u = 8
+    o = bpy.data.objects.new(name, cu); scene.collection.objects.link(o)
+    select_only(o); bpy.ops.object.convert(target='MESH'); o = bpy.context.active_object
+    finish(o, key, parent, subsurf=kw.pop('subsurf', 0), **kw)
+    return o
+
+def join_remesh(objs, name, key, parent, voxel=0.02):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in objs:
+        o.modifiers.clear(); o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    o = bpy.context.active_object; o.name = name; o.data.name = name
+    r = o.modifiers.new('Remesh', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = voxel
+    select_only(o); bpy.ops.object.modifier_apply(modifier='Remesh')
+    d = o.modifiers.new('Decimate', 'DECIMATE'); d.ratio = 0.3  # 게임용으로 가볍게
+    bpy.ops.object.modifier_apply(modifier='Decimate')
+    o.parent = None
+    return finish(o, key, parent, subsurf=1)
+
+ROOTS = []
+def root(kind, i):
+    e = bpy.data.objects.new(f'prop_{kind}', None); scene.collection.objects.link(e)
+    e.location = ((i % 6) * 1.25, (i // 6) * 1.6, 0)
+    ROOTS.append(e)
+    return e
+
+def face(parent, x, z, y, scale=1.0):
+    """작은 눈 두 개와 볼터치 (앞쪽 -Y)"""
+    for s in (1, -1):
+        prim('sphere', 'face_eye', parent, 'eye', loc=(0.055 * s * scale, y, z), scale=(0.018 * scale, 0.008, 0.024 * scale), subsurf=0, seg=12, rings=8)
+        prim('sphere', 'face_blush', parent, 'blush', loc=(0.1 * s * scale, y + 0.002, z - 0.03 * scale), scale=(0.024 * scale, 0.005, 0.013 * scale), subsurf=0, seg=12, rings=8)
+
+i = 0
+# ── 선물상자 (box)
+r = root('box', i); i += 1
+prim('cube', 'gift_box', r, 'c0', scale=(0.2, 0.2, 0.2), subsurf=0, smooth=False, bevel=0.03)
+prim('cube', 'gift_band_a', r, 'c1', scale=(0.205, 0.045, 0.205), subsurf=0, smooth=False, bevel=0.01, outline=0.004)
+prim('cube', 'gift_band_b', r, 'c1', scale=(0.045, 0.205, 0.205), subsurf=0, smooth=False, bevel=0.01, outline=0.004)
+for s in (1, -1):
+    prim('torus', 'gift_bow', r, 'c1', loc=(0.06 * s, 0, 0.24), rot=(math.pi / 2, 0.5 * s, 0), scale=(1, 1, 0.8), R=0.06, r=0.022, subsurf=1)
+prim('sphere', 'gift_knot', r, 'c1', loc=(0, 0, 0.215), scale=(0.035, 0.035, 0.03), subsurf=1)
+
+# ── 보석 (ico)
+r = root('ico', i); i += 1
+prim('ico', 'gem', r, 'c0', scale=(0.27, 0.27, 0.34), subsurf=0, smooth=False, sub=1)
+prim('ico', 'gem_shine', r, 'white', loc=(-0.08, -0.2, 0.1), scale=(0.04, 0.02, 0.05), subsurf=0, smooth=False, outline=0)
+
+# ── 도넛 (torus)
+r = root('torus', i); i += 1
+prim('torus', 'donut', r, 'dough', R=0.19, r=0.095, subsurf=1)
+bm = bmesh.new()
+bmesh.ops.create_cone  # noqa (bmesh 사용 표시)
+me = bpy.data.objects['donut'].data
+bm.from_mesh(me)
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < 0.015 + 0.02 * math.sin(math.atan2(v.co.y, v.co.x) * 6)], context='VERTS')
+for v in bm.verts: v.co += v.normal * 0.012
+bm_obj('donut_icing', bm, r, 'c0', subsurf=1, outline=0.004)
+for k in range(16):
+    a = random.random() * 6.283; rr = 0.19 + (random.random() - 0.5) * 0.12
+    z = math.sqrt(max(0.095 ** 2 - (rr - 0.19) ** 2, 0)) + 0.012
+    prim('cyl', 'sprinkle', r, random.choice(['white', 'yellow', 'blue', 'pink']), loc=(math.cos(a) * rr, math.sin(a) * rr, z),
+         rot=(math.pi / 2, 0, random.random() * 3), scale=(0.008, 0.008, 0.022), subsurf=0, outline=0, verts=6)
+
+# ── 계단 피라미드 (pyramid)
+r = root('pyramid', i); i += 1
+for k, (w, z) in enumerate([(0.27, -0.12), (0.2, 0.0), (0.13, 0.12)]):
+    prim('cube', f'pyr_step{k}', r, 'c0' if k % 2 == 0 else 'c1', loc=(0, 0, z), scale=(w, w, 0.06), subsurf=0, smooth=False, bevel=0.015)
+prim('cone', 'pyr_top', r, 'c2', loc=(0, 0, 0.24), rot=(0, 0, math.pi / 4), scale=(0.09, 0.09, 0.07), subsurf=0, smooth=False, verts=4)
+
+# ── 고리 행성 (sphere)
+r = root('sphere', i); i += 1
+prim('sphere', 'planet', r, 'c0', scale=(0.21, 0.21, 0.21))
+for z in (-0.07, 0.08):
+    rr = math.sqrt(0.21 ** 2 - z ** 2)
+    prim('torus', 'planet_band', r, 'c2', loc=(0, 0, z), R=rr, r=0.012, subsurf=1, outline=0)
+prim('torus', 'planet_ring', r, 'c1', rot=(0.35, 0.2, 0), scale=(1, 1, 0.25), R=0.33, r=0.035, subsurf=1)
+
+# ── 수정 (crystal)
+r = root('crystal', i); i += 1
+for k, (x, tilt, h) in enumerate([(0, 0, 0.32), (0.09, 0.45, 0.22), (-0.08, -0.4, 0.2)]):
+    g = bpy.data.objects.new('crystal_part', None); scene.collection.objects.link(g); g.parent = r
+    g.location = (x, 0, -0.15); g.rotation_euler = (0, tilt, 0)
+    prim('cyl', 'crystal_body', g, 'c0', loc=(0, 0, h / 2), scale=(0.06, 0.06, h / 2), subsurf=0, smooth=False, verts=6)
+    prim('cone', 'crystal_tip', g, 'c1', loc=(0, 0, h + 0.05), scale=(0.06, 0.06, 0.05), subsurf=0, smooth=False, verts=6)
+
+# ── 별 (star) 통통한 별 + 얼굴
+r = root('star', i); i += 1
+bm = bmesh.new()
+pts = [bm.verts.new((math.cos(a) * rr, 0, math.sin(a) * rr)) for k in range(10)
+       for a, rr in [((k / 10) * math.tau + math.pi / 2, 0.13 if k % 2 else 0.3)]]
+f = bm.faces.new(pts)
+res = bmesh.ops.extrude_face_region(bm, geom=[f])
+bmesh.ops.translate(bm, vec=(0, 0.1, 0), verts=[e for e in res['geom'] if isinstance(e, bmesh.types.BMVert)])
+bmesh.ops.translate(bm, vec=(0, -0.05, 0), verts=bm.verts)
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+bm_obj('star_body', bm, r, 'yellow', subsurf=2)
+face(r, 0, 0.01, -0.062, 0.9)
+
+# ── 구름 (cloud)
+r = root('cloud', i); i += 1
+parts = []
+for (x, z, rad) in [(0, 0, 0.2), (0.2, -0.04, 0.15), (-0.2, -0.05, 0.14), (0.08, 0.11, 0.14), (-0.09, 0.09, 0.13)]:
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=14, radius=rad, location=(x, 0, z))
+    parts.append(bpy.context.active_object)
+join_remesh(parts, 'cloud_body', 'white', r, voxel=0.018)
+
+# ── 선인장 (cactus) 원점이 바닥
+r = root('cactus', i); i += 1
+def ribbed(name, height, rad, loc, rot=(0, 0, 0)):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=12, radius=1)
+    for v in bm.verts:
+        a = math.atan2(v.co.y, v.co.x); k = 1 - 0.12 * (0.5 + 0.5 * math.cos(a * 8))
+        v.co = Vector((v.co.x * rad * k, v.co.y * rad * k, v.co.z * height))
+    o = bm_obj(name, bm, r, 'green', loc=loc, subsurf=1)
+    o.rotation_euler = rot
+    return o
+ribbed('cactus_body', 0.3, 0.12, (0, 0, 0.3))
+ribbed('cactus_arm_l', 0.1, 0.06, (0.17, 0, 0.42))
+ribbed('cactus_arm_l2', 0.07, 0.065, (0.11, 0, 0.33), rot=(0, 1.3, 0))
+ribbed('cactus_arm_r', 0.08, 0.055, (-0.16, 0, 0.34))
+ribbed('cactus_arm_r2', 0.06, 0.06, (-0.1, 0, 0.27), rot=(0, -1.3, 0))
+for k in range(5):
+    a = k / 5 * math.tau
+    prim('sphere', 'cactus_petal', r, 'pink', loc=(math.cos(a) * 0.035, math.sin(a) * 0.035, 0.6), scale=(0.03, 0.03, 0.015), subsurf=1, outline=0.003)
+prim('sphere', 'cactus_flower', r, 'yellow', loc=(0, 0, 0.61), scale=(0.02, 0.02, 0.015), subsurf=1, outline=0)
+
+# ── 나무 (tree)
+r = root('tree', i); i += 1
+prim('cone', 'tree_trunk', r, 'trunk', loc=(0, 0, 0.2), scale=(0.07, 0.07, 0.2), r2=0.6, verts=12, subsurf=1)
+parts = []
+for (x, y, z, rad) in [(0, 0, 0.58, 0.26), (0.16, 0.04, 0.5, 0.17), (-0.15, -0.02, 0.52, 0.17), (0.02, 0.06, 0.78, 0.17)]:
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=14, radius=rad, location=(x, y, z)); parts.append(bpy.context.active_object)
+join_remesh(parts, 'tree_leaves', 'c0', r, voxel=0.02)
+for (x, z) in [(0.12, 0.62), (-0.1, 0.72), (0.2, 0.45)]:
+    prim('sphere', 'tree_fruit', r, 'red', loc=(x, -0.2, z), scale=(0.035, 0.035, 0.035), subsurf=1, outline=0.003)
+
+# ── 버섯 (mushroom)
+r = root('mushroom', i); i += 1
+prim('cyl', 'mush_stem', r, 'cream', loc=(0, 0, 0.15), scale=(0.08, 0.08, 0.15), verts=16, subsurf=1)
+bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=16, radius=1)
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.05], context='VERTS')
+for v in bm.verts: v.co = Vector((v.co.x * 0.25, v.co.y * 0.25, max(v.co.z, 0) * 0.17))
+bm_obj('mush_cap', bm, r, 'red', loc=(0, 0, 0.27), subsurf=2)
+prim('cyl', 'mush_gill', r, 'cream', loc=(0, 0, 0.27), scale=(0.235, 0.235, 0.012), verts=32, subsurf=0, outline=0)
+for (a, d) in [(0.3, 0.12), (2.0, 0.15), (3.8, 0.1), (5.2, 0.16), (1.2, 0.0)]:
+    z = 0.27 + 0.17 * math.sqrt(max(1 - (d / 0.25) ** 2, 0))
+    n = Vector((math.cos(a) * d / 0.25 ** 2, math.sin(a) * d / 0.25 ** 2, (z - 0.27) / 0.17 ** 2)).normalized()
+    o = prim('sphere', 'mush_spot', r, 'white', loc=(math.cos(a) * d, math.sin(a) * d, z), scale=(0.035, 0.035, 0.012), subsurf=1, outline=0)
+    o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(n)
+face(r, 0, 0.14, -0.08, 0.7)
+
+# ── 산호 (coral)
+r = root('coral', i); i += 1
+branches = [[(0, 0, 0), (0, 0, 0.2), (0.02, 0, 0.42), (0, 0, 0.6)],
+            [(0, 0, 0.18), (0.12, 0, 0.3), (0.18, 0.02, 0.45)],
+            [(0, 0, 0.12), (-0.12, 0.02, 0.24), (-0.2, 0, 0.38)],
+            [(0.01, 0, 0.36), (-0.08, -0.04, 0.48), (-0.1, -0.05, 0.56)],
+            [(0, 0, 0.1), (0.04, -0.12, 0.22), (0.05, -0.16, 0.34)]]
+for k, b in enumerate(branches):
+    tube(f'coral_branch{k}', b, 0.04 if k == 0 else 0.03, r, 'c0', taper=0.3, outline=0.004)
+    prim('sphere', 'coral_tip', r, 'c1', loc=b[-1], scale=(0.035, 0.035, 0.035), subsurf=1, outline=0.003)
+
+# ── 사탕 (candy)
+r = root('candy', i); i += 1
+prim('sphere', 'candy_body', r, 'c0', scale=(0.17, 0.14, 0.14))
+for s in (1, -1):
+    prim('cone', 'candy_wrap', r, 'c1', loc=(0.25 * s, 0, 0), rot=(0, -math.pi / 2 * s, 0), scale=(0.11, 0.11, 0.07), verts=10, subsurf=1)
+for x in (-0.08, 0, 0.08):
+    rr = 0.14 * math.sqrt(max(1 - (x / 0.17) ** 2, 0))
+    prim('torus', 'candy_stripe', r, 'white', loc=(x, 0, 0), rot=(0, math.pi / 2, 0), scale=(1, 1.0, 1), R=rr, r=0.012, subsurf=1, outline=0)
+
+# ── 막대사탕 (lolli)
+r = root('lolli', i); i += 1
+prim('cyl', 'lolli_disc', r, 'white', loc=(0, 0, 0.2), rot=(math.pi / 2, 0, 0), scale=(0.24, 0.24, 0.035), verts=40, subsurf=1)
+for side, key in ((-1, 'c0'), (1, 'c1')):
+    pts = []
+    for k in range(40):
+        t = k / 39; a = t * math.tau * 2.5; rr = 0.02 + 0.19 * t
+        pts.append((math.cos(a) * rr, side * 0.04, 0.2 + math.sin(a) * rr))
+    tube(f'lolli_swirl{side}', pts, 0.022, r, key, outline=0)
+prim('cyl', 'lolli_stick', r, 'white', loc=(0, 0, -0.17), scale=(0.018, 0.018, 0.2), verts=10, subsurf=0, outline=0.003)
+prim('torus', 'lolli_ribbon', r, 'c2', loc=(0, 0, -0.03), scale=(1, 1, 0.6), R=0.03, r=0.012, subsurf=1, outline=0.003)
+
+# ── 눈사람 (snowman) 원점이 바닥
+r = root('snowman', i); i += 1
+prim('sphere', 'snow_bottom', r, 'white', loc=(0, 0, 0.24), scale=(0.26, 0.26, 0.24))
+prim('sphere', 'snow_top', r, 'white', loc=(0, 0, 0.58), scale=(0.17, 0.17, 0.16))
+prim('cone', 'snow_nose', r, 'orange', loc=(0, -0.21, 0.58), rot=(math.pi / 2, 0, 0), scale=(0.03, 0.03, 0.07), verts=10, subsurf=1, outline=0.003)
+for s in (1, -1):
+    prim('sphere', 'snow_eye', r, 'coal', loc=(0.06 * s, -0.15, 0.63), scale=(0.02, 0.012, 0.022), subsurf=1, outline=0)
+    tube('snow_arm', [(0.22 * s, 0, 0.38), (0.33 * s, -0.02, 0.48), (0.4 * s, 0, 0.55)], 0.012, r, 'trunk', outline=0.003)
+for z in (0.32, 0.2):
+    prim('sphere', 'snow_button', r, 'coal', loc=(0, -0.25 + (0.32 - z) * 0.05, z), scale=(0.022, 0.012, 0.022), subsurf=1, outline=0)
+prim('torus', 'snow_scarf', r, 'red', loc=(0, 0, 0.45), scale=(1, 1, 0.8), R=0.15, r=0.04, subsurf=1)
+prim('cube', 'snow_scarf_tail', r, 'red', loc=(0.08, -0.15, 0.36), rot=(0.2, 0, 0.3), scale=(0.035, 0.015, 0.08), subsurf=1, outline=0.003)
+prim('cyl', 'snow_hat_brim', r, 'coal', loc=(0, 0, 0.73), scale=(0.13, 0.13, 0.012), verts=24, subsurf=0)
+prim('cyl', 'snow_hat', r, 'coal', loc=(0, 0, 0.81), scale=(0.085, 0.085, 0.08), verts=24, subsurf=0)
+
+# ── 전나무 (pine) 원점이 바닥
+r = root('pine', i); i += 1
+prim('cyl', 'pine_trunk', r, 'trunk', loc=(0, 0, 0.1), scale=(0.05, 0.05, 0.1), verts=10, subsurf=0)
+for k, (z, rr) in enumerate([(0.34, 0.33), (0.58, 0.26), (0.8, 0.18)]):
+    prim('cone', f'pine_layer{k}', r, 'pine', loc=(0, 0, z), scale=(rr, rr, 0.18), verts=16, subsurf=1)
+    prim('cone', f'pine_snow{k}', r, 'white', loc=(0, 0, z + 0.1), scale=(rr * 0.55, rr * 0.55, 0.08), verts=16, subsurf=1, outline=0.003)
+prim('sphere', 'pine_star', r, 'yellow', loc=(0, 0, 1.0), scale=(0.04, 0.04, 0.04), subsurf=1, outline=0.003)
+
+# ── 비치볼 (ball) 반지름 0.25, 게임에서 크기 조절
+r = root('ball', i); i += 1
+bpy.ops.mesh.primitive_uv_sphere_add(segments=36, ring_count=18, radius=0.25)
+ball = bpy.context.active_object; ball.name = 'ball_body'
+for key in ('c0', 'white', 'c1'): ball.data.materials.append(M(key))
+for p in ball.data.polygons:
+    c = p.center
+    if abs(c.z) > 0.93 * 0.25: p.material_index = 1
+    else: p.material_index = [0, 1, 2][int(((math.atan2(c.y, c.x) + math.pi) / math.tau) * 6) % 3]
+    p.use_smooth = True
+ball.data.materials.append(OUTLINE)
+s = ball.modifiers.new('Subsurf', 'SUBSURF'); s.levels = 1
+sol = ball.modifiers.new('Outline', 'SOLIDIFY'); sol.thickness = 0.006; sol.offset = 1; sol.use_flip_normals = True; sol.material_offset = 3; sol.use_rim = False
+ball.parent = r
+prim('cyl', 'ball_valve', r, 'white', loc=(0, 0, 0.25), scale=(0.02, 0.02, 0.008), subsurf=0, outline=0)
+
+# ── 문 (door) 원점이 바닥 가운데, 앞이 -Y
+r = root('door', i); i += 1
+for (w, h, x, z) in [(0.06, 0.85, -0.5, 0.85), (0.06, 0.85, 0.5, 0.85), (0.56, 0.06, 0, 1.7)]:
+    prim('cube', 'door_frame', r, 'frame', loc=(x, 0, z), scale=(w, 0.07, h), subsurf=0, smooth=False, bevel=0.025)
+prim('cube', 'door_sill', r, 'frame', loc=(0, 0, 0.015), scale=(0.56, 0.1, 0.015), subsurf=0, smooth=False, bevel=0.01, outline=0.004)
+hinge = bpy.data.objects.new('door_hinge', None); scene.collection.objects.link(hinge)
+hinge.parent = r; hinge.location = (-0.44, -0.02, 0)
+prim('cube', 'door_panel', hinge, 'panel', loc=(0.43, 0, 0.83), scale=(0.43, 0.025, 0.81), subsurf=0, smooth=False, bevel=0.015)
+for z in (0.45, 1.2):
+    prim('cube', 'door_inset', hinge, 'panel2', loc=(0.43, -0.03, z), scale=(0.3, 0.008, 0.26 if z < 1 else 0.3), subsurf=0, smooth=False, bevel=0.008, outline=0.003)
+prim('sphere', 'door_knob', hinge, 'gold', loc=(0.75, -0.05, 0.83), scale=(0.04, 0.04, 0.04), subsurf=1, outline=0.003)
+prim('cube', 'door_window', hinge, 'gold', loc=(0.43, -0.03, 1.48), rot=(0, math.pi / 4, 0), scale=(0.06, 0.008, 0.06), subsurf=0, smooth=False, outline=0.003)
+
+# ── 미리보기 렌더 설정
+world = bpy.data.worlds.new('Paper'); scene.world = world; world.use_nodes = True
+wn = world.node_tree.nodes; wl = world.node_tree.links
+bg = wn['Background']; bg.inputs['Color'].default_value = (*srgb_to_lin((0.957, 0.914, 0.839)), 1)
+lp = wn.new('ShaderNodeLightPath'); dark = wn.new('ShaderNodeBackground'); dark.inputs['Strength'].default_value = 0
+mix = wn.new('ShaderNodeMixShader')
+wl.new(lp.outputs['Is Camera Ray'], mix.inputs[0]); wl.new(dark.outputs[0], mix.inputs[1]); wl.new(bg.outputs[0], mix.inputs[2])
+wl.new(mix.outputs[0], wn['World Output'].inputs['Surface'])
+scene.render.engine = 'BLENDER_EEVEE'; scene.view_settings.view_transform = 'Standard'
+sun = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN')); sun.data.energy = 3.0; sun.data.use_shadow = False
+sun.rotation_euler = (math.radians(50), 0, math.radians(-35)); scene.collection.objects.link(sun)
+cam = bpy.data.objects.new('Camera', bpy.data.cameras.new('Camera')); scene.collection.objects.link(cam); scene.camera = cam
+cam.data.type = 'ORTHO'; cam.data.ortho_scale = 7.8
+cam.location = (3.1, -9, 5.2); cam.rotation_euler = (math.radians(62), 0, 0)
+scene.render.resolution_x = 1600; scene.render.resolution_y = 1100
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'props.blend'))
+print('saved', [o.name for o in ROOTS])

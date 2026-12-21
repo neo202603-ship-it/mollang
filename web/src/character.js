@@ -189,7 +189,10 @@ export function createPlushCharacter(model, options = {}) {
   const holder = new THREE.Group(); holder.name = 'doll';
   root.add(hanger); hanger.add(squash); squash.add(posed); posed.add(holder); holder.add(doll);
   // 바깥(게임 코드)에서 덧붙이는 포즈 값
-  const extra = { tilt: 0, lift: 0, headYaw: 0, headTilt: 0, eyes: 1, drape: 0, press: 0 };
+  const extra = { tilt: 0, lift: 0, headYaw: 0, headTilt: 0, eyes: 1, drape: 0, press: 0,
+    armL: 0, armR: 0, kickL: 0, kickR: 0, blush: 0, headPress: 0, smile: 0 };
+  const blushes = [];
+  doll.traverse((o) => { if (/^blush_/.test(o.name)) { o.userData.s0 = o.scale.clone(); blushes.push(o); } });
 
   // 가방끈 (매달기 모드)
   const strap = new THREE.Group(); strap.name = 'bagStrap';
@@ -262,15 +265,18 @@ export function createPlushCharacter(model, options = {}) {
     const ph = t * 7;
     const fl = Math.sin(t * 16);
     turn(hips, 0, 0, walk * Math.sin(ph) * 0.12);
-    turn(legs[0], walk * Math.sin(ph) * 0.5 + hb * (0.15 - swX.x * 0.6) + fall * fl * 0.5, 0, -hb * swZ.x * 0.5 + lie * 0.35 + fall * 0.3);
-    turn(legs[1], -walk * Math.sin(ph) * 0.5 + hb * (0.05 - swX.x * 0.6) - fall * fl * 0.5, 0, -hb * swZ.x * 0.5 - lie * 0.35 - fall * 0.3);
+    turn(legs[0], walk * Math.sin(ph) * 0.5 - extra.kickL + hb * (0.15 - swX.x * 0.6) + fall * fl * 0.5, 0, -hb * swZ.x * 0.5 + lie * 0.35 + fall * 0.3);
+    turn(legs[1], -walk * Math.sin(ph) * 0.5 - extra.kickR + hb * (0.05 - swX.x * 0.6) - fall * fl * 0.5, 0, -hb * swZ.x * 0.5 - lie * 0.35 - fall * 0.3);
     const breathe = Math.sin(t * 2.4) * 0.05;
     turn(arms.L, -walk * Math.sin(ph) * 0.5, 0,
-      breathe + wave * (2.0 + Math.sin(t * 10) * 0.35) - hb * (0.2 + swZ.x * 0.7) - sq.x * 1.5 + fall * (2.3 + fl * 0.4) + lie * 1.1);
+      breathe + extra.armL + wave * (2.0 + Math.sin(t * 10) * 0.35) - hb * (0.2 + swZ.x * 0.7) - sq.x * 1.5 + fall * (2.3 + fl * 0.4) + lie * 1.1);
     turn(arms.R, walk * Math.sin(ph) * 0.5, 0,
-      -breathe + hb * (0.2 - swZ.x * 0.7) + sq.x * 1.5 - fall * (2.3 - fl * 0.4) - lie * 1.1);
+      -breathe - extra.armR + hb * (0.2 - swZ.x * 0.7) + sq.x * 1.5 - fall * (2.3 - fl * 0.4) - lie * 1.1);
     turn(head, -sq.x * 0.4 - fall * 0.2, extra.headYaw, headW.x + wave * 0.12 + walk * Math.cos(ph) * 0.05 + extra.headTilt);
 
+    // 머리 쓰다듬기: 머리가 살짝 납작, 볼은 빨갛게 커짐
+    head.scale.set(1 + extra.headPress * 0.07, 1 - extra.headPress * 0.13, 1 + extra.headPress * 0.07);
+    for (const b of blushes) b.scale.copy(b.userData.s0).multiplyScalar(1 + extra.blush * 0.8);
     // 체인: drape=0이면 곧게 위로, 1이면 머리 뒤로 걸쳐 늘어짐 (걸을 때 흔들흔들)
     const jig = walk * Math.sin(ph + 1.2) * 0.12 + headW.x * 0.6;
     hinges.forEach((h, i) => {
@@ -281,6 +287,7 @@ export function createPlushCharacter(model, options = {}) {
     const squeeze = sq.x < -0.12;
     const blink = t % 3.6 < 0.12;
     for (const ey of eyes) ey.scale.y = squeeze ? 0.18 : blink ? 0.12 : extra.eyes;
+    if (extra.smile > 0.5) for (const ey of eyes) ey.scale.y = 0.14; // 웃는 눈(^^)
 
     strap.visible = (options.showStrap ?? true) && hb > 0.02;
     strap.position.y = hanger.position.y + 0.035;

@@ -463,6 +463,59 @@ async function start() {
     if (k === 'r') drop();
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  // 마우스로 몰랑이 누르기: 꾹 눌리고 → 계속 누르면 밀리다가 → 꽈당 넘어짐
+  let pressing = false, knocked = false, pressPart = 'body', hopY = 0, hopV = 0;
+  // 누른 부위: 메시 이름으로 구분
+  const partOf = (name) =>
+    /^(hair|bang_|tuft|ear_)/.test(name) ? 'head'
+    : /^(face|eye|mouth|blush)/.test(name) ? 'cheek'
+    : /^pocket/.test(name) ? 'tummy'
+    : /_L$/.test(name) && /^(hand|sleeve)/.test(name) ? 'armL'
+    : /^(hand|sleeve)/.test(name) ? 'armR'
+    : /^(leg_|pants)/.test(name) ? 'leg'
+    : /^(chain|clasp|fabric_loop|split_ring)/.test(name) ? 'key'
+    : /^tag/.test(name) ? 'tag'
+    : 'body';
+  const PART_LINE = {
+    head: '헤헤, 쓰담쓰담~', cheek: '앗, 볼은… 말랑~', tummy: '히히, 간지러워!', armL: '안녕~!', armR: '하이파이브!',
+    leg: '앗, 발! 콩!', key: '대롱대롱~', tag: '택은 떼면 안 돼!', body: '꾹!',
+  };
+  const pushDir = new THREE.Vector3();
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function startPress(part = 'body') {
+    if (phase !== 'play') return false;
+    pressing = true; phase = 'pressed'; pt = 0; pressPart = part;
+    pushDir.set(pos.x - camera.position.x, 0, pos.z - camera.position.z).normalize();
+    if (part === 'body') { chara.poke(1.2); sfx.thud(0.45); }
+    else { chara.poke(part === 'tummy' || part === 'leg' ? 0.8 : 0.4); sfx.part(part.startsWith('arm') ? 'arm' : part); }
+    if (part === 'leg') hopV = 2.6;
+    chara.setState('idle');
+    say(PART_LINE[part]);
+    lastInput = clock;
+    if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
+    return true;
+  }
+  function endPress() { pressing = false; }
+  canvas.addEventListener('pointerdown', (e) => {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObjects(chara.pickables(), false)[0];
+    if (hit && startPress(partOf(hit.object.name))) {
+      canvas.setPointerCapture(e.pointerId);
+      canvas.style.cursor = 'grabbing';
+    }
+  });
+  const release = () => { endPress(); canvas.style.cursor = ''; };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('pointermove', (e) => {
+    if (pressing) return;
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    canvas.style.cursor = phase === 'play' && ray.intersectObjects(chara.pickables(), false).length ? 'grab' : '';
+  });
   window.addEventListener('blur', () => keys.clear());
   document.querySelector('#stepped').addEventListener('change', (e) => (chara.state.stepped = e.target.checked));
   document.querySelector('#again').addEventListener('click', (e) => { e.currentTarget.blur(); drop(); });
@@ -620,6 +673,7 @@ async function start() {
   }
 
   function drop() {
+    knocked = false; pressing = false; ex.press = 0; pressPart = 'body'; hopY = 0; hopV = 0;
     startLevel();
     clawY = CLAW_START; clawOpen = 0;
     pos.set(0, clawY - pivotOffset(), 0);
@@ -679,7 +733,11 @@ async function start() {
       const k = Math.min(pt / 0.9, 1);
       ex.tilt = -Math.PI / 2 * (1 - easeOutBack(k));
       ex.lift = 0.34 * (1 - ease(Math.min(k * 1.3, 1)));
-      if (pt > 0.9) { ex.tilt = 0; ex.lift = 0; chara.poke(0.8); phase = 'look'; pt = 0; say('여긴… 어디지?'); }
+      if (pt > 0.9) {
+        ex.tilt = 0; ex.lift = 0; chara.poke(0.8); pt = 0;
+        if (knocked) { knocked = false; phase = 'play'; lastInput = t; say('휴… 말랑해서 안 아파!'); }
+        else { phase = 'look'; say('여긴… 어디지?'); }
+      }
     } else if (phase === 'look') {
       // 두리번두리번: 왼쪽 보고 → 오른쪽 보고 → 갸우뚱
       const keysT = [[0, 0, 0], [0.5, 0.85, 0], [1.3, 0.85, 0.05], [1.8, -0.85, 0], [2.6, -0.85, -0.05], [3.0, 0, 0.22], [3.9, 0, 0.22]];
@@ -834,6 +892,105 @@ async function start() {
         phase = 'drop'; pt = 0; vy = 0;
         say('…어?');
       }
+    } else if (phase === 'pressed') {
+      // 누르는 쪽(화면)을 바라보며 꾹 눌림 → 오래 누르면 뒤로 밀려남
+      const face = Math.atan2(-pushDir.x, -pushDir.z);
+      yaw += wrap(face - yaw) * (1 - Math.exp(-dt * 6));
+      ex.headYaw *= 1 - Math.min(dt * 6, 1);
+      ex.headTilt *= 1 - Math.min(dt * 6, 1);
+      const k6 = 1 - Math.exp(-dt * 8);
+      if (pressing && pressPart !== 'body') {
+        // 부위마다 다른 반응 (오래 눌러도 넘어지지 않음)
+        const P = pressPart;
+        if (P === 'head') {
+          ex.headPress = 0.5 + Math.sin(pt * 9) * 0.5; // 쓰담쓰담
+          ex.smile = 1; ex.headTilt = Math.sin(pt * 4.5) * 0.12;
+          if (pt > 1.6 && pt - dt <= 1.6) { say('기분 좋아~ 더 쓰다듬어 줘'); sfx.part('head'); }
+        } else if (P === 'cheek') {
+          ex.blush += (1 - ex.blush) * k6; ex.smile = 1;
+          ex.headTilt += (0.25 - ex.headTilt) * k6;
+          if (pt > 1.2) { ex.headYaw += (0.7 - ex.headYaw) * k6; if (pt - dt <= 1.2) say('부, 부끄러워…'); }
+        } else if (P === 'tummy') {
+          ex.press = 0.35 + Math.sin(pt * 18) * 0.12; ex.smile = 1;
+          ex.headTilt = Math.sin(pt * 14) * 0.15; // 깔깔 몸을 비틂
+          if (pt % 0.45 < dt) sfx.part('tummy');
+          if (pt > 1.4 && pt - dt <= 1.4) say('하하하! 그만그만~');
+        } else if (P === 'armL') {
+          ex.armL += (2.1 + Math.sin(pt * 12) * 0.35 - ex.armL) * k6; // 손 흔들기
+          ex.headTilt += (0.12 - ex.headTilt) * k6; ex.smile = 1;
+        } else if (P === 'armR') {
+          ex.armR += (2.5 - ex.armR) * (1 - Math.exp(-dt * 14)); // 손 번쩍
+          if (pt > 0.25 && pt - dt <= 0.25) { chara.poke(0.4); }
+          ex.smile = 1;
+        } else if (P === 'leg') {
+          // 콩콩 뛰기 (누르고 있으면 계속)
+          if (hopY <= 0 && hopV <= 0 && pt > 0.1) { hopV = 2.6; sfx.part('leg'); chara.poke(0.6); }
+          ex.kickL = Math.sin(pt * 9) * 0.5; ex.kickR = -Math.sin(pt * 9) * 0.5;
+          ex.eyes = 0.6;
+        } else if (P === 'key') {
+          // 고리를 잡혀 대롱대롱 들림
+          ex.lift += (0.45 - ex.lift) * (1 - Math.exp(-dt * 5));
+          ex.drape += (0 - ex.drape) * k6;
+          ex.tilt = Math.sin(pt * 3.2) * 0.18;
+          ex.kickL = Math.sin(pt * 6) * 0.35; ex.kickR = -Math.sin(pt * 6) * 0.35;
+          if (pt % 1.0 < dt) sfx.part('key');
+        } else if (P === 'tag') {
+          ex.headYaw = Math.sin(pt * 14) * 0.45 * Math.max(0, 1 - pt * 0.4) + Math.sin(pt * 14) * 0.15; // 도리도리
+          ex.eyes = 0.5;
+          if (pt > 1.5 && pt - dt <= 1.5) { say('진짜 안 돼~!'); sfx.part('tag'); }
+        }
+      } else if (!pressing && pressPart !== 'body') {
+        // 손을 떼면 부위별 마무리
+        const P = pressPart;
+        if (P === 'key') { chara.poke(1.6); sfx.thud(0.7); say('툭! 내려놔 줘서 고마워'); }
+        else if (P === 'head') say('헤헤…');
+        else if (P === 'cheek') say('…볼 빨개졌잖아');
+        else if (P === 'armR') { chara.poke(0.6); say('짝!'); }
+        else if (P === 'tag') say('휴, 다행이다');
+        else if (P === 'leg') say('콩!');
+        else if (P === 'tummy') say('헥헥… 간지러웠어');
+        else if (P === 'armL') say('또 놀자~');
+        ex.press = 0; ex.eyes = 1;
+        phase = 'play'; pt = 0;
+        lastInput = t;
+      } else if (pressing) {
+        ex.press += (1 - ex.press) * (1 - Math.exp(-dt * 9));
+        ex.eyes = 0.2; // 질끈
+        if (pt > 0.55) {
+          const k = Math.min((pt - 0.55) / 0.9, 1);
+          pos.addScaledVector(pushDir, (0.35 + k * 0.9) * dt);
+          const r = Math.hypot(pos.x, pos.z), maxR = FLOOR_R - 0.5;
+          if (r > maxR) { pos.x *= maxR / r; pos.z *= maxR / r; }
+          ex.tilt = -0.32 * k + Math.sin(pt * 22) * 0.02 * k; // 뒤로 기우뚱 버팀
+          if (pt - dt <= 0.55) say('으으… 밀린다!');
+        }
+        if (pt > 1.5) {
+          // 버티다가 꽈당
+          phase = 'knock'; pt = 0; knocked = true;
+          sfx.thud(1); shockwave(0.8);
+          chara.poke(1.6);
+          chara.setState('lie');
+          say('꽈당!');
+        }
+      } else {
+        // 몸통에서 손을 떼면 말랑하게 원래대로
+        ex.press = 0; ex.eyes = 1;
+        ex.tilt *= 0.5;
+        chara.poke(1.4);
+        phase = 'play'; pt = 0;
+        say('뽀잉!');
+        lastInput = t;
+      }
+    } else if (phase === 'knock') {
+      // 뒤로 벌러덩
+      ex.press += (0 - ex.press) * (1 - Math.exp(-dt * 8));
+      const k = Math.min(pt / 0.35, 1);
+      ex.tilt = -0.32 + (-Math.PI / 2 + 0.32) * easeOutBack(k);
+      ex.lift = 0.34 * Math.min(pt / 0.25, 1);
+      ex.eyes = pt < 1.0 ? 0.14 : 1;
+      if (pt > 0.25) pos.addScaledVector(pushDir, dt * 0.4 * Math.max(0, 1 - pt));
+      if (pt > 0.8 && pt - dt <= 0.8) say('…어질어질');
+      if (pt > 1.5) { ex.press = 0; phase = 'getup'; pt = 0; chara.setState('idle'); say('영차…'); }
     } else if (phase === 'doorScene') {
       const dp = env.door.position, toC = new THREE.Vector3(-dp.x, 0, -dp.z).normalize();
       ex.headYaw *= 1 - Math.min(dt * 6, 1);
@@ -935,10 +1092,11 @@ async function start() {
     if (Math.hypot(pos.x - prevPos.x, pos.z - prevPos.z) < 1) updateBalls(dt, dvx, dvz); // 공간 이동 순간은 건너뜀
     prevPos.copy(pos);
     chara.root.position.copy(pos);
+    chara.root.position.y += hopY;
     chara.root.rotation.y = yaw;
     // 그림자는 늘 바닥에
     const h = Math.max(pos.y, 0);
-    chara.shadow.position.y = -pos.y + 0.003;
+    chara.shadow.position.y = -pos.y - hopY + 0.003;
     chara.shadow.scale.setScalar(Math.max(0.25, 1 - h * 0.12));
     chara.shadow.material.opacity = 0.22 * Math.max(0.2, 1 - h * 0.12);
 
@@ -962,6 +1120,22 @@ async function start() {
     env.dustGeo.attributes.position.needsUpdate = true;
     if (dd.blink) env.dustMat.opacity = 0.55 + Math.sin(t * 3) * 0.35;
     env.ring.material.opacity = 0.5 + Math.sin(t * 2) * 0.2;
+    // 부위 반응: 누르지 않을 땐 서서히 원래대로, 콩콩 뛰기
+    if (phase !== 'pressed') {
+      const d = 1 - Math.exp(-dt * 6);
+      ex.armL -= ex.armL * d; ex.armR -= ex.armR * d; ex.kickL -= ex.kickL * d; ex.kickR -= ex.kickR * d;
+      ex.headPress -= ex.headPress * d; ex.blush -= ex.blush * (1 - Math.exp(-dt * 1.5));
+      if (ex.smile) ex.smile = 0;
+      if (phase === 'play' && pressPart === 'key') {
+        ex.lift -= ex.lift * (1 - Math.exp(-dt * 12)); ex.tilt -= ex.tilt * d;
+        ex.drape += (1 - ex.drape) * d;
+        if (ex.lift < 0.005) { ex.lift = 0; pressPart = 'body'; }
+      }
+    }
+    if (hopY > 0 || hopV > 0) {
+      hopV -= 14 * dt; hopY += hopV * dt;
+      if (hopY <= 0) { hopY = 0; hopV = 0; chara.poke(0.7); sfx.thud(0.3); }
+    }
     // 문 열림 애니메이션
     env.hinge.rotation.y = 1.9 * ease(env.open); // 안쪽(문 너머)으로 열림
     env.doorGlow.material.opacity = 0.15 + env.open * (0.75 + Math.sin(t * 2.4) * 0.1);
@@ -1040,6 +1214,7 @@ async function start() {
   window.__dbg.setSpeed = setSpeed;
   window.__dbg.fillAll = () => { filled = order.slice(0, 5); spawned = 5; orb.visible = false; nextOrbAt = -1; updateHoles(); openAt = gameTime + 0.3; };
   window.__dbg.phase = () => phase;
+  window.__dbg.press = (on, part) => (on ? startPress(part) : endPress());
 
   drop();
   let last = 0, gameTime = 0;

@@ -168,6 +168,28 @@ export function createSfx() {
       tone(f, { wave: 'sine', dur: 0.14, vol: 0.22 * strength, to: f * 0.55, attack: 0.003 });
       tone(f * 2.4, { wave: 'triangle', dur: 0.05, vol: 0.05 * strength, attack: 0.002 });
     },
+    // 몰랑이 부위별 반응 소리
+    part(kind) {
+      if (!ensure()) return;
+      if (kind === 'head') { // 쓰담: 사락 + 포근한 음
+        noise({ dur: 0.25, vol: 0.06, from: 2500, to: 1200, q: 0.8, attack: 0.05 });
+        tone(660, { wave: 'sine', dur: 0.3, vol: 0.07, to: 780 });
+      } else if (kind === 'cheek') { // 볼: 뾰옥 올라가는 소리
+        tone(520, { wave: 'sine', dur: 0.18, vol: 0.18, to: 1250, attack: 0.005 });
+      } else if (kind === 'tummy') { // 배: 간질간질 웃음
+        [0, 1, 2, 3].forEach((i) => tone(780 + (i % 2) * 180, { wave: 'triangle', at: i * 0.07, dur: 0.06, vol: 0.07 }));
+      } else if (kind === 'arm') { // 손: 짝! 하이파이브
+        noise({ dur: 0.08, vol: 0.22, type: 'bandpass', from: 2400, to: 1800, q: 1.2, attack: 0.002 });
+        tone(880, { wave: 'triangle', at: 0.03, dur: 0.15, vol: 0.05 });
+      } else if (kind === 'leg') { // 발: 콩!
+        tone(330, { wave: 'sine', dur: 0.16, vol: 0.2, to: 700, attack: 0.004 });
+      } else if (kind === 'key') { // 키링: 찰랑
+        [2093, 2637, 3136].forEach((f, i) => tone(f, { wave: 'sine', at: i * 0.04, dur: 0.35, vol: 0.035 }));
+      } else if (kind === 'tag') { // 택: 안 돼~
+        tone(392, { wave: 'triangle', dur: 0.14, vol: 0.12 });
+        tone(311, { wave: 'triangle', at: 0.16, dur: 0.2, vol: 0.12 });
+      }
+    },
     // 뚝 착지: 말랑한 '뽁'
     thud(strength = 1) {
       if (!ensure()) return;

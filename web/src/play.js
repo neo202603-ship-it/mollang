@@ -193,9 +193,42 @@ async function start() {
     const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.8, 0.83, 64), glowMat(th.glow, 0.35));
     ring2.rotation.x = -Math.PI / 2; ring2.position.y = 0.004;
     group.add(ring2);
+    // 시작할 때만 보이는 빛기둥: 몰랑이가 바닥에 내려오면 스르르 사라짐
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 9, 40, 1, true), glowMat(th.glow, 0.07));
     beam.position.y = 4.5;
-    group.add(beam);
+    group.add(beam); group.userData.beam = beam;
+
+    // 바닥 아래는 반구: 공간 하나하나가 허공에 뜬 작은 별처럼 보이게
+    {
+      const base = new THREE.Color(th.tiles[2]).lerp(new THREE.Color(th.edge), 0.35);
+      const bowlMat = chara.makeToon('#' + base.getHexString());
+      const bowl = new THREE.Mesh(new THREE.SphereGeometry(FLOOR_R + 0.04, 72, 28, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), bowlMat);
+      bowl.scale.y = 0.62; bowl.position.y = -0.01;
+      chara.addOutline(bowl);
+      group.add(bowl);
+      // 별 표면의 크레이터와 작은 돌기
+      const craterMat = chara.makeToon('#' + base.clone().lerp(new THREE.Color('#ffffff'), 0.35).getHexString());
+      const dotMat = chara.makeToon('#' + base.clone().multiplyScalar(0.78).getHexString());
+      for (let i = 0; i < 22; i++) {
+        const az = rand() * Math.PI * 2, el = 0.18 + rand() * 1.15; // 위에서부터 아래로 내려간 각도
+        const R = FLOOR_R + 0.04, x = Math.cos(az) * Math.sin(Math.PI / 2 - el + Math.PI / 2) * R;
+        const n = new THREE.Vector3(Math.cos(az) * Math.cos(el), -Math.sin(el), Math.sin(az) * Math.cos(el)); // 표면 방향 (찌그러뜨리기 전)
+        const p = new THREE.Vector3(n.x * R, n.y * R * 0.62, n.z * R);
+        const big = i < 12;
+        const m = new THREE.Mesh(new THREE.SphereGeometry(big ? 0.35 + rand() * 0.45 : 0.12 + rand() * 0.14, 16, 10), big ? craterMat : dotMat);
+        m.position.copy(p).addScaledVector(n, big ? -0.1 : 0.02);
+        m.scale.set(1, big ? 0.25 : 0.6, 1);
+        m.lookAt(p.clone().add(new THREE.Vector3(n.x, n.y * 1.6, n.z)));
+        m.rotateX(Math.PI / 2);
+        group.add(m);
+        void x;
+      }
+      // 아래로 반짝이는 작은 별가루
+      const sg = new THREE.BufferGeometry(), sp = new Float32Array(60 * 3);
+      for (let i = 0; i < 60; i++) { const a2 = rand() * Math.PI * 2, rr = rand() * FLOOR_R * 1.1; sp.set([Math.cos(a2) * rr, -1 - rand() * 5, Math.sin(a2) * rr], i * 3); }
+      sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+      group.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: th.glow, size: 0.08, transparent: true, opacity: 0.8, depthWrite: false })));
+    }
 
     // 문: 공간마다 다른 자리, 가운데를 바라봄
     // 문: 화면 가운데(정면 안쪽)에 고정
@@ -3030,6 +3063,7 @@ async function start() {
       for (let i = 0; i < 6; i++) { const a = t * 1.6 + (i / 6) * Math.PI * 2, rr = c.sky ? 0.62 : 0.12; ba.set([Math.cos(a) * rr, Math.sin(t * 2.5 + i) * (c.sky ? 0.3 : 0.1), Math.sin(a) * rr], i * 3); }
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
+    { const bm = env.group.userData.beam; if (bm) { const on = phase === 'descend' || phase === 'release' || phase === 'fall'; bm.material.opacity += ((on ? 0.07 : 0) - bm.material.opacity) * (1 - Math.exp(-dt * 3)); bm.visible = bm.material.opacity > 0.003; } }
     updateJunk(dt); updateSurprises(dt); updateHp(dt); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateGusts(dt);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];

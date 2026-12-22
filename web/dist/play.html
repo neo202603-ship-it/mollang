@@ -65,7 +65,8 @@
   .auto-note { font-size: 12px; margin-top: 6px; opacity: .75; }
   body.auto .auto-note { opacity: 1; color: #ffd59e; font-weight: 700; }
   @media (max-width: 560px) { #status { bottom: calc(92px + env(safe-area-inset-bottom)); font-size: 14px; } .hud { width: min(230px, calc(100vw - 56px)); } .hole { width: 24px; height: 24px; } #holes { gap: 8px; padding: 8px 12px; top: 18px; } }
-  #items { position: fixed; left: 12px; bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; gap: 8px; flex-wrap: wrap; max-width: calc(100vw - 120px); flex-wrap: nowrap; }
+  #items { position: fixed; left: 12px; bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; gap: 8px; flex-wrap: wrap; max-width: calc(100vw - 230px); flex-wrap: nowrap; }
+  @media (max-width: 560px) { #items { max-width: calc(100vw - 110px); } #speedq { right: 30px; bottom: calc(148px + env(safe-area-inset-bottom)); } #soundq { right: 30px; bottom: calc(196px + env(safe-area-inset-bottom)); } }
   #items .item { margin: 0; width: 52px; height: 52px; padding: 0; display: grid; place-items: center; align-content: center; gap: 1px;
     background: #2a2347e6; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 14px; box-shadow: 3px 3px 0 #0e0b1c;
     touch-action: manipulation; animation: pop .45s cubic-bezier(.3,1.8,.5,1); }
@@ -73,6 +74,10 @@
   #items .item .nm { font-size: 10.5px; font-weight: 700; line-height: 1.1; }
   #items .item { position: relative; }
   #items .item .cnt { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: #ff6f91; color: #fff; font-size: 12px; font-weight: 900; line-height: 20px; text-align: center; box-shadow: 0 2px 0 #0e0b1c66; }
+  #items .lvq { width: 52px; height: 52px; display: grid; place-items: center; align-content: center; gap: 0; border-radius: 12px;
+    background: #2a2347d9; color: #ffd59e; border: 2px solid #ffd59e; box-shadow: 3px 3px 0 #0e0b1c; pointer-events: none; }
+  #items .lvq .n { font-size: 22px; font-weight: 900; line-height: 1; }
+  #items .lvq .t { font-size: 10.5px; font-weight: 700; line-height: 1.1; color: #f4eeff; }
   #items .item.on { background: #ffd59e; color: #2a2347; border-color: #fff; }
 </style>
 </head>

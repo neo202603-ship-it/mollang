@@ -1529,7 +1529,7 @@ async function start() {
     placeCubes(r);
     placeCapsules(r);
     updateHoles();
-    levelEl.textContent = `${level + 1}단계 · ${th.name} · 기운 ${stage.need}개`;
+    levelEl.textContent = `${level + 1}단계 · ${th.name} · 기운 ${stage.need}개`; renderItems();
     showBanner(`${level + 1}단계 · ${th.name}\n${stage.intro}\n${stage.tip}`);
   }
   const ex = chara.extra;
@@ -1813,7 +1813,7 @@ async function start() {
     hammer: { name: '망치', short: '망치', icon: '🔨', line: '망치다! 이걸로 기운 상자를 깰 수 있겠어' },
     awl: { name: '송곳', short: '송곳', icon: '📌', line: '뾰족한 송곳! 공을 찌르면… 펑?' },
     fan: { name: '작은 송풍기', short: '송풍기', icon: '🌀', line: '작은 송풍기! 바람으로 공을 날려 볼까' },
-    springs: { name: '스프링 신발', short: '신발', icon: '🦘', line: '스프링 신발! 높이 뛸 수 있겠다' },
+    springs: { name: '스프링 신발', short: '스프링', icon: '🦘', line: '스프링 신발! 높이 뛸 수 있겠다' },
     gun: { name: '구슬공기총', short: '공기총', icon: '🔫', line: '구슬공기총! 구슬이 15발 들어 있어' },
     laser: { name: '레이저 총', short: '레이저', icon: '⚡', line: '레이저 총! 뭐든 녹여 버릴 수 있어. 충전은 상자 두 개쯤' },
     // 쓸모없는 것들
@@ -2244,12 +2244,17 @@ async function start() {
   function renderItems() {
     if (!itemsEl) return;
     itemsEl.replaceChildren();
+    // 맨 왼쪽: 지금 몇 단계인지
+    const lv = document.createElement('div'); lv.className = 'lvq'; lv.setAttribute('aria-label', `${level + 1}단계`);
+    const ln = document.createElement('span'); ln.className = 'n'; ln.textContent = String(level + 1);
+    const lt = document.createElement('span'); lt.className = 't'; lt.textContent = '단계';
+    lv.append(ln, lt); itemsEl.append(lv);
     for (const k of inv) {
       const b = document.createElement('button');
       b.className = 'item' + (equipped === k ? ' on' : '');
       b.setAttribute('aria-label', `${ITEMS[k].name} ${equipped === k ? '쓰기' : '들기'}`);
       const ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = ITEMS[k].icon;
-      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = equipped === k ? '쓰기' : ITEMS[k].short;
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = ITEMS[k].short; // 늘 물건 이름 (쓰는 중인지는 노란 테두리로)
       b.append(ic, nm);
       if (ammo[k] != null) { const n = document.createElement('span'); n.className = 'cnt'; n.textContent = k === 'laser' ? Math.ceil(ammo[k]) + '%' : ammo[k]; b.append(n); }
       b.addEventListener('pointerdown', (e) => {

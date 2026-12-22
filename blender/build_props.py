@@ -23,6 +23,7 @@ COLORS = {
     'orange': (1.0, 0.6, 0.24), 'coal': (0.2, 0.18, 0.2), 'pink': (1.0, 0.56, 0.69), 'blue': (0.5, 0.8, 1.0),
     'frame': (0.91, 0.86, 1.0), 'panel': (0.56, 0.5, 0.82), 'panel2': (0.47, 0.41, 0.72), 'gold': (1.0, 0.83, 0.43),
     'eye': (0.18, 0.13, 0.15), 'blush': (1.0, 0.6, 0.65), 'sand': (0.95, 0.8, 0.55),
+    'steel': (0.78, 0.81, 0.88), 'capglass': (0.86, 0.95, 1.0), 'wood': (0.86, 0.64, 0.42), 'grip': (0.36, 0.32, 0.42),
 }
 FLAT = {'eye', 'blush'}
 _mats = {}
@@ -315,6 +316,58 @@ for z in (0.45, 1.2):
     prim('cube', 'door_inset', hinge, 'panel2', loc=(0.43, -0.03, z), scale=(0.3, 0.008, 0.26 if z < 1 else 0.3), subsurf=0, smooth=False, bevel=0.008, outline=0.003)
 prim('sphere', 'door_knob', hinge, 'gold', loc=(0.75, -0.05, 0.83), scale=(0.04, 0.04, 0.04), subsurf=1, outline=0.003)
 prim('cube', 'door_window', hinge, 'gold', loc=(0.43, -0.03, 1.48), rot=(0, math.pi / 4, 0), scale=(0.06, 0.008, 0.06), subsurf=0, smooth=False, outline=0.003)
+
+
+# ══ 가챠 캡슐과 도구 (게임에서 캡슐을 열면 나옴) ══
+# ── 가챠 캡슐 (capsule): 아래 반구는 색(c0), 위 반구는 투명 뚜껑(capsule_top), 원점은 바닥
+r = root('capsule', i); i += 1
+def hemi(name, parent, key, up, rad=0.2):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=16, radius=rad)
+    for v in [v for v in bm.verts if (v.co.z < -1e-4 if up else v.co.z > 1e-4)]: bm.verts.remove(v)
+    for v in bm.verts:
+        if abs(v.co.z) < 1e-4: v.co.z = 0
+    return bm_obj(name, bm, parent, key, subsurf=1, outline=0.005)
+hemi('capsule_bottom', r, 'c0', False).location = (0, 0, 0.2)
+top = bpy.data.objects.new('capsule_top', None); scene.collection.objects.link(top); top.parent = r; top.location = (0, 0, 0.2)
+hemi('capsule_dome', top, 'capglass', True)
+prim('torus', 'capsule_band', r, 'white', loc=(0, 0, 0.2), R=0.2, r=0.018, ms=40, ns=8, subsurf=0, outline=0.003)
+prim('sphere', 'capsule_q', r, 'c1', loc=(0, 0, 0.27), scale=(0.07, 0.07, 0.07), subsurf=1, outline=0.003)  # 안에 든 동그란 물건
+
+# ── 장난감 망치 (hammer): 원점은 손잡이 끝, 위가 +Z
+r = root('hammer', i); i += 1
+prim('cyl', 'hammer_handle', r, 'wood', loc=(0, 0, 0.17), scale=(0.024, 0.024, 0.17), subsurf=0, outline=0.004, bevel=0.01)
+prim('cyl', 'hammer_grip', r, 'grip', loc=(0, 0, 0.06), scale=(0.03, 0.03, 0.06), subsurf=0, outline=0.004, bevel=0.012)
+prim('cyl', 'hammer_head', r, 'red', loc=(0, 0, 0.36), rot=(0, math.pi / 2, 0), scale=(0.068, 0.068, 0.11), subsurf=0, outline=0.005, bevel=0.025, verts=28)
+for s_ in (1, -1):
+    prim('cyl', 'hammer_cap', r, 'yellow', loc=(0.118 * s_, 0, 0.36), rot=(0, math.pi / 2, 0), scale=(0.072, 0.072, 0.018), subsurf=0, outline=0.004, bevel=0.012, verts=28)
+
+# ── 송곳 (awl): 나무 손잡이 + 금속 바늘, 원점은 손잡이 끝
+r = root('awl', i); i += 1
+prim('sphere', 'awl_handle', r, 'wood', loc=(0, 0, 0.07), scale=(0.038, 0.038, 0.075), subsurf=1, outline=0.004)
+prim('cyl', 'awl_ferrule', r, 'gold', loc=(0, 0, 0.145), scale=(0.022, 0.022, 0.012), subsurf=0, outline=0.003, bevel=0.005)
+prim('cone', 'awl_needle', r, 'steel', loc=(0, 0, 0.25), scale=(0.009, 0.009, 0.1), subsurf=0, outline=0.0025, verts=12)
+
+# ── 작은 송풍기 (fan): 손잡이 + 둥근 날개 틀(앞이 -Y) + 도는 날개(fan_blades)
+r = root('fan', i); i += 1
+prim('cyl', 'fan_handle', r, 'blue', loc=(0, 0, 0.08), scale=(0.026, 0.026, 0.08), subsurf=0, outline=0.004, bevel=0.012)
+prim('sphere', 'fan_button', r, 'yellow', loc=(0, -0.026, 0.11), scale=(0.012, 0.008, 0.012), subsurf=1, outline=0)
+prim('cyl', 'fan_motor', r, 'white', loc=(0, 0.02, 0.24), rot=(math.pi / 2, 0, 0), scale=(0.035, 0.035, 0.03), subsurf=0, outline=0.004, bevel=0.01)
+prim('torus', 'fan_ring', r, 'blue', loc=(0, 0, 0.24), rot=(math.pi / 2, 0, 0), R=0.1, r=0.012, ms=40, ns=8, subsurf=0, outline=0.004)
+blades = bpy.data.objects.new('fan_blades', None); scene.collection.objects.link(blades); blades.parent = r; blades.location = (0, -0.01, 0.24)
+for k in range(4):
+    a = k * math.pi / 2
+    o = prim('sphere', 'fan_blade', blades, 'white', loc=(math.cos(a) * 0.05, 0, math.sin(a) * 0.05), rot=(0.35, -a, 0), scale=(0.045, 0.006, 0.022), subsurf=1, outline=0.003)
+prim('sphere', 'fan_hub', blades, 'yellow', loc=(0, -0.005, 0), scale=(0.018, 0.012, 0.018), subsurf=1, outline=0.003)
+
+# ── 스프링 신발 (springs): 양발 아래에 붙는 용수철, 원점은 바닥 가운데
+r = root('springs', i); i += 1
+for s_, nm in ((1, 'L'), (-1, 'R')):
+    foot = bpy.data.objects.new(f'spring_{nm}', None); scene.collection.objects.link(foot); foot.parent = r; foot.location = (0.085 * s_, 0, 0)
+    pts = [(math.cos(t * 0.5) * 0.045, math.sin(t * 0.5) * 0.045, 0.012 + t * 0.0036) for t in range(0, 26)]
+    tube('spring_coil', pts, 0.009, foot, 'steel', outline=0.003)
+    prim('cyl', 'spring_pad', foot, 'c0', loc=(0, 0, 0.11), scale=(0.06, 0.07, 0.014), subsurf=0, outline=0.004, bevel=0.01)
+    prim('cyl', 'spring_base', foot, 'grip', loc=(0, 0, 0.008), scale=(0.055, 0.055, 0.008), subsurf=0, outline=0.003, bevel=0.006)
 
 # ── 미리보기 렌더 설정
 world = bpy.data.worlds.new('Paper'); scene.world = world; world.use_nodes = True

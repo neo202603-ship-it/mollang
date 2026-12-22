@@ -168,6 +168,26 @@ export function createSfx() {
       tone(f, { wave: 'sine', dur: 0.14, vol: 0.22 * strength, to: f * 0.55, attack: 0.003 });
       tone(f * 2.4, { wave: 'triangle', dur: 0.05, vol: 0.05 * strength, attack: 0.002 });
     },
+    // 공이 펑! 터짐 (큰 공일수록 낮고 크게)
+    pop(radius = 0.25) {
+      if (!ensure()) return;
+      const k = Math.min(1, radius / 0.5);
+      noise({ dur: 0.35 + k * 0.3, vol: 0.4, type: 'lowpass', from: 6000, to: 300, q: 0.6, attack: 0.002 });
+      tone(160 - k * 60, { wave: 'sine', dur: 0.3, vol: 0.4, to: 40, attack: 0.002 });
+      noise({ at: 0.05, dur: 0.6 + k * 0.4, vol: 0.12, from: 1500, to: 400, q: 0.8, attack: 0.02 }); // 바람 빠지는 소리
+    },
+    // 송풍기: 위이잉 (dur초)
+    fan(dur = 3) {
+      if (!ensure()) return;
+      noise({ dur, vol: 0.1, from: 500, to: 900, q: 2.5, attack: 0.3 });
+      tone(110, { wave: 'sawtooth', dur, vol: 0.025, to: 130, attack: 0.3 });
+    },
+    // 스프링: 보잉~
+    spring() {
+      if (!ensure()) return;
+      tone(180, { wave: 'triangle', dur: 0.5, vol: 0.18, to: 620, attack: 0.005 });
+      tone(240, { wave: 'sine', at: 0.05, dur: 0.45, vol: 0.08, to: 900 });
+    },
     // 몰랑이 부위별 반응 소리
     part(kind) {
       if (!ensure()) return;

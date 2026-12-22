@@ -57,7 +57,14 @@
   @media (prefers-reduced-motion: reduce) { .hole.filled, #banner.show { animation: none; opacity: 1; } }
   .auto-note { font-size: 12px; margin-top: 6px; opacity: .75; }
   body.auto .auto-note { opacity: 1; color: #ffd59e; font-weight: 700; }
-  @media (max-width: 560px) { #status { bottom: calc(80px + env(safe-area-inset-bottom)); font-size: 14px; } .hud { width: min(230px, calc(100vw - 56px)); } .hole { width: 24px; height: 24px; } #holes { gap: 8px; padding: 8px 12px; top: 18px; } }
+  @media (max-width: 560px) { #status { bottom: calc(92px + env(safe-area-inset-bottom)); font-size: 14px; } .hud { width: min(230px, calc(100vw - 56px)); } .hole { width: 24px; height: 24px; } #holes { gap: 8px; padding: 8px 12px; top: 18px; } }
+  #items { position: fixed; left: 12px; bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; gap: 8px; flex-wrap: wrap; max-width: calc(100vw - 120px); flex-wrap: nowrap; }
+  #items .item { margin: 0; width: 52px; height: 52px; padding: 0; display: grid; place-items: center; align-content: center; gap: 1px;
+    background: #2a2347e6; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 14px; box-shadow: 3px 3px 0 #0e0b1c;
+    touch-action: manipulation; animation: pop .45s cubic-bezier(.3,1.8,.5,1); }
+  #items .item .ic { font-size: 22px; line-height: 1; }
+  #items .item .nm { font-size: 10.5px; font-weight: 700; line-height: 1.1; }
+  #items .item.on { background: #ffd59e; color: #2a2347; border-color: #fff; }
 </style>
 </head>
 <body>
@@ -72,7 +79,9 @@
   <div id="level" class="level">공간 1</div>
   <div class="keys">
     바닥을 톡: 그곳으로 걸어가요<br />
+    가챠 캡슐을 톡: 열어서 도구를 얻어요 (기운 상자는 망치로만 깨져요)<br />
     기운 상자를 톡: 찾아가서 깨고 기운을 받아요<br />
+    왼쪽 아래 도구 칸: 한 번 누르면 들고, 또 누르면 써요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
     오른쪽 아래 <b>멀리 보기</b>: 누르는 동안 둘러보기
@@ -90,6 +99,7 @@
 <div id="fade"></div>
 <div id="status" role="status" aria-live="polite">…</div>
 <button id="peek" aria-label="누르는 동안 멀리 보기">멀리 보기</button>
+<div id="items" aria-label="얻은 도구"></div>
 <script>
   // 톱니 버튼: 누르면 패널이 펼쳐지고, 다시 누르면 닫힘 (상태는 저장)
   (() => {

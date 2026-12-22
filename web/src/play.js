@@ -168,15 +168,81 @@ async function start() {
     const tc = document.createElement('canvas');
     tc.width = tc.height = 256;
     const tg = tc.getContext('2d');
-    tg.fillStyle = th.tiles[0]; tg.fillRect(0, 0, 256, 256);
-    tg.fillStyle = th.tiles[1];
-    for (const [x, y] of [[0, 0], [128, 128]]) { tg.beginPath(); tg.roundRect(x + 6, y + 6, 116, 116, 22); tg.fill(); }
-    tg.fillStyle = th.tiles[2];
-    for (const [x, y] of [[128, 0], [0, 128]]) { tg.beginPath(); tg.roundRect(x + 6, y + 6, 116, 116, 22); tg.fill(); }
+    // 단계마다 다른 바닥 무늬 (모두 이음새 없이 반복되게 256 칸 안에서 그림)
+    const FLOOR_PATTERNS = ['soft', 'hex', 'scale', 'cloud', 'plank', 'stripe', 'diamond', 'brick', 'wave', 'flower'];
+    const floorPat = FLOOR_PATTERNS[(level + Math.floor(level / FLOOR_PATTERNS.length) * 3) % FLOOR_PATTERNS.length];
+    const [T0, T1, T2] = th.tiles;
+    const wrap = (fn) => { for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { tg.save(); tg.translate(ox, oy); fn(); tg.restore(); } };
+    tg.fillStyle = T0; tg.fillRect(0, 0, 256, 256);
+    if (floorPat === 'soft') {
+      tg.fillStyle = T1; for (const [x, y] of [[0, 0], [128, 128]]) { tg.beginPath(); tg.roundRect(x + 6, y + 6, 116, 116, 22); tg.fill(); }
+      tg.fillStyle = T2; for (const [x, y] of [[128, 0], [0, 128]]) { tg.beginPath(); tg.roundRect(x + 6, y + 6, 116, 116, 22); tg.fill(); }
+    } else if (floorPat === 'hex') {
+      // 벌집 타일
+      const R = 37, w = Math.sqrt(3) * R; // 가로로 w, 세로로 1.5R 간격 → 256 안에 맞추려 살짝 늘림
+      const sx = 256 / 4 / w, sy = 256 / 4 / (1.5 * R);
+      tg.save(); tg.scale(sx, sy);
+      for (let row = -1; row < 6; row++) for (let col = -1; col < 6; col++) {
+        const cx = col * w + (row % 2 ? w / 2 : 0), cy = row * 1.5 * R;
+        tg.fillStyle = [T1, T2, T1][(col + row * 2 + 9) % 3];
+        tg.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; tg.lineTo(cx + Math.cos(a) * (R - 4), cy + Math.sin(a) * (R - 4)); } tg.closePath(); tg.fill();
+      }
+      tg.restore();
+    } else if (floorPat === 'scale') {
+      // 물고기 비늘
+      for (let row = 9; row >= -1; row--) for (let col = -1; col < 5; col++) {
+        const cx = col * 64 + (row % 2 ? 32 : 0), cy = row * 32;
+        tg.fillStyle = row % 2 ? T1 : T2; tg.beginPath(); tg.arc(cx, cy, 30, 0, Math.PI); tg.fill();
+        tg.strokeStyle = T0; tg.lineWidth = 3; tg.beginPath(); tg.arc(cx, cy, 30, 0, Math.PI); tg.stroke();
+      }
+    } else if (floorPat === 'cloud') {
+      // 몽글몽글 구름 방울
+      wrap(() => { for (const [x, y, r, c] of [[64, 64, 40, T1], [92, 80, 28, T1], [40, 84, 24, T1], [192, 192, 40, T2], [220, 208, 28, T2], [168, 212, 24, T2], [200, 60, 18, T1], [60, 200, 18, T2]]) { tg.fillStyle = c; tg.beginPath(); tg.arc(x, y, r, 0, 7); tg.fill(); } });
+    } else if (floorPat === 'plank') {
+      // 나무 마루
+      for (let i = 0; i < 4; i++) {
+        tg.fillStyle = i % 2 ? T1 : T2; tg.fillRect(0, i * 64 + 3, 256, 58);
+        tg.fillStyle = T0; const off = (i * 97) % 256; tg.fillRect(off, i * 64, 5, 64); tg.fillRect((off + 128) % 256, i * 64, 5, 64);
+        tg.strokeStyle = T0; tg.globalAlpha = 0.35; tg.lineWidth = 2; tg.beginPath(); tg.moveTo(0, i * 64 + 22 + (i % 2) * 8); tg.bezierCurveTo(80, i * 64 + 14, 170, i * 64 + 40, 256, i * 64 + 22 + (i % 2) * 8); tg.stroke(); tg.globalAlpha = 1;
+      }
+    } else if (floorPat === 'stripe') {
+      // 사탕 줄무늬 + 점
+      tg.save(); tg.beginPath(); tg.rect(0, 0, 256, 256); tg.clip();
+      for (let k = -8; k < 8; k++) { tg.fillStyle = k % 2 ? T1 : T2; tg.beginPath(); tg.moveTo(k * 64, 0); tg.lineTo(k * 64 + 32, 0); tg.lineTo(k * 64 + 32 + 256, 256); tg.lineTo(k * 64 + 256, 256); tg.fill(); }
+      tg.restore();
+      tg.fillStyle = T0; for (const [x, y] of [[48, 208], [176, 80]]) { tg.beginPath(); tg.arc(x, y, 9, 0, 7); tg.fill(); }
+    } else if (floorPat === 'diamond') {
+      // 마름모 격자
+      wrap(() => { for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) for (const [dx, dy, c] of [[0, 0, T1], [32, 32, T2]]) {
+        const x = col * 64 + dx, y = row * 64 + dy; tg.fillStyle = c; tg.beginPath(); tg.moveTo(x, y - 28); tg.lineTo(x + 28, y); tg.lineTo(x, y + 28); tg.lineTo(x - 28, y); tg.closePath(); tg.fill(); } });
+    } else if (floorPat === 'brick') {
+      // 벽돌 길
+      for (let row = 0; row < 8; row++) for (let col = -1; col < 5; col++) {
+        const x = col * 64 + (row % 2 ? 32 : 0), y = row * 32;
+        tg.fillStyle = (col + row) % 3 ? T1 : T2; tg.beginPath(); tg.roundRect(x + 3, y + 3, 58, 26, 6); tg.fill();
+      }
+    } else if (floorPat === 'wave') {
+      // 물결 줄
+      for (let i = 0; i < 8; i++) {
+        tg.fillStyle = i % 2 ? T1 : T2; tg.beginPath(); tg.moveTo(0, i * 32);
+        for (let x = 0; x <= 256; x += 8) tg.lineTo(x, i * 32 + Math.sin(x / 256 * Math.PI * 4) * 7);
+        for (let x = 256; x >= 0; x -= 8) tg.lineTo(x, i * 32 + 32 + Math.sin(x / 256 * Math.PI * 4) * 7);
+        tg.closePath(); tg.fill();
+      }
+    } else if (floorPat === 'flower') {
+      // 작은 꽃 타일
+      tg.fillStyle = T1; for (const [x, y] of [[0, 0], [128, 128]]) { tg.beginPath(); tg.roundRect(x + 4, y + 4, 120, 120, 14); tg.fill(); }
+      tg.fillStyle = T2; for (const [x, y] of [[128, 0], [0, 128]]) { tg.beginPath(); tg.roundRect(x + 4, y + 4, 120, 120, 14); tg.fill(); }
+      for (const [x, y, c] of [[64, 64, T2], [192, 192, T2], [192, 64, T1], [64, 192, T1]]) {
+        tg.fillStyle = c; for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5; tg.beginPath(); tg.arc(x + Math.cos(a) * 16, y + Math.sin(a) * 16, 11, 0, 7); tg.fill(); }
+        tg.fillStyle = T0; tg.beginPath(); tg.arc(x, y, 8, 0, 7); tg.fill();
+      }
+    }
     const tileTex = new THREE.CanvasTexture(tc);
     tileTex.colorSpace = THREE.SRGBColorSpace;
     tileTex.wrapS = tileTex.wrapT = THREE.RepeatWrapping;
     tileTex.repeat.set(7, 7);
+    group.userData.floorPat = floorPat;
     const floorMat = chara.makeToon('#ffffff');
     floorMat.map = tileTex;
     const floor = new THREE.Mesh(new THREE.CircleGeometry(FLOOR_R, 64), floorMat);

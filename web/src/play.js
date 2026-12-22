@@ -993,6 +993,8 @@ async function start() {
   let inv = [], equipped = null, held = null, springModel = null, opening = null, useKind = null, autoDemo = [];
   let kbX = 0, kbZ = 0; // 펑 터질 때 뒤로 밀리는 힘
   let sprX = 0, sprV = 0; // 스프링 신발 탄성
+  let capAz = null, camSnap = false; // 캡슐 열 때 카메라
+  let gripSwing = 0;
   const itemsEl = document.querySelector('#items');
   const handR = chara.root.getObjectByName('hand_R');
   const holderR = new THREE.Group();
@@ -1031,7 +1033,7 @@ async function start() {
       }
     } else {
       held = itemModel(k);
-      held.scale.setScalar(0.85);
+      held.scale.setScalar(k === 'hammer' ? 1.15 : 0.85);
       holderR.add(held);
     }
     renderItems();
@@ -1092,16 +1094,16 @@ async function start() {
     const k = useKind;
     ex.headYaw *= 1 - Math.min(dt * 6, 1);
     if (k === 'hammer') {
-      if (pt < 0.45) ex.armR += (2.9 - ex.armR) * (1 - Math.exp(-dt * 14));
-      if (pt > 0.45 && pt - dt <= 0.45) {
-        ex.armR = 0.5; chara.poke(0.9); sfx.thud(0.6);
+      hammerPose(dt, pt, 0.5);
+      if (pt > 0.5 && pt - dt <= 0.5) {
+        chara.poke(0.5); sfx.thud(0.6);
         const c = env.cubes.find((c) => !c.broken && Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z) < 1.0);
         const b = ballInFront(0.6);
         if (c) { phase = 'play'; startBreak(c); return; }
         if (b) { b.vx += Math.sin(yaw) * 2.5; b.vz += Math.cos(yaw) * 2.5; b.vy = 2.2; sfx.bonk(1, b.r); say('뿅!'); }
         else say('쾅! …허공을 쳤다');
       }
-      if (pt > 1.0) { phase = 'play'; pt = 0; lastInput = t; }
+      if (pt > 1.25) { ex.tilt = 0; ex.fwdL = ex.fwdR = 0; phase = 'play'; pt = 0; lastInput = t; }
     } else if (k === 'awl') {
       if (pt < 0.3) { ex.armR += (1.3 - ex.armR) * (1 - Math.exp(-dt * 12)); if (pt - dt <= 0) say('콕!'); }
       if (pt > 0.3 && pt - dt <= 0.3) {
@@ -1177,6 +1179,21 @@ async function start() {
     chara.setState('idle');
     say('가챠 캡슐이다! 열어 볼까?');
     if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
+  }
+  // 망치질: 두 손으로 머리 위까지 들었다가 앞 바닥으로 쾅
+  function hammerPose(dt, pt, hit) {
+    const u = pt - (hit - 0.5); // 0 ~ 0.5: 들어 올림, 0.5 ~ : 내려침
+    if (u < 0 || u > 0.85) return;
+    // 큰 머리에 가리지 않게 오른팔을 옆머리 뒤쪽으로 들어 올렸다가, 앞 바닥으로 내려침
+    let f, o;
+    if (u < 0.38) { const k = ease(u / 0.38); f = 2.3 * k; o = 0.75 * k; }          // 번쩍
+    else if (u < 0.5) { const k = (u - 0.38) / 0.12; f = 2.3 - 0.95 * k; o = 0.75 - 0.8 * k; } // 쾅
+    else { const k = Math.min((u - 0.5) / 0.35, 1); f = 1.35 + 0.25 * Math.sin(k * Math.PI); o = -0.05; } // 통 튀는 반동
+    ex.fwdR = f; ex.armR = o;
+    ex.fwdL = 0.5; ex.armL = 0.25;                              // 왼팔은 균형 잡기
+    gripSwing = 1; // 망치질 중엔 자루가 팔 끝에서 곧게 뻗게
+    ex.tilt = u < 0.38 ? -0.12 * (u / 0.38) : u < 0.5 ? 0.3 : 0.3 * (1 - (u - 0.5) / 0.35);
+    ex.press = u >= 0.5 && u < 0.62 ? 0.25 : ex.press;
   }
   function openCapsuleStep(dt, t) {
     const c = opening, cp = c.g.position;
@@ -1608,17 +1625,21 @@ async function start() {
       const c = breaking, cp = c.g.position;
       yaw += wrap(angTo(cp.x, cp.z) - yaw) * (1 - Math.exp(-dt * 8));
       ex.headYaw *= 1 - Math.min(dt * 6, 1);
+      // 망치가 상자 위에 떨어지도록 반 걸음 물러섬
+      { const dx = pos.x - cp.x, dz = pos.z - cp.z, d = Math.hypot(dx, dz) || 1;
+        if (d < 0.6) { const m = Math.min(0.6 - d, dt * 1.5); pos.x += dx / d * m; pos.z += dz / d * m; } }
       // 망치를 번쩍 들었다가 쾅! 두 번이면 쨍그랑
-      const hits = [0.7, 1.4];
+      const hits = [0.75, 1.6];
       for (let i = 0; i < 2; i++) {
-        if (pt > hits[i] - 0.45 && pt < hits[i]) ex.armR += (2.9 - ex.armR) * (1 - Math.exp(-dt * 14)); // 번쩍
+        hammerPose(dt, pt, hits[i]);
         if (pt > hits[i] && pt - dt <= hits[i]) {
-          c.hp = i === 0 ? 1 : 0; c.shake = 1; ex.armR = 0.5; chara.poke(0.9);
+          c.hp = i === 0 ? 1 : 0; c.shake = 1; chara.poke(0.5);
           if (c.hp > 0) { sfx.bonk(1, 0.1); sfx.thud(0.4); say('쾅!'); c.rim.material.opacity = 1; c.glass.material.opacity = 0.8; }
           else { shatter(c); c.halo.visible = true; sfx.part('key'); sfx.thud(0.7); say('쨍그랑!'); }
         }
       }
-      if (pt > 1.95) {
+      if (pt > 2.3) {
+        ex.tilt = 0; ex.fwdL = ex.fwdR = 0;
         fxPending = c.e; breaking = null;
         phase = 'play'; pt = 0;
         exMark.visible = false;
@@ -1666,12 +1687,14 @@ async function start() {
         }
       }
     } else if (phase === 'enter') {
-      if (pt > 0.5) fadeEl.classList.add('on'); // 문 안으로 몇 걸음 들어간 뒤 하얘짐
+      if (springModel && pt - dt <= 0) { hopV = Math.max(hopV, 4.4); say('통! 통! 보잉~'); }
+      if (pt > (springModel ? 0.9 : 0.5)) fadeEl.classList.add('on'); // 문 안으로 몇 걸음 들어간 뒤 하얘짐
       // 문 안쪽으로 걸어 들어감 → 하얗게 → 새 공간으로 떨어짐
       const inward = new THREE.Vector3(env.door.position.x, 0, env.door.position.z).normalize();
       yaw = Math.atan2(inward.x, inward.z);
-      pos.addScaledVector(inward, dt * 0.8);
-      if (pt > 1.5) {
+      pos.addScaledVector(inward, dt * (springModel ? 1.3 : 0.8));
+      if (pt > (springModel ? 1.9 : 1.5)) {
+        hopY = hopV = sprX = sprV = 0;
         level++;
         startLevel();
         pos.set(0, 7.5, 0); vy = 0; yaw = 0.3;
@@ -1773,8 +1796,8 @@ async function start() {
       springModel.scale.set(1 - sprX * 0.25, Math.max(0.3, 1 + sprX + Math.min(hopY, 0.8) * 1.2), 1 - sprX * 0.25);
       // 땅에 닿아 있으면 늘 통통: 걸을 땐 높이, 서 있을 땐 살짝
       const grounded = hopY <= 0 && hopV <= 0;
-      if (grounded && sprX > -0.05 && sprV > 0 && (phase === 'play' || phase === 'look' || phase === 'curious')) {
-        hopV = chara.state.name === 'walk' ? 3.4 : 2.0;
+      if (grounded && sprX > -0.05 && sprV > 0 && (phase === 'play' || phase === 'look' || phase === 'curious' || phase === 'doorScene' || phase === 'enter')) {
+        hopV = phase === 'enter' ? 4.4 : chara.state.name === 'walk' ? 3.4 : 2.0;
         ex.headTilt += (Math.random() - 0.5) * 0.12;
       }
       // 공중에서는 늘어나고, 눌리면 몸도 같이 납작
@@ -1880,13 +1903,25 @@ async function start() {
       look = new THREE.Vector3(pos.x, 0.7, pos.z).lerp(door, 0.6);
     }
     // 캡슐 열기: 몰랑이 앞쪽 비스듬히 가까이서 손을 보여줌
-    if (phase === 'openCapsule' && !peek) {
+    if ((phase === 'openCapsule' || phase === 'breakCube') && !peek) {
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       const sx = Math.cos(yaw), sz = -Math.sin(yaw);
-      const far = pt > 2.75 ? 3.1 : 2.5;
-      want = new THREE.Vector3(pos.x + fx * far + sx * 1.0, pt > 2.75 ? 1.9 : 1.5, pos.z + fz * far + sz * 1.0);
-      look = new THREE.Vector3(pos.x + fx * 0.25, pt > 2.75 ? 1.1 : 0.5, pos.z + fz * 0.25);
+      // 지금 카메라 방향에서 몰랑이 앞쪽 비스듬한(망치질은 옆) 방향으로 둥글게 돌아감 (몸을 뚫고 지나가지 않게)
+      const side = phase === 'breakCube';
+      const tgtAz = side ? Math.atan2(fx * 2.0 - sx * 2.6, fz * 2.0 - sz * 2.6) : Math.atan2(fx * 2.9 + sx * 1.3, fz * 2.9 + sz * 1.3);
+      const curAz = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z);
+      capAz = capAz === null ? curAz : capAz;
+      capAz += wrap(tgtAz - capAz) * (1 - Math.exp(-dt * (side ? 5 : 2.6)));
+      const late = !side && pt > 2.75;
+      const rad = side ? 3.6 : late ? 3.9 : 3.4;
+      want = new THREE.Vector3(pos.x + Math.sin(capAz) * rad, late ? 2.3 : side ? 1.9 : 2.0, pos.z + Math.cos(capAz) * rad);
+      look = new THREE.Vector3(pos.x + fx * (side ? 0.35 : 0.2), late ? 1.0 : side ? 0.6 : 0.45, pos.z + fz * (side ? 0.35 : 0.2));
+      camSnap = true;
     }
+    else capAz = null;
+    // 망치 자루 각도: 들고 다닐 땐 앞으로, 내려칠 땐 팔 끝에서 곧게
+    holderR.rotation.x += ((gripSwing ? Math.PI * 0.82 : Math.PI / 2) - holderR.rotation.x) * (1 - Math.exp(-dt * 16));
+    gripSwing = 0;
     // 스프링으로 높이 뛰면 시선도 따라 올라감
     if (springModel && hopY > 0.3) { look.y += (hopY - 0.3) * 0.6; want.y += (hopY - 0.3) * 0.4; }
     // 줌 아웃 중엔 안개를 옅게 해서 멀리서도 또렷하게
@@ -1899,7 +1934,8 @@ async function start() {
       const camD = camera.position.distanceTo(head);
       for (const b of env.balls) {
         seg.closestPointToPoint(b.mesh.position, true, cp);
-        const block = cp.distanceTo(b.mesh.position) < b.r + 0.32 && camera.position.distanceTo(b.mesh.position) < camD - 0.1;
+        const nearCam = camera.position.distanceTo(b.mesh.position) < b.r + 1.0;
+        const block = nearCam || (cp.distanceTo(b.mesh.position) < b.r + 0.32 && camera.position.distanceTo(b.mesh.position) < camD - 0.1);
         const want = block ? 0.28 : 1;
         b.fade = b.fade ?? 1;
         if (Math.abs(b.fade - want) < 0.01 && b.fadeSet === want) continue;
@@ -1916,15 +1952,18 @@ async function start() {
     // 문 장면에서는 카메라와 문 사이를 가리는 떠다니는 소품을 살짝 숨김
     {
       const seg = new THREE.Line3(camera.position, camLook), cp = new THREE.Vector3();
+      const seg2 = new THREE.Line3(camera.position, new THREE.Vector3(pos.x, pos.y + 0.6, pos.z)), cp2 = new THREE.Vector3();
       for (const m of env.floaters) {
         if (m.userData.grounded) continue;
         seg.closestPointToPoint(m.position, true, cp);
-        const hide = doorCam && cp.distanceTo(m.position) < 1.3;
+        // 문 장면이 아니어도 몰랑이를 가리면 숨김
+        seg2.closestPointToPoint(m.position, true, cp2);
+        const hide = (doorCam && cp.distanceTo(m.position) < 1.3) || cp2.distanceTo(m.position) < 1.1;
         m.userData.vis += ((hide ? 0 : 1) - m.userData.vis) * (1 - Math.exp(-dt * 6));
         m.scale.setScalar(m.userData.s0 * Math.max(m.userData.vis, 0.001));
       }
     }
-    camera.position.lerp(want, 1 - Math.exp(-dt * 2.2));
+    camera.position.lerp(want, 1 - Math.exp(-dt * (camSnap ? 6 : 2.2))); camSnap = false;
     camLook.lerp(look, 1 - Math.exp(-dt * 3.5));
     camera.lookAt(camLook);
   }
@@ -1948,6 +1987,7 @@ async function start() {
   window.__dbg.give = (k) => { if (!inv.includes(k)) inv.push(k); equip(k); };
   window.__dbg.use = (k) => startUse(k);
   window.__dbg.open = (i) => startOpen(env.capsules[i]);
+  window.__dbg.brk = (i) => startBreak(env.cubes[i]);
   window.__dbg.inv = () => inv.join(',') + ' eq=' + equipped;
   window.__dbg.tap = (x, y) => { const r = canvas.getBoundingClientRect(); ndc.set((x / r.width) * 2 - 1, -(y / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); tapWorld(); return goal && goal.kind; };
   window.__dbg.goal = () => goal && (goal.kind + ':' + goal.stage + (goal.mode ? ':' + goal.mode : ''));

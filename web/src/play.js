@@ -625,7 +625,7 @@ async function start() {
       const b = p.target;
       if (!p.bounced && b && env.balls.includes(b) && p.m.position.distanceTo(b.mesh.position) < b.r + 0.05) {
         const dir = b.mesh.position.clone().sub(p.m.position); dir.y = 0; dir.normalize();
-        if (damage(b, b.heavy ? ATK.gunHard : ATK.gun)) {
+        if (damage(b, b.cap ? 0 : b.heavy ? ATK.gunHard : ATK.gun, !!b.cap)) {
           // HP가 다 닳으면 펑!
           popBall(b, { noKick: true }); sfx.bonk(0.35, 0.03);
           p.vel.set(-dir.x * 1.2, 1.5, -dir.z * 1.2); p.bounced = true;
@@ -995,7 +995,20 @@ async function start() {
   function goalPoint() {
     if (!goal) return null;
     if (goal.kind === 'floor') return [goal.x, goal.z, 0.08];
-    if (goal.kind === 'ball') return [goal.ball.mesh.position.x, goal.ball.mesh.position.z, goal.ball.r + 0.32];
+    if (goal.kind === 'ball') {
+      const b = goal.ball, bp = b.mesh.position;
+      if (b.cap && goal.sp && Math.hypot(goal.sp.bx - bp.x, goal.sp.bz - bp.z) < 0.5) return [goal.sp.x, goal.sp.z, 0.3];
+      if (b.cap) {
+        // 캡슐 든 공을 찌를 땐 화면 쪽 비스듬한 자리에 서서 찌름 (공 뒤에 가려 찌르는 모습이 안 보이지 않게)
+        let nx = camera.position.x - bp.x, nz = camera.position.z - bp.z; const n = Math.hypot(nx, nz) || 1; nx /= n; nz /= n;
+        const side = Math.sign((pos.x - bp.x) * nz - (pos.z - bp.z) * nx) || 1, a = 0.85 * side;
+        const rx = nx * Math.cos(a) - nz * Math.sin(a), rz = nx * Math.sin(a) + nz * Math.cos(a), R = b.r + 0.3;
+        let x = bp.x + rx * R, z = bp.z + rz * R; const rr = Math.hypot(x, z); if (rr > FLOOR_R - 0.4) { x *= (FLOOR_R - 0.4) / rr; z *= (FLOOR_R - 0.4) / rr; }
+        goal.sp = { x, z, bx: bp.x, bz: bp.z }; // 자리는 한 번 정하면 공이 크게 움직이기 전까진 그대로
+        return [x, z, 0.3];
+      }
+      return [bp.x, bp.z, b.r + 0.32];
+    }
     if (goal.kind === 'orb') return [orb.position.x, orb.position.z, 0.0];
     if (goal.kind === 'cube') return [goal.cube.g.position.x, goal.cube.g.position.z, goal.cube.float ? 0.3 : 0.55];
     if (goal.kind === 'capsule') return [goal.cap.g.position.x, goal.cap.g.position.z, 0.45];
@@ -1534,7 +1547,7 @@ async function start() {
     if (springModel) { springModel.parent.remove(springModel); springModel = null; }
     for (const k of Object.keys(worn)) unwear(k); hoops.length = 0; balloonY = null; laserInf = false;
     ex.splay = 0; ex.legSwing = 1; junkFly = [];
-    spillQueue.length = 0; rescueCheck = 2; inv = []; equipped = null; autoDemo = []; ammo = {}; hornUses = 0; floorItems = []; renderItems();
+    spillQueue.length = 0; rescueCheck = 2; inv = []; equipped = null; autoDemo = []; specialWait = {}; ammo = {}; hornUses = 0; floorItems = []; renderItems();
     placeCubes(r);
     placeCapsules(r);
     updateHoles();
@@ -1640,7 +1653,7 @@ async function start() {
         }
       }
       for (const c of env.capsules) {
-        if (c.opened) continue;
+        if (c.opened || c.inBall) continue; // 공 속에 숨은 캡슐은 아직 없는 것과 같음
         const dx = b.mesh.position.x - c.g.position.x, dz = b.mesh.position.z - c.g.position.z, d = Math.hypot(dx, dz), min = b.r + 0.22;
         if (d < min && d > 1e-4) {
           const nx = dx / d, nz = dz / d;
@@ -2102,7 +2115,7 @@ async function start() {
       const th = tc - Math.sqrt(r * r - d2);
       if (th > 0.05 && th < bt) { bt = th; best = { obj, pt: from.clone().addScaledVector(dir, th) }; }
     };
-    for (const b of env.balls) if (b !== skip && !b.falling && !b.held) test(b.mesh.position, b.r, b);
+    for (const b of env.balls) if (b !== skip && !b.falling && !b.held && !b.cap) test(b.mesh.position, b.r, b); // 캡슐 든 공은 레이저가 지나감 (송곳으로만 터짐)
     for (const c of env.cubes) if (c !== skip && !c.broken && !c.sky) test(c.g.position, 0.32, c);
     for (const m of solidProps()) { const c = propCol(m); test(new THREE.Vector3(m.position.x, Math.min(c.h * 0.5, 0.7), m.position.z), c.r, { prop: m }); }
     return best;
@@ -2177,7 +2190,7 @@ async function start() {
     const fx0 = Math.sin(yaw), fz0 = Math.cos(yaw);
     let best = null, bs = 1e9;
     for (const b of env.balls) {
-      if (b.held || b.falling) continue;
+      if (b.held || b.falling || b.cap) continue; // 캡슐 든 공은 송곳으로만 터뜨림 (총·레이저로는 안 노림)
       const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z, d = Math.hypot(dx, dz);
       if (d > 6 || d < b.r + 0.45) continue;
       if (propBetween(pos, b.mesh.position)) continue; // 장식물 뒤에 숨은 공은 못 맞힘
@@ -2187,7 +2200,7 @@ async function start() {
     return best;
   }
   let laserInf = false; // 무한 배터리를 끼운 레이저
-  let inv = [], equipped = null, held = null, springModel = null, opening = null, useKind = null, autoDemo = [];
+  let specialWait = {}, inv = [], equipped = null, held = null, springModel = null, opening = null, useKind = null, autoDemo = [];
   let kbX = 0, kbZ = 0; // 펑 터질 때 뒤로 밀리는 힘
   let sprX = 0, sprV = 0; // 스프링 신발 탄성
   let capAz = null, camSnap = false; // 캡슐 열 때 카메라
@@ -2482,7 +2495,7 @@ async function start() {
         if (d > spreeTarget.r + 0.3 && d < 2.5) { const m = Math.min(d - spreeTarget.r - 0.3, dt * 4); pos.x += dx / d * m; pos.z += dz / d * m; }
       }
       if (pt > AWL_HIT && pt - dt <= AWL_HIT) {
-        let b = ballInFront(0.55);
+        let b = ballInFront(0.55), hardHit = false;
         if (!b && awlSpree > 0) {
           // 신나게 터뜨리는 중엔 굴러간 공도 팔 닿는 데까지 쫓아가 콕
           let bd = 1e9;
@@ -2493,7 +2506,7 @@ async function start() {
           // 캡슐 든 단단한 공은 한 번으로는 안 터짐: HP가 깎이고 한 번 더
           b.vy = Math.max(b.vy || 0, 0.8); c_shakeBall(b); sfx.bonk(0.6, b.r); chara.poke(0.3);
           say('콕! 단단하다… 한 번 더!');
-          b = null;
+          b = null; hardHit = true;
         }
         if (b) {
           popBall(b); sitT = 0; // 바로 앞에서 펑! → 뒤로 밀려 엉덩방아
@@ -2505,7 +2518,7 @@ async function start() {
             if (awlSpree === 0) { spreeDone = t + 1.3; goal = null; }
           } else say(b.r > 0.4 ? '펑!! 으아아—' : '펑! 앗—');
         }
-        else say('콕… 아무것도 없네');
+        else if (!hardHit) say('콕… 아무것도 없네');
       }
       if (pt > AWL_HIT) {
         // 터진 바람에 뒤로 밀려남
@@ -2636,7 +2649,7 @@ async function start() {
           const b = blk.obj;
           b.mesh.position.x += (Math.random() - 0.5) * 0.02; b.mesh.position.z += (Math.random() - 0.5) * 0.02;
           laserPending = { tp: blk.pt, left: 1, dt };
-          if (damage(b, ATK.laser * dt, true)) { popBall(b, { noKick: true }); if (clock - lastFallSay > 1.5) { lastFallSay = clock; say('앞을 막던 공이 펑!'); } }
+          if (!b.cap && damage(b, ATK.laser * dt, true)) { popBall(b, { noKick: true }); if (clock - lastFallSay > 1.5) { lastFallSay = clock; say('앞을 막던 공이 펑!'); } }
           return;
         }
         laserAcc += ATK.laser * dt;
@@ -2779,7 +2792,7 @@ async function start() {
       // 황금 축구화: 가까운 빈 공 쪽으로 돌아서서 뻥! 불꽃 슛은 상자 쪽으로
       if (pt - dt <= 0) {
         kickBall = env.balls.filter((b) => !b.cap && !b.held && !b.falling && !b.pour).map((b) => ({ b, d: Math.hypot(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z) })).filter((o) => o.d < 4).sort((a, b2) => a.d - b2.d)[0]?.b || null;
-        if (!kickBall) { say('찰 공이 가까이 없네…'); phase = 'play'; pt = 0; lastInput = t - 1; if (autoMode) autoDemo.push('boots'); return; }
+        if (!kickBall) { say('찰 공이 가까이 없네…'); phase = 'play'; pt = 0; lastInput = t - 1; specialWait.boots = t + 8; return; } // 공이 가까이 올 때까지 잠깐 미뤄 두고 그동안 레이저 같은 다른 도구를 씀
         kickWalk = 0; kickOff = 0;
       }
       const b = kickBall;
@@ -3005,6 +3018,7 @@ async function start() {
   // 스페셜을 한 번 씀: 다 쓰면 버림 (몸에 입은 건 벗어서 휙)
   function useCharge(k, t) {
     ammo[k] = Math.max(0, (ammo[k] ?? 1) - 1); renderItems();
+    if (autoMode) specialWait[k] = t + 3.5; // 한 번 쓰고 나면 잠깐 다른 도구(레이저 등)에게 차례를 줌
     if (ammo[k] > 0) return;
     const bye = { bat: '홈런 다섯 방! 고마웠어, 방망이!', balloons: '풍선아 잘 가~', hoop: '골대가 블랙홀 속으로 쏙…', boots: '축구화가 닳았다… 고마웠어!', helmet: '헬멧이 찌그러졌다… 고마웠어!' }[k];
     if (worn[k]) {
@@ -3275,7 +3289,7 @@ async function start() {
     }
   }
   function startOpen(c) {
-    if (!c || c.opened || phase !== 'play') return;
+    if (!c || c.opened || c.inBall || phase !== 'play') return;
     opening = c; phase = 'openCapsule'; pt = 0; goal = null;
     chara.setState('idle');
     say('가챠 캡슐이다! 열어 볼까?');
@@ -3520,7 +3534,8 @@ async function start() {
       }
       if (auto) {
         // 남은 횟수가 있는 스페셜은 다 쓸 때까지 차례로 씀 (중간에 끊겨도 다시 줄 세움)
-        for (const k of SPECIALS) if (inv.includes(k) && (ammo[k] ?? 0) > 0 && !autoDemo.includes(k)) autoDemo.push(k);
+        for (const k of SPECIALS) if (inv.includes(k) && (ammo[k] ?? 0) > 0 && !autoDemo.includes(k) && !((specialWait[k] ?? 0) > t)) autoDemo.push(k);
+        if ((specialWait.boots ?? 0) > t) autoDemo = autoDemo.filter((x) => x !== 'boots');
         const needCap = !chopTool() || (!inv.includes('springs') && env.cubes.some((c) => !c.broken && c.float));
         // 스페셜 캡슐(스포츠 공·무한 배터리)은 도구가 다 있어도 열어 봄
         let cap = (needCap ? capsulesLeft() : capsulesLeft().filter((c) => c.special)).sort((a, b2) => Math.hypot(a.g.position.x - pos.x, a.g.position.z - pos.z) - Math.hypot(b2.g.position.x - pos.x, b2.g.position.z - pos.z))[0] || null;
@@ -3528,7 +3543,7 @@ async function start() {
         const fanBusy = autoDemo.includes('fan') && inv.includes('fan') && (ammo.fan ?? 0) > 0;
         const needTool = !goal && floorItems.find((f) => !f.dropping && (f.k === 'laser' && !fanBusy && !inv.includes('laser')) || !f.dropping && (f.k === 'hammer' && !inv.includes('hammer') && env.cubes.some((c) => !c.broken))
           || (f.k === 'awl' && !inv.includes('awl') && needCap && hiddenCaps().length));
-        const specialBusy = SPECIALS.some((k) => inv.includes(k) && (ammo[k] ?? 0) > 0);
+        const specialBusy = SPECIALS.some((k) => inv.includes(k) && (ammo[k] ?? 0) > 0 && !((specialWait[k] ?? 0) > t));
         const backTool = !goal && !specialBusy && floorItems.find((f) => f.back && !f.dropping);
         if (backTool && !needTool) { cap = null; setGoal({ kind: 'item', it: backTool }); say(`${eul(ITEMS[backTool.k].name)} 다시 집어야지`); }
         if (needTool && !cap) { setGoal({ kind: 'item', it: needTool }); }
@@ -3680,7 +3695,7 @@ async function start() {
       }
       // 가챠 캡슐에 닿으면 열기
       for (const c of env.capsules) {
-        if (c.opened) continue;
+        if (c.opened || c.inBall) continue; // 공 속 캡슐은 공을 터뜨려야 나옴 (원래 자리에 닿아도 열리지 않게)
         const dx = pos.x - c.g.position.x, dz = pos.z - c.g.position.z, d = Math.hypot(dx, dz), min = 0.42;
         if (d < min && d > 1e-4) { pos.x = c.g.position.x + (dx / d) * min; pos.z = c.g.position.z + (dz / d) * min; }
         if (d < min + 0.06 && phase === 'play' && (!goal || goal.kind === 'capsule')) startOpen(c);
@@ -4496,6 +4511,7 @@ async function start() {
   window.__dbg.pop = (b) => popBall(b);
   window.__dbg.shake = () => vShake;
   window.__dbg.hoops = () => hoops;
+  window.__dbg.useKind = () => useKind;
   window.__dbg.icon = (k) => itemIcon(k);
   window.__dbg.bcn = (i) => breakCubeNow(env.cubes[i], 'test');
   window.__dbg.filled = () => filled.length + '/' + stage.need + ' q' + spillQueue.length;

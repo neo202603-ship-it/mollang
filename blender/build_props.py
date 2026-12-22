@@ -23,7 +23,7 @@ COLORS = {
     'orange': (1.0, 0.6, 0.24), 'coal': (0.2, 0.18, 0.2), 'pink': (1.0, 0.56, 0.69), 'blue': (0.5, 0.8, 1.0),
     'frame': (0.91, 0.86, 1.0), 'panel': (0.56, 0.5, 0.82), 'panel2': (0.47, 0.41, 0.72), 'gold': (1.0, 0.83, 0.43),
     'eye': (0.18, 0.13, 0.15), 'blush': (1.0, 0.6, 0.65), 'sand': (0.95, 0.8, 0.55),
-    'steel': (0.78, 0.81, 0.88), 'capglass': (0.86, 0.95, 1.0), 'wood': (0.86, 0.64, 0.42), 'grip': (0.36, 0.32, 0.42), 'duck': (1.0, 0.86, 0.3), 'beak': (1.0, 0.55, 0.2), 'canopy': (0.55, 0.78, 1.0), 'paper': (1.0, 0.45, 0.62), 'toyred': (0.98, 0.42, 0.45), 'mint': (0.55, 0.92, 0.82), 'lilac': (0.78, 0.66, 1.0), 'laserglow': (1.0, 0.35, 0.55), 'carred': (1.0, 0.38, 0.38), 'tire': (0.22, 0.2, 0.26), 'brass': (1.0, 0.78, 0.3), 'rubber': (0.95, 0.3, 0.35), 'iron': (0.55, 0.57, 0.62),
+    'steel': (0.78, 0.81, 0.88), 'battbody': (0.32, 0.26, 0.6), 'battglow': (0.45, 1.0, 0.95), 'capglass': (0.86, 0.95, 1.0), 'wood': (0.86, 0.64, 0.42), 'grip': (0.36, 0.32, 0.42), 'duck': (1.0, 0.86, 0.3), 'beak': (1.0, 0.55, 0.2), 'canopy': (0.55, 0.78, 1.0), 'paper': (1.0, 0.45, 0.62), 'toyred': (0.98, 0.42, 0.45), 'mint': (0.55, 0.92, 0.82), 'lilac': (0.78, 0.66, 1.0), 'laserglow': (1.0, 0.35, 0.55), 'carred': (1.0, 0.38, 0.38), 'tire': (0.22, 0.2, 0.26), 'brass': (1.0, 0.78, 0.3), 'rubber': (0.95, 0.3, 0.35), 'iron': (0.55, 0.57, 0.62), 'leather': (0.66, 0.36, 0.2), 'bball': (1.0, 0.52, 0.18), 'seam': (0.16, 0.12, 0.14), 'stitch': (0.9, 0.2, 0.22), 'hole': (0.16, 0.07, 0.28), 'holeglow': (0.7, 0.4, 1.0), 'helm': (0.36, 0.48, 0.98), 'net': (0.95, 0.95, 1.0),
 }
 FLAT = {'eye', 'blush'}
 _mats = {}
@@ -486,6 +486,120 @@ prim('sphere', 'snake_mouth', top, 'red', loc=(0, -0.14, 0.085), scale=(0.06, 0.
 tube('snake_tongue', [(0, -0.16, 0.08), (0, -0.21, 0.07), (0, -0.25, 0.075)], 0.008, top, 'pink', outline=0.002)
 for sx in (1, -1):
     tube('snake_tongue', [(0, -0.25, 0.075), (0.02 * sx, -0.28, 0.085)], 0.006, top, 'pink', outline=0.002)
+
+
+# ── 스포츠 공들: 반지름 0.25, 원점은 공 가운데 (비치볼과 같게). 속에 스페셜 가챠가 숨어 있음
+def seam_ring(name, parent, key, R, rot, r=0.007):
+    return prim('torus', name, parent, key, rot=rot, R=R, r=r, ms=48, ns=6, subsurf=0, outline=0)
+RB = 0.25
+# 야구공: 하얀 공 + 빨간 실밥 두 줄
+r = root('sb_baseball', i); i += 1
+prim('sphere', 'sb_body', r, 'white', scale=(RB, RB, RB), subsurf=1, outline=0.006, seg=32, rings=16)
+for off in (1, -1):
+    pts = []
+    for k in range(41):
+        t = k / 40 * math.tau
+        x = math.cos(t) * 0.75 + 0.25 * math.cos(3 * t); y = math.sin(t) * 0.75 - 0.25 * math.sin(3 * t); z = 0.62 * math.sin(2 * t)
+        L = math.sqrt(x * x + y * y + z * z); pts.append((x / L * RB * 1.012 * off, y / L * RB * 1.012, z / L * RB * 1.012))
+    tube('sb_stitch', pts, 0.0065, r, 'stitch', outline=0)
+    break
+# 배구공: 노랑·파랑·하양 판이 휘어 돌아감
+r = root('sb_volley', i); i += 1
+bpy.ops.mesh.primitive_uv_sphere_add(segments=40, ring_count=20, radius=RB)
+vb = bpy.context.active_object; vb.name = 'sb_body'
+for key in ('yellow', 'blue', 'white'): vb.data.materials.append(M(key))
+for p in vb.data.polygons:
+    c = p.center; ax = max(range(3), key=lambda j: abs(c[j]))
+    other = [c[j] for j in range(3) if j != ax]
+    band = int((math.atan2(other[0], other[1]) / math.pi + 1) * 1.5) % 3
+    p.material_index = (ax + band) % 3; p.use_smooth = True
+vb.data.materials.append(OUTLINE)
+sv = vb.modifiers.new('Subsurf', 'SUBSURF'); sv.levels = 1
+so = vb.modifiers.new('Outline', 'SOLIDIFY'); so.thickness = 0.006; so.offset = 1; so.use_flip_normals = True; so.material_offset = 3; so.use_rim = False
+vb.parent = r
+# 농구공: 주황 + 검은 줄 4개
+r = root('sb_basket', i); i += 1
+prim('sphere', 'sb_body', r, 'bball', scale=(RB, RB, RB), subsurf=1, outline=0.006, seg=32, rings=16)
+seam_ring('sb_line', r, 'seam', RB * 1.01, (0, 0, 0))
+seam_ring('sb_line', r, 'seam', RB * 1.01, (math.pi / 2, 0, 0))
+for s_ in (1, -1):
+    prim('torus', 'sb_line', r, 'seam', loc=(s_ * RB * 0.55, 0, 0), rot=(0, math.pi / 2, 0), R=RB * 0.84, r=0.007, ms=48, ns=6, subsurf=0, outline=0)
+# 축구공: 하양 + 검은 오각 무늬 12개 (정이십면체 꼭짓점 방향)
+r = root('sb_soccer', i); i += 1
+prim('sphere', 'sb_body', r, 'white', scale=(RB, RB, RB), subsurf=1, outline=0.006, seg=32, rings=16)
+phi = (1 + 5 ** 0.5) / 2
+for v in [(0, 1, phi), (0, -1, phi), (0, 1, -phi), (0, -1, -phi), (1, phi, 0), (-1, phi, 0), (1, -phi, 0), (-1, -phi, 0), (phi, 0, 1), (-phi, 0, 1), (phi, 0, -1), (-phi, 0, -1)]:
+    L = math.sqrt(sum(a * a for a in v)); d = [a / L for a in v]
+    o = prim('cyl', 'sb_patch', r, 'seam', loc=tuple(a * RB * 0.968 for a in d), scale=(0.072, 0.072, 0.012), subsurf=0, outline=0, verts=5)
+    o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(Vector(d))
+# 미식축구공: 갈색 럭비공 + 하얀 끈 + 양끝 줄
+r = root('sb_football', i); i += 1
+prim('sphere', 'sb_body', r, 'leather', scale=(RB * 0.72, RB * 0.72, RB * 1.12), subsurf=1, outline=0.006, seg=32, rings=16)
+for k in range(5):
+    prim('cube', 'sb_lace', r, 'white', loc=(0, -RB * 0.715, -0.06 + k * 0.03), scale=(0.028, 0.006, 0.006), subsurf=0, outline=0)
+prim('cube', 'sb_lace', r, 'white', loc=(0, -RB * 0.72, 0), scale=(0.005, 0.005, 0.085), subsurf=0, outline=0)
+for s_ in (1, -1):
+    prim('torus', 'sb_stripe', r, 'white', loc=(0, 0, s_ * 0.17), R=RB * 0.52, r=0.01, ms=40, ns=6, subsurf=0, outline=0)
+
+# ── 스페셜 도구들
+# 홈런 방망이 (bat): 원점은 손잡이 끝, 위가 +Z
+r = root('bat', i); i += 1
+prim('sphere', 'bat_knob', r, 'wood', loc=(0, 0, 0.01), scale=(0.03, 0.03, 0.014), subsurf=1, outline=0.004)
+prim('cyl', 'bat_grip', r, 'grip', loc=(0, 0, 0.07), scale=(0.02, 0.02, 0.06), subsurf=0, outline=0.004, bevel=0.006)
+prim('cone', 'bat_barrel', r, 'wood', loc=(0, 0, 0.27), scale=(0.022, 0.022, 0.14), r2=2.3, subsurf=0, outline=0.004, verts=24)
+prim('sphere', 'bat_end', r, 'wood', loc=(0, 0, 0.41), scale=(0.05, 0.05, 0.02), subsurf=1, outline=0.004)
+prim('torus', 'bat_band', r, 'red', loc=(0, 0, 0.33), R=0.044, r=0.006, ms=28, ns=6, subsurf=0, outline=0)
+# 풍선 다발 (balloons): 원점은 손으로 쥐는 끈 끝, 위가 +Z
+r = root('balloons', i); i += 1
+for k, (key, x, y, z) in enumerate((('pink', 0, 0, 0.62), ('blue', 0.1, 0.03, 0.55), ('yellow', -0.09, -0.02, 0.53), ('mint', 0.02, 0.09, 0.5))):
+    prim('sphere', 'balloon', r, key, loc=(x, y, z), scale=(0.075, 0.075, 0.09), subsurf=1, outline=0.004)
+    prim('cone', 'balloon_knot', r, key, loc=(x, y, z - 0.095), scale=(0.012, 0.012, 0.012), subsurf=0, outline=0.002, verts=10)
+    tube('balloon_string', [(0, 0, 0.0), (x * 0.3, y * 0.3, 0.2), (x * 0.8, y * 0.8, 0.36), (x, y, z - 0.105)], 0.0025, r, 'white', outline=0)
+# 블랙홀 골대 (hoop): 바닥에 세움. 원점은 바닥 가운데, 앞이 -Y
+r = root('hoop', i); i += 1
+prim('cyl', 'hoop_base', r, 'grip', loc=(0, 0.04, 0.015), scale=(0.09, 0.09, 0.015), subsurf=0, outline=0.004, bevel=0.008)
+prim('cyl', 'hoop_pole', r, 'steel', loc=(0, 0.04, 0.3), scale=(0.014, 0.014, 0.3), subsurf=0, outline=0.004)
+prim('cube', 'hoop_board', r, 'white', loc=(0, 0.02, 0.62), scale=(0.16, 0.012, 0.11), subsurf=0, outline=0.004, bevel=0.01)
+prim('cube', 'hoop_square', r, 'red', loc=(0, 0.006, 0.6), scale=(0.06, 0.003, 0.045), subsurf=0, outline=0, bevel=0.004)
+prim('torus', 'hoop_ring', r, 'orange', loc=(0, -0.1, 0.55), R=0.1, r=0.009, ms=36, ns=8, subsurf=0, outline=0.003)
+prim('cone', 'hoop_net', r, 'net', loc=(0, -0.1, 0.49), rot=(math.pi, 0, 0), scale=(0.1, 0.1, 0.06), r2=0.65, subsurf=0, outline=0.002, verts=16)
+hole = bpy.data.objects.new('hoop_hole', None); scene.collection.objects.link(hole); hole.parent = r; hole.location = (0, -0.1, 0.551)
+prim('cyl', 'hoop_vortex', hole, 'hole', scale=(0.092, 0.092, 0.004), subsurf=0, outline=0, verts=32)
+prim('torus', 'hoop_glow', hole, 'holeglow', loc=(0, 0, 0.004), R=0.06, r=0.008, ms=28, ns=6, subsurf=0, outline=0)
+# 황금 축구화 (boots): 양발에 신음. 원점은 바닥 가운데, 앞이 -Y
+r = root('boots', i); i += 1
+for s_, nm in ((1, 'L'), (-1, 'R')):
+    f = bpy.data.objects.new(f'boot_{nm}', None); scene.collection.objects.link(f); f.parent = r; f.location = (0.085 * s_, 0, 0)
+    prim('sphere', 'boot_shoe', f, 'gold', loc=(0, -0.025, 0.035), scale=(0.06, 0.095, 0.04), subsurf=1, outline=0.004)
+    prim('cyl', 'boot_cuff', f, 'gold', loc=(0, 0.02, 0.07), scale=(0.05, 0.05, 0.02), subsurf=0, outline=0.004, bevel=0.008)
+    prim('cube', 'boot_sole', f, 'grip', loc=(0, -0.025, 0.006), scale=(0.058, 0.092, 0.006), subsurf=0, outline=0.003, bevel=0.005)
+    for k in range(3):
+        prim('cube', 'boot_lace', f, 'white', loc=(0, -0.065 + k * 0.022, 0.07), scale=(0.025, 0.004, 0.004), subsurf=0, outline=0)
+    prim('cone', 'boot_flame', f, 'orange', loc=(0, 0.08, 0.04), rot=(-math.pi / 2, 0, 0), scale=(0.025, 0.025, 0.04), subsurf=0, outline=0.002, verts=10)
+# 돌진 헬멧 (helmet): 머리에 씀. 원점은 헬멧 아래 가운데, 앞이 -Y
+r = root('helmet', i); i += 1
+bpy.ops.mesh.primitive_uv_sphere_add(segments=32, ring_count=16, radius=1)
+hm = bpy.context.active_object; hm.name = 'helmet_shell'
+bm_ = bmesh.new(); bm_.from_mesh(hm.data)
+bmesh.ops.delete(bm_, geom=[v for v in bm_.verts if v.co.z < -0.05], context='VERTS'); bm_.to_mesh(hm.data); bm_.free()
+hm.scale = (0.25, 0.27, 0.24); finish(hm, 'helm', r, subsurf=1, outline=0.006)
+sol2 = hm.modifiers.new('Thick', 'SOLIDIFY'); sol2.thickness = 0.02; sol2.offset = -1
+hm.modifiers.move(len(hm.modifiers) - 1, 0)
+prim('cube', 'helmet_stripe', r, 'white', loc=(0, 0, 0.235), scale=(0.03, 0.25, 0.01), subsurf=0, outline=0)
+for z in (0.0, 0.05):
+    tube('helmet_guard', [(-0.18, -0.16, z), (-0.1, -0.26, z), (0.1, -0.26, z), (0.18, -0.16, z)], 0.009, r, 'steel', outline=0.003)
+tube('helmet_guard', [(0, -0.265, -0.01), (0, -0.265, 0.06)], 0.009, r, 'steel', outline=0.003)
+
+
+# 무한 배터리 (battery): 원점은 가운데, 위가 +Z. 보라 몸통, 빛나는 띠, 금빛 단자, 앞에 무한(∞) 무늬
+r = root('battery', i); i += 1
+prim('cyl', 'batt_body', r, 'battbody', loc=(0, 0, 0), scale=(0.055, 0.055, 0.1), subsurf=0, outline=0.004, bevel=0.01, verts=28)
+prim('cyl', 'batt_band', r, 'battglow', loc=(0, 0, 0.0), scale=(0.057, 0.057, 0.03), subsurf=0, outline=0, verts=28)
+prim('cyl', 'batt_cap', r, 'gold', loc=(0, 0, 0.11), scale=(0.045, 0.045, 0.012), subsurf=0, outline=0.003, bevel=0.004)
+prim('cyl', 'batt_tip', r, 'gold', loc=(0, 0, 0.13), scale=(0.018, 0.018, 0.012), subsurf=0, outline=0.003, bevel=0.004)
+prim('cyl', 'batt_base', r, 'gold', loc=(0, 0, -0.105), scale=(0.05, 0.05, 0.008), subsurf=0, outline=0.003, bevel=0.003)
+for sx in (-1, 1):
+    prim('torus', 'batt_inf', r, 'white', loc=(sx * 0.022, -0.058, 0.055), rot=(math.pi / 2, 0, 0), R=0.02, r=0.0055, ms=24, ns=6, subsurf=0, outline=0.002)
 
 # ── 미리보기 렌더 설정
 world = bpy.data.worlds.new('Paper'); scene.world = world; world.use_nodes = True

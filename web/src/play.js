@@ -1151,6 +1151,7 @@ async function start() {
   let gripSwing = 0;
   let vShake = 0;
   let deniedWith = 'hand';
+  let awlSpree = 0, spreeN = 0, spreeAt = 0, spreeDone = -1, spreeTarget = null;
   const occBox = new THREE.Box3(), occSph = new THREE.Sphere();
   // 가리는 물체를 반투명하게: 처음 흐려질 때 재질을 그 물체 전용으로 복제해 둠
   function fadeOccluder(o, want, dt) {
@@ -1291,9 +1292,30 @@ async function start() {
       if (pt > 1.25) { ex.tilt = 0; ex.fwdL = ex.fwdR = 0; phase = 'play'; pt = 0; lastInput = t; }
     } else if (k === 'awl') {
       if (pt < 0.3) { ex.armR += (1.3 - ex.armR) * (1 - Math.exp(-dt * 12)); if (pt - dt <= 0) say('콕!'); }
+      // 신나게 터뜨리는 중엔 굴러가는 공을 향해 휙 달려들며 찌름
+      if (pt < 0.3 && awlSpree > 0 && spreeTarget && env.balls.includes(spreeTarget)) {
+        const bp2 = spreeTarget.mesh.position, dx = bp2.x - pos.x, dz = bp2.z - pos.z, d = Math.hypot(dx, dz);
+        yaw += wrap(Math.atan2(dx, dz) - yaw) * (1 - Math.exp(-dt * 14));
+        if (d > spreeTarget.r + 0.3 && d < 2.5) { const m = Math.min(d - spreeTarget.r - 0.3, dt * 4); pos.x += dx / d * m; pos.z += dz / d * m; }
+      }
       if (pt > 0.3 && pt - dt <= 0.3) {
-        const b = ballInFront(0.55);
-        if (b) { popBall(b); say(b.r > 0.4 ? '펑!! 으아아—' : '펑! 앗—'); }
+        let b = ballInFront(0.55);
+        if (!b && awlSpree > 0) {
+          // 신나게 터뜨리는 중엔 굴러간 공도 팔 닿는 데까지 쫓아가 콕
+          let bd = 1e9;
+          for (const o of env.balls) { if (o.held) continue; const d = Math.hypot(o.mesh.position.x - pos.x, o.mesh.position.z - pos.z) - o.r; if (d < 0.75 && d < bd) { bd = d; b = o; } }
+          if (b) { yaw = Math.atan2(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z); }
+        }
+        if (b) {
+          popBall(b);
+          if (awlSpree > 0) {
+            spreeN++; awlSpree--;
+            const lines = ['펑! 하나!', '펑펑! 둘!', '셋! 이거 재밌다!', '넷!! 멈출 수가 없어!', '다섯!!! 최고야!'];
+            say(lines[Math.min(spreeN - 1, 4)]);
+            ex.eyes = 0.15; chara.poke(0.6 + spreeN * 0.15);
+            if (awlSpree === 0) { spreeDone = t + 1.3; goal = null; }
+          } else say(b.r > 0.4 ? '펑!! 으아아—' : '펑! 앗—');
+        }
         else say('콕… 아무것도 없네');
       }
       if (pt > 0.3) {
@@ -1304,7 +1326,10 @@ async function start() {
         if (r > maxR) { pos.x *= maxR / r; pos.z *= maxR / r; }
         if (Math.hypot(kbX, kbZ) > 1.2) ex.tilt = -0.35; else ex.tilt *= 1 - Math.min(dt * 5, 1);
       }
-      if (pt > 1.5) { ex.tilt = 0; ex.eyes = 1; kbX = kbZ = 0; phase = 'play'; pt = 0; lastInput = t; }
+      if (pt > (awlSpree > 0 ? 0.95 : 1.5)) {
+        ex.tilt = 0; ex.eyes = 1; kbX = kbZ = 0; phase = 'play'; pt = 0; lastInput = t; spreeAt = t + 0.5;
+        if (awlSpree > 0) { hopV = Math.max(hopV, 2.2); } // 신나서 폴짝
+      }
     } else if (k === 'fan') {
       // 3초 동안 바람: 앞쪽 공들이 흩어짐
       ex.armR += (1.3 - ex.armR) * (1 - Math.exp(-dt * 10));
@@ -1524,7 +1549,8 @@ async function start() {
       if (k > 2.6) {
         env.group.remove(c.g); if (c.prize) env.group.remove(c.prize);
         if (!inv.includes(c.kind)) inv.push(c.kind); equip(c.kind);
-        if (c.kind !== 'hammer') autoDemo.push(c.kind);
+        if (c.kind === 'awl') { awlSpree = 4 + (Math.random() < 0.5 ? 1 : 0); spreeN = 0; spreeAt = t + 0.6; } // 송곳: 공 연달아 터뜨리기
+        else if (c.kind !== 'hammer') autoDemo.push(c.kind);
         opening = null; phase = 'play'; pt = 0; lastInput = t - 1.5;
       }
     }
@@ -1738,6 +1764,20 @@ async function start() {
         say('들어가 보자!');
         fadeEl.classList.add('on');
         if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
+      }
+      if (spreeDone > 0 && t > spreeDone) { spreeDone = -1; say('후아… 신났다!'); chara.poke(0.8); hopV = Math.max(hopV, 3); }
+      // 송곳을 얻으면 가까운 공을 4~5개 연달아 찾아가 터뜨림
+      if (awlSpree > 0) {
+        if (equipped !== 'awl') awlSpree = 0; // 다른 도구로 바꾸면 그만
+        else if (!goal && t > spreeAt) {
+          const fx_ = Math.sin(yaw), fz_ = Math.cos(yaw);
+          const pick = env.balls.filter((b) => !b.held).map((b) => {
+            const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z, d = Math.hypot(dx, dz);
+            return { b, score: d - (dx * fx_ + dz * fz_) / (d || 1) * 0.4 }; // 앞쪽에 있는 공을 조금 더 좋아함
+          }).sort((a, b) => a.score - b.score)[0];
+          if (pick) { setGoal({ kind: 'ball', ball: pick.b }); spreeTarget = pick.b; if (spreeN === 0) say('송곳이다! 공을 터뜨려 보자!'); else say(['다음!', '저것도!', '또 있다!', '하나 더!'][Math.floor(Math.random() * 4)]); }
+          else awlSpree = 0;
+        }
       }
       // 기운 상자에 부딪히면 막히고, 닿은 채로 있으면 깨기 시작
       for (const c of env.cubes) {

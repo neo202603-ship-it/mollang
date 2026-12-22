@@ -23,7 +23,7 @@ COLORS = {
     'orange': (1.0, 0.6, 0.24), 'coal': (0.2, 0.18, 0.2), 'pink': (1.0, 0.56, 0.69), 'blue': (0.5, 0.8, 1.0),
     'frame': (0.91, 0.86, 1.0), 'panel': (0.56, 0.5, 0.82), 'panel2': (0.47, 0.41, 0.72), 'gold': (1.0, 0.83, 0.43),
     'eye': (0.18, 0.13, 0.15), 'blush': (1.0, 0.6, 0.65), 'sand': (0.95, 0.8, 0.55),
-    'steel': (0.78, 0.81, 0.88), 'capglass': (0.86, 0.95, 1.0), 'wood': (0.86, 0.64, 0.42), 'grip': (0.36, 0.32, 0.42), 'duck': (1.0, 0.86, 0.3), 'beak': (1.0, 0.55, 0.2), 'canopy': (0.55, 0.78, 1.0), 'paper': (1.0, 0.45, 0.62),
+    'steel': (0.78, 0.81, 0.88), 'capglass': (0.86, 0.95, 1.0), 'wood': (0.86, 0.64, 0.42), 'grip': (0.36, 0.32, 0.42), 'duck': (1.0, 0.86, 0.3), 'beak': (1.0, 0.55, 0.2), 'canopy': (0.55, 0.78, 1.0), 'paper': (1.0, 0.45, 0.62), 'toyred': (0.98, 0.42, 0.45), 'mint': (0.55, 0.92, 0.82),
 }
 FLAT = {'eye', 'blush'}
 _mats = {}
@@ -404,6 +404,21 @@ for t in range(0, 30):
     a = u * math.pi * 3.2
     pts.append((0, -math.sin(a) * rr + 0.0, 0.01 + (1 - math.cos(a)) * rr * 0.6 + u * 0.05))
 tube('horn_paper', pts, 0.016, curl, 'paper', outline=0.003, taper=0.4)
+
+
+# ── 구슬공기총 (gun): 장난감 같은 빨간 몸통 + 하늘색 총열 + 위에 구슬 통. 원점은 손잡이 아래, 앞이 -Y
+r = root('gun', i); i += 1
+prim('cube', 'gun_grip', r, 'grip', loc=(0, 0.015, 0.06), rot=(-0.25, 0, 0), scale=(0.022, 0.03, 0.065), subsurf=1, outline=0.004, bevel=0.012)
+prim('cube', 'gun_body', r, 'toyred', loc=(0, -0.04, 0.15), scale=(0.03, 0.1, 0.04), subsurf=1, outline=0.005, bevel=0.016)
+prim('cyl', 'gun_barrel', r, 'blue', loc=(0, -0.2, 0.16), rot=(math.pi / 2, 0, 0), scale=(0.02, 0.02, 0.08), subsurf=0, outline=0.004, bevel=0.008)
+prim('torus', 'gun_muzzle', r, 'yellow', loc=(0, -0.28, 0.16), rot=(math.pi / 2, 0, 0), R=0.022, r=0.009, ms=24, ns=8, subsurf=0, outline=0.003)
+prim('torus', 'gun_guard', r, 'grip', loc=(0, -0.025, 0.095), rot=(0, math.pi / 2, 0), R=0.026, r=0.006, ms=20, ns=6, subsurf=0, outline=0.003)
+prim('cube', 'gun_trigger', r, 'yellow', loc=(0, -0.02, 0.1), rot=(0.3, 0, 0), scale=(0.007, 0.006, 0.015), subsurf=0, outline=0.002, bevel=0.003)
+prim('cyl', 'gun_neck', r, 'toyred', loc=(0, 0.0, 0.2), scale=(0.016, 0.016, 0.02), subsurf=0, outline=0.003, bevel=0.005)
+prim('sphere', 'gun_hopper', r, 'capglass', loc=(0, 0.0, 0.25), scale=(0.045, 0.045, 0.04), subsurf=1, outline=0.004)
+for k, (x, y, z, key) in enumerate([(0.015, 0.01, 0.24, 'yellow'), (-0.016, -0.008, 0.245, 'mint'), (0.0, 0.014, 0.265, 'pink'), (0.005, -0.015, 0.232, 'blue')]):
+    prim('sphere', 'gun_pellet', r, key, loc=(x, y, z), scale=(0.012, 0.012, 0.012), subsurf=0, outline=0.002, seg=12, rings=8)
+prim('cube', 'gun_sight', r, 'yellow', loc=(0, -0.13, 0.195), scale=(0.006, 0.012, 0.008), subsurf=0, outline=0.002, bevel=0.003)
 
 # ── 미리보기 렌더 설정
 world = bpy.data.worlds.new('Paper'); scene.world = world; world.use_nodes = True

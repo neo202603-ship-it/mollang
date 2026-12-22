@@ -230,6 +230,12 @@ export function createSfx() {
       noise({ dur: 0.25, vol: 0.12, from: 2500, to: 900, q: 0.8, attack: 0.01 });
     },
     // 파티 피리: 뿌우우~ 하고 김빠지게
+    // 구슬공기총: 퐁! 하고 짧게 공기 빠지는 소리
+    gun() {
+      if (!ensure()) return;
+      noise({ dur: 0.08, vol: 0.12, from: 2600, to: 900, q: 0.8, attack: 0.005 });
+      tone(900, { wave: 'square', dur: 0.06, vol: 0.05, to: 300 });
+    },
     horn() {
       if (!ensure()) return;
       tone(420, { wave: 'sawtooth', dur: 1.0, vol: 0.06, to: 470, attack: 0.04 });

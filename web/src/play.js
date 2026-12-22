@@ -1796,6 +1796,7 @@ async function start() {
     say(dropped ? `${eul(ITEMS[dropped].name)} 내려놓고 ${eul(ITEMS[fi.k].name)} 집었다` : `${eul(ITEMS[fi.k].name)} 다시 집었다`);
   }
   let sitT = null; // 엉덩방아 진행 시간
+  const AWL_HIT = 0.48; // 송곳이 닿는 순간
   let ammo = {}, hornUses = 0, hornPushed = 0, dizzyStars = [];
   const pellets = []; // 날아가는 구슬
   // ── HP: 상자와 공마다 체력이 있고, 도구마다 공격력만큼 깎임. 맞은 것 위에만 HP 막대와 깎인 숫자가 뜸
@@ -1867,9 +1868,34 @@ async function start() {
   let laserT = null, laserFx = null, laserTick = 0, laserPending = null, shotPending = [];
   // 몸 자세(팔, 손)가 이번 프레임에 다 정해진 뒤에 총구 위치를 읽어서 광선과 구슬을 냄
   const muzzleOf = (k) => { const m = held && held.userData.k === k ? held.getObjectByName(k === 'laser' ? 'laser_muzzle' : 'gun_muzzle') || held : null; const v = new THREE.Vector3(); if (m) { m.updateWorldMatrix(true, false); m.getWorldPosition(v); } else v.set(pos.x, 0.6, pos.z); return v; };
+  // 총신을 과녁 쪽으로: 팔 자세가 잡힌 뒤 손에 든 총을 살짝 돌려 총구 방향과 광선(구슬 길)이 일직선이 되게
+  let aimAt = null; const _aq = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _hp = new THREE.Vector3(), _cd = new THREE.Vector3();
+  function aimHeld() {
+    if (!held || !(held.userData.k === 'laser' || held.userData.k === 'gun')) return;
+    if (!held.userData.q0) held.userData.q0 = held.quaternion.clone();
+    held.quaternion.copy(held.userData.q0);
+    if (!aimAt) return;
+    const mz = held.getObjectByName(held.userData.k === 'laser' ? 'laser_muzzle' : 'gun_muzzle');
+    for (let it = 0; it < 3; it++) { // 총구에서 과녁으로 향하게 (가까운 과녁도 맞도록 몇 번 다듬음)
+      held.updateWorldMatrix(true, true);
+      held.getWorldQuaternion(_aq);
+      if (mz) mz.getWorldPosition(_hp); else held.getWorldPosition(_hp);
+      _cd.set(0, 0, 1).applyQuaternion(_aq);
+      const want = aimAt.clone().sub(_hp); if (want.lengthSq() < 1e-4) return; want.normalize();
+      const qd = new THREE.Quaternion().setFromUnitVectors(_cd, want);
+      held.parent.getWorldQuaternion(_pq);
+      held.quaternion.copy(_pq.invert().multiply(qd.multiply(_aq)));
+    }
+    held.updateWorldMatrix(false, true);
+  }
   function afterPose(dt) {
+    aimHeld(); aimAt = null;
     if (laserPending) {
-      if (laserFx && laserFx.on) laserDraw(muzzleOf('laser'), laserPending.tp, laserPending.left, laserPending.dt);
+      if (laserFx && laserFx.on) {
+        const from = muzzleOf('laser'); let to = laserPending.tp;
+        if (laserPending.r) { const d = to.clone().sub(from); const L = d.length(); if (L > laserPending.r) to = from.clone().addScaledVector(d.divideScalar(L), L - laserPending.r); } // 광선 끝은 과녁 표면에
+        laserDraw(from, to, laserPending.left, laserPending.dt);
+      }
       laserPending = null;
     }
     for (const sp of shotPending) {
@@ -1891,7 +1917,7 @@ async function start() {
         if (c.broken || c.sky) continue;
         const d = Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z);
         const sc = d + blockersOn(c.g.position, c) * 1.6; // 앞이 막힌 상자는 덜 고름 (충전 아끼기)
-        if (d < 7 && sc < 50 && sc < bd) { bd = sc; best = c; } // 세로 화면에 같이 잡히는 거리까지만
+        if (d < 7 && d > 1.0 && sc < 50 && sc < bd) { bd = sc; best = c; } // 너무 붙은 상자는 쏘지 않음 (총구가 상자 안에 들어감) // 세로 화면에 같이 잡히는 거리까지만
       }
       if (best) return { cube: best, left: 1 };
     }
@@ -1986,7 +2012,7 @@ async function start() {
     for (const b of env.balls) {
       if (b.held || b.falling) continue;
       const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z, d = Math.hypot(dx, dz);
-      if (d > 6 || d < 0.3) continue;
+      if (d > 6 || d < b.r + 0.45) continue;
       if (propBetween(pos, b.mesh.position)) continue; // 장식물 뒤에 숨은 공은 못 맞힘
       const sc = d - ((dx * fx0 + dz * fz0) / d) * 2 + (b.heavy ? 1.5 : 0) + (b === prev ? 2.5 : 0);
       if (sc < bs) { bs = sc; best = b; }
@@ -2212,18 +2238,20 @@ async function start() {
       }
       if (pt > 1.25) { ex.tilt = 0; ex.fwdL = ex.fwdR = 0; phase = 'play'; pt = 0; lastInput = t; }
     } else if (k === 'awl') {
-      // 송곳: 팔을 뒤로 당겼다가(0~0.2초) 앞으로 쭉 콕 찌르고(0.2~0.32초) 천천히 거둠
-      if (pt < 0.2) { const k = pt / 0.2; ex.fwdR = 0.9 - 0.5 * k; ex.armR = -0.2; ex.tilt = -0.06 * k; }
-      else if (pt < 0.32) { const k = (pt - 0.2) / 0.12; ex.fwdR = 0.4 + 1.4 * k; ex.armR = -0.2 - 0.25 * k; ex.tilt = 0.2 * k; if (pt - dt <= 0.2) say('콕!'); }
-      else if (pt < 0.5) { ex.fwdR = 1.8; ex.armR = -0.45; ex.tilt = 0.2; }
-      else { const k = Math.min((pt - 0.5) / 0.3, 1); ex.fwdR = 1.8 * (1 - k); ex.armR = -0.45 * (1 - k); ex.tilt = 0.2 * (1 - k); }
+      // 송곳: 팔을 뒤로 크게 젖히고(0~0.3초) 잠깐 멈췄다가(~0.4초) 앞으로 확 찌르고(0.4~0.48초) 거둠
+      const ease = (x) => 1 - (1 - x) * (1 - x);
+      if (pt < 0.3) { const k = ease(pt / 0.3); ex.fwdR = 0.6 - 1.9 * k; ex.armR = 0.25 * k; ex.tilt = -0.14 * k; ex.headTilt = -0.1 * k; ex.fwdL = 0.5 * k; }
+      else if (pt < 0.4) { ex.fwdR = -1.3 + Math.sin(pt * 60) * 0.04; ex.armR = 0.25; ex.tilt = -0.14; ex.fwdL = 0.5; } // 힘 모으기
+      else if (pt < AWL_HIT) { const k = (pt - 0.4) / (AWL_HIT - 0.4); ex.fwdR = -1.3 + 3.2 * k; ex.armR = 0.25 - 0.7 * k; ex.tilt = -0.14 + 0.38 * k; ex.fwdL = 0.5 * (1 - k); if (pt - dt <= 0.4) say('콕!'); }
+      else if (pt < 0.65) { ex.fwdR = 1.9; ex.armR = -0.45; ex.tilt = 0.24; ex.headTilt = 0; }
+      else { const k = Math.min((pt - 0.65) / 0.3, 1); ex.fwdR = 1.9 * (1 - k); ex.armR = -0.45 * (1 - k); ex.tilt = 0.24 * (1 - k); }
       // 신나게 터뜨리는 중엔 굴러가는 공을 향해 휙 달려들며 찌름
-      if (pt < 0.3 && awlSpree > 0 && spreeTarget && env.balls.includes(spreeTarget)) {
+      if (pt < AWL_HIT && awlSpree > 0 && spreeTarget && env.balls.includes(spreeTarget)) {
         const bp2 = spreeTarget.mesh.position, dx = bp2.x - pos.x, dz = bp2.z - pos.z, d = Math.hypot(dx, dz);
         yaw += wrap(Math.atan2(dx, dz) - yaw) * (1 - Math.exp(-dt * 14));
         if (d > spreeTarget.r + 0.3 && d < 2.5) { const m = Math.min(d - spreeTarget.r - 0.3, dt * 4); pos.x += dx / d * m; pos.z += dz / d * m; }
       }
-      if (pt > 0.3 && pt - dt <= 0.3) {
+      if (pt > AWL_HIT && pt - dt <= AWL_HIT) {
         let b = ballInFront(0.55);
         if (!b && awlSpree > 0) {
           // 신나게 터뜨리는 중엔 굴러간 공도 팔 닿는 데까지 쫓아가 콕
@@ -2249,7 +2277,7 @@ async function start() {
         }
         else say('콕… 아무것도 없네');
       }
-      if (pt > 0.3) {
+      if (pt > AWL_HIT) {
         // 터진 바람에 뒤로 밀려남
         pos.x += kbX * dt; pos.z += kbZ * dt;
         kbX *= Math.exp(-dt * 3.5); kbZ *= Math.exp(-dt * 3.5);
@@ -2267,7 +2295,7 @@ async function start() {
           if (up >= 1) { sitT = null; ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; hopV = Math.max(hopV, 1.6); }
         } else if (Math.hypot(kbX, kbZ) > 1.2) ex.tilt = -0.35; else ex.tilt *= 1 - Math.min(dt * 5, 1);
       }
-      if (pt > (awlSpree > 0 ? 0.95 : 1.5) + (sitT !== null ? 0.6 : 0)) {
+      if (pt > (awlSpree > 0 ? 1.1 : 1.65) + (sitT !== null ? 0.6 : 0)) {
         sitT = null; ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0;
         ex.tilt = 0; ex.eyes = 1; kbX = kbZ = 0; phase = 'play'; pt = 0; lastInput = t; spreeAt = t + 0.5;
         if (awlSpree > 0) { hopV = Math.max(hopV, 2.2); } // 신나서 폴짝
@@ -2304,6 +2332,7 @@ async function start() {
       if (pt - dt <= 0) { gunShots = 0; gunNext = AIM_GUN; gunBurst = autoMode ? 5 : 1; gunTarget = pickGunTarget(null); say('조준…'); }
       if (gunTarget && (gunTarget.falling || gunTarget.held || !env.balls.includes(gunTarget))) gunTarget = pickGunTarget(null);
       if (gunTarget) yaw += wrap(angTo(gunTarget.mesh.position.x, gunTarget.mesh.position.z) - yaw) * (1 - Math.exp(-dt * 14));
+      if (gunTarget && pt > 0.3) aimAt = gunTarget.mesh.position;
       ex.fwdR = 1.5 * Math.min(pt / 0.3, 1); ex.armR = -0.15 + Math.sin(Math.max(0, pt - gunNext + 0.17) * 40) * 0.03;
       if (gunShots === 0) { // 첫 발 전: 총을 들어 눈높이로 겨눔
         ex.fwdL = 1.2 * Math.min(pt / 0.4, 1); ex.armL = -0.25; ex.headTilt = -0.12;
@@ -2339,8 +2368,11 @@ async function start() {
       const tp = alive ? laserTargetPos(o) : null;
       if (tp) yaw += wrap(angTo(tp.x, tp.z) - yaw) * (1 - Math.exp(-dt * 10));
       const up = Math.min(pt / 0.5, 1);
-      ex.fwdR = 1.5 * up; ex.armR = -0.15; ex.fwdL = 1.3 * up; ex.armL = -0.3;
-      ex.headTilt = tp && tp.y > 1 ? -0.35 * up : -0.1 * up;
+      // 과녁 높이만큼 팔(총)을 들거나 내림
+      const elev = tp ? THREE.MathUtils.clamp(Math.atan2(tp.y - 0.75, Math.hypot(tp.x - pos.x, tp.z - pos.z) || 0.1), -0.6, 1.1) : 0;
+      ex.fwdR = (1.5 + elev) * up; ex.armR = -0.15; ex.fwdL = (1.3 + elev) * up; ex.armL = -0.3;
+      ex.headTilt = -(0.1 + elev * 0.5) * up;
+      if (tp && up > 0.5) aimAt = tp;
       // 쏘기 전에 1초 남짓 겨눔 (이때는 충전이 닳지 않음)
       aimMark(pt < AIM_LASER ? tp : null, pt / AIM_LASER);
       if (pt >= AIM_LASER && pt - dt < AIM_LASER && alive) say('지이이잉!');
@@ -2370,7 +2402,7 @@ async function start() {
         const shown = laserAcc >= 5; // 숫자는 5씩 모아서 띄움
         o.left = damage(tgt, ATK.laser * dt, !shown) ? 0 : 1;
         if (shown) laserAcc = 0;
-        laserPending = { tp, left: hpOf(o.cube || o.ball) / hpMax(o.cube || o.ball), dt };
+        laserPending = { tp, r: o.cube ? 0.3 : o.ball.r * 0.95, left: hpOf(o.cube || o.ball) / hpMax(o.cube || o.ball), dt };
         chara.poke(0.05); kbX = 0;
         if (o.cube) {
           o.cube.shake = 0.6;
@@ -3228,7 +3260,15 @@ async function start() {
       if (c.sky) {
         // 송곳을 머리 위로 쭉 뻗어 콕!
         const u = pt - J;
-        if (u > 0) { const k = Math.min(u / 0.3, 1), jab = u > 0.4 && u < 0.56 ? Math.sin((u - 0.4) / 0.16 * Math.PI) : 0; ex.fwdR = 2.4 * k + 0.4 * jab; ex.armR = 0.2 * k; ex.fwdL = 0.6; ex.armL = 0.3; ex.headTilt = -0.5; }
+        // 머리 위로 들었다가(0~0.15) 뒤로 크게 젖히고(0.15~0.38) 위로 확 찌름(0.38~0.48)
+        if (u > 0) {
+          if (u < 0.15) ex.fwdR = 2.4 * (u / 0.15);
+          else if (u < 0.38) ex.fwdR = 2.4 + 0.9 * Math.min((u - 0.15) / 0.15, 1);
+          else if (u < 0.48) ex.fwdR = 3.3 - 0.9 * ((u - 0.38) / 0.1);
+          else ex.fwdR = 2.4;
+          ex.tilt = u > 0.15 && u < 0.38 ? -0.12 : u < 0.5 ? 0.06 : 0;
+          ex.armR = 0.2; ex.fwdL = 0.6; ex.armL = 0.3; ex.headTilt = -0.5;
+        }
       } else hammerPose(dt, pt, J + 0.48);
       if (pt > J + 0.48 && pt - dt <= J + 0.48) {
         damage(c, c.sky ? ATK.awl : ATK.hammerJump);
@@ -3691,6 +3731,7 @@ async function start() {
   window.__dbg.ex = ex;
   window.__dbg.inv = () => inv.join(',') + ' eq=' + equipped;
   window.__dbg.ammo = () => ammo;
+  window.__dbg.barrel = () => { if (!held || !laserFx) return "none"; const q = new THREE.Quaternion(); held.getWorldQuaternion(q); const d = new THREE.Vector3(0, 0, 1).applyQuaternion(q); const f = laserFx.outer; const bd = new THREE.Vector3(0, 1, 0).applyQuaternion(f.quaternion); return (d.angleTo(bd) * 57.3).toFixed(1) + "deg beamEnd=" + f.position.clone().addScaledVector(bd, f.scale.y).toArray().map(v => v.toFixed(2)).join(","); };
   window.__dbg.doorBoxes = () => { const o = []; env.door.traverse((m) => { if (m.isMesh && /door_(window|panel|inset)/.test(m.parent?.name + m.name)) { const b = new THREE.Box3().setFromObject(m); o.push((m.name || m.parent.name) + (m.userData.isOutline ? "(ol)" : "") + " z " + (b.min.z).toFixed(3) + ".." + b.max.z.toFixed(3)); } }); return o.join("\n"); };
   window.__dbg.props = () => solidProps().map((m) => ({ k: m.userData.kind, x: m.position.x, z: m.position.z, r: propCol(m).r }));
   window.__dbg.tap = (x, y) => { const r = canvas.getBoundingClientRect(); ndc.set((x / r.width) * 2 - 1, -(y / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); tapWorld(); return goal && goal.kind; };

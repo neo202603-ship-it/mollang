@@ -260,9 +260,10 @@ async function start() {
     // 바닥에 뒹구는 공 (줄무늬 비치볼)
     const balls = [];
     // 크기가 제각각인 공이 바닥의 1/3쯤을 덮도록 (그 사이에 기운 상자가 숨어 있음)
-    const AREA_GOAL = (Math.PI * FLOOR_R * FLOOR_R) / 3;
+    // (공 수를 1.5배로 늘림: 바닥의 절반쯤)
+    const AREA_GOAL = (Math.PI * FLOOR_R * FLOOR_R) / 2;
     let area = 0;
-    for (let i = 0; area < AREA_GOAL && i < 140 && balls.length < 95; i++) {
+    for (let i = 0; area < AREA_GOAL && i < 230 && balls.length < 145; i++) {
       const u = rand();
       const r = u < 0.5 ? 0.14 + rand() * 0.14 : u < 0.88 ? 0.28 + rand() * 0.14 : 0.42 + rand() * 0.12;
       // Blender 비치볼(반지름 0.25)을 크기에 맞춰 줄이고 공간 색으로 물들임
@@ -929,7 +930,7 @@ async function start() {
     const DOLL_R = 0.27;
     for (const b of B) {
       b.cool -= dt;
-      if (b.held) continue;
+      if (b.held || b.falling) continue;
       // 몰랑이와 부딪힘 (바닥 가까이 있을 때만)
       if (pos.y < 0.35) {
         const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z;
@@ -953,7 +954,7 @@ async function start() {
     // 공끼리
     for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
       const a = B[i], c = B[j];
-      if (a.held || c.held) continue;
+      if (a.held || c.held || a.falling || c.falling) continue;
       const dx = c.mesh.position.x - a.mesh.position.x, dz = c.mesh.position.z - a.mesh.position.z;
       const d = Math.hypot(dx, dz), min = a.r + c.r;
       if (d < min && d > 1e-4) {
@@ -969,6 +970,7 @@ async function start() {
         }
       }
     }
+    const gone = [];
     for (const b of B) {
       if (b.held) continue;
       // 굴러가며 서서히 멈춤
@@ -977,10 +979,18 @@ async function start() {
       b.vx *= fr; b.vz *= fr;
       b.mesh.position.x += b.vx * dt;
       b.mesh.position.z += b.vz * dt;
-      // 통통 튀기
-      if (b.y > 0 || b.vy > 0) {
+      // 통통 튀기 (바닥 밖으로 나간 공은 받쳐 줄 바닥이 없어 그대로 떨어짐)
+      const offFloor = b.falling && Math.hypot(b.mesh.position.x, b.mesh.position.z) > FLOOR_R + b.r * 0.2;
+      if (b.y > 0 || b.vy > 0 || offFloor) {
         b.vy -= 9 * dt; b.y += b.vy * dt;
-        if (b.y < 0) { b.y = 0; b.vy = b.vy < -1 ? -b.vy * 0.45 : 0; }
+        if (!offFloor && b.y < 0) { b.y = 0; b.vy = b.vy < -1 ? -b.vy * 0.45 : 0; }
+      }
+      if (b.falling) {
+        // 가장자리를 넘어가는 중엔 바깥으로 계속 굴러가고, 아래로 기울며 떨어짐
+        const rr = Math.hypot(b.mesh.position.x, b.mesh.position.z) || 1;
+        const vn = (b.vx * b.mesh.position.x + b.vz * b.mesh.position.z) / rr;
+        if (vn < 0.7) { b.vx += (b.mesh.position.x / rr) * (0.7 - vn); b.vz += (b.mesh.position.z / rr) * (0.7 - vn); }
+        if (b.y < -9) gone.push(b);
       }
       b.mesh.position.y = b.r + b.y;
       // 기운 상자에 부딪히면 튕김
@@ -1004,13 +1014,19 @@ async function start() {
           if (vn < 0) { b.vx -= 1.6 * vn * nx; b.vz -= 1.6 * vn * nz; }
         }
       }
-      // 바닥 가장자리에서 튕김
+      // 바닥 가장자리: 세게 굴러오면 밖으로 떨어지고, 살살 오면 튕겨 나옴
       const r = Math.hypot(b.mesh.position.x, b.mesh.position.z), maxR = FLOOR_R - b.r - 0.05;
-      if (r > maxR) {
+      if (r > maxR && !b.falling) {
         const nx = b.mesh.position.x / r, nz = b.mesh.position.z / r;
-        b.mesh.position.x = nx * maxR; b.mesh.position.z = nz * maxR;
         const vn = b.vx * nx + b.vz * nz;
-        if (vn > 0) { b.vx -= 1.7 * vn * nx; b.vz -= 1.7 * vn * nz; }
+        if (vn > 1.1) {
+          b.falling = true;
+          if (clock - lastFallSay > 4) { lastFallSay = clock; say(['앗, 공이 떨어졌다!', '잘 가~ 공아!', '데구르르… 툭!'][Math.floor(Math.random() * 3)]); }
+          sfx.fallAway(b.r);
+        } else {
+          b.mesh.position.x = nx * maxR; b.mesh.position.z = nz * maxR;
+          if (vn > 0) { b.vx -= 1.7 * vn * nx; b.vz -= 1.7 * vn * nz; }
+        }
       }
       // 구르는 회전: 이동 방향에 수직인 축으로 거리/반지름 만큼
       if (sp > 1e-3) {
@@ -1018,6 +1034,13 @@ async function start() {
         qr.setFromAxisAngle(axis, (sp * dt) / b.r);
         b.mesh.quaternion.premultiply(qr);
       }
+    }
+    // 저 아래로 사라진 공은 정리
+    for (const b of gone) {
+      const i = B.indexOf(b); if (i >= 0) B.splice(i, 1);
+      env.group.remove(b.mesh);
+      if (goal && goal.kind === 'ball' && goal.ball === b) goal = null;
+      if (spreeTarget === b) spreeTarget = null;
     }
   }
   function shockwave(strength) {
@@ -1151,6 +1174,7 @@ async function start() {
   let gripSwing = 0;
   let vShake = 0;
   let deniedWith = 'hand';
+  let lastFallSay = -9, fanYaw0 = 0;
   let awlSpree = 0, spreeN = 0, spreeAt = 0, spreeDone = -1, spreeTarget = null;
   const occBox = new THREE.Box3(), occSph = new THREE.Sphere();
   // 가리는 물체를 반투명하게: 처음 흐려질 때 재질을 그 물체 전용으로 복제해 둠
@@ -1336,16 +1360,21 @@ async function start() {
       if (pt - dt <= 0) { say('스위치 켜기! 위이이잉—'); sfx.fan(3); }
       const blades = held && held.getObjectByName('fan_blades');
       if (blades) blades.rotation.y += dt * 40;
+      // 몸을 좌우로 휘휘 돌리며 넓게 불어 버림 (공 절반 넘게 바닥 밖으로 날아갈 만큼 세게)
+      if (pt - dt <= 0) fanYaw0 = yaw;
+      yaw = fanYaw0 + Math.sin(pt * 2.4) * 1.1;
       const fx_ = Math.sin(yaw), fz_ = Math.cos(yaw);
       for (const b of env.balls) {
+        if (b.held || b.falling) continue;
         const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z, d = Math.hypot(dx, dz);
-        if (d < 0.2 || d > 4) continue;
+        if (d < 0.2 || d > 7) continue;
         const cos = (dx * fx_ + dz * fz_) / d;
-        if (cos < 0.75) continue;
-        const f = ((cos - 0.75) / 0.25) * (4 - d) * 2.2 * Math.min(1, (0.25 / b.r) ** 1.2);
-        b.vx += (dx / d * 0.6 + fx_ * 0.4) * f * dt; b.vz += (dz / d * 0.6 + fz_ * 0.4) * f * dt;
+        if (cos < 0.55) continue;
+        const f = ((cos - 0.55) / 0.45) * (7.5 - d) * 7 * Math.min(1.4, (0.25 / b.r) ** 0.9);
+        b.vx += (dx / d * 0.5 + fx_ * 0.5) * f * dt; b.vz += (dz / d * 0.5 + fz_ * 0.5) * f * dt;
+        if (Math.random() < dt * 2) b.vy = Math.max(b.vy, 1 + Math.random()); // 바람에 붕 뜸
       }
-      if (pt > 1.5 && pt - dt <= 1.5) say('공들이 날아간다~');
+      if (pt > 1.5 && pt - dt <= 1.5) say('공들이 다 날아간다~!');
       if (pt > 3.0) { say('딸깍, 끄기'); phase = 'play'; pt = 0; lastInput = t; }
     } else if (k === 'duck') {
       // 두 손으로 꾹 → 삑! 세 번. 아무 일도 안 일어남
@@ -2312,6 +2341,11 @@ async function start() {
     }
     // 캡슐 열기: 몰랑이 앞쪽 비스듬히 가까이서 손을 보여줌
     // 번개 기운: 뒤로 크게 물러나 공간 전체에 내리치는 번개가 보이게
+    // 송풍기: 뒤로 물러나 공들이 바닥 밖으로 날아가는 모습이 보이게
+    if (phase === 'useItem' && useKind === 'fan' && !peek) {
+      want = new THREE.Vector3(pos.x, 0, pos.z).add(CAM_OFFSET.clone().multiply(new THREE.Vector3(1, 1.7, 1)).multiplyScalar(1.9));
+      look = new THREE.Vector3(pos.x + Math.sin(fanYaw0) * 1.5, 0.3, pos.z + Math.cos(fanYaw0) * 1.5);
+    }
     if (phase === 'energy' && fx && fx.storm && !peek) {
       want = new THREE.Vector3(pos.x, 0, pos.z).add(CAM_OFFSET.clone().multiply(new THREE.Vector3(1, 1.6, 1)).multiplyScalar(2.1));
       look = new THREE.Vector3(pos.x, 1.3, pos.z);

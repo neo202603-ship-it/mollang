@@ -210,6 +210,12 @@ export function createSfx() {
       if (!ensure()) return;
       noise({ dur: 0.25, vol: 0.12, from: 600, to: 2400, q: 1.5, attack: 0.02 });
     },
+    // 공이 바닥 밖으로 떨어질 때: 휘이— 하고 멀어짐
+    fallAway(r = 0.25) {
+      if (!ensure()) return;
+      const f = 900 - r * 900;
+      tone(f, { wave: 'sine', dur: 0.7, vol: 0.05, to: f * 0.35, attack: 0.02 });
+    },
     // 고무 오리 삑
     squeak(i = 0) {
       if (!ensure()) return;

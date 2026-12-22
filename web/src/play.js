@@ -719,7 +719,7 @@ async function start() {
 
   // ── 카메라 (뒤쪽 위에서 따라감)
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 60);
-  const CAM_OFFSET = new THREE.Vector3(0, 2.1, 4.4);
+  const CAM_OFFSET = new THREE.Vector3(0, 2.1, 4.4).multiplyScalar(1.4); // 문 전체가 온전히 들어오는 거리로 고정
   const camLook = new THREE.Vector3(0, 0.6, 0);
   camera.position.copy(CAM_OFFSET);
 
@@ -1595,10 +1595,6 @@ async function start() {
     g.fillStyle = 'rgba(58,42,74,0.85)'; g.beginPath(); g.roundRect(4, 14, W - 8, 40, 20); g.fill();
     g.fillStyle = k > 0.5 ? '#7ee07a' : k > 0.25 ? '#ffc94d' : '#ff5f6b';
     if (k > 0) { g.beginPath(); g.roundRect(10, 20, Math.max(28, (W - 20) * k), 28, 14); g.fill(); }
-    g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 5; g.strokeStyle = 'rgba(40,24,48,0.9)'; g.fillStyle = '#ffffff';
-    const txt = `HP ${Math.ceil(now)} / ${max}`;
-    g.strokeText(txt, W / 2, 35); g.fillText(txt, W / 2, 35);
     e.tex.needsUpdate = true;
   }
   function showHp(o, dmg) {
@@ -1607,14 +1603,13 @@ async function start() {
       const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
-      sp.scale.set(0.9, 0.225, 1); sp.renderOrder = 20;
+      sp.scale.set(0.7, 0.175, 1); sp.renderOrder = 20;
       scene.add(sp);
       e = { sp, ctx: cv.getContext('2d'), tex, until: 0, shown: -1 };
       hpBars.set(o, e);
     }
     if (e.shown !== Math.ceil(hpOf(o))) { e.shown = Math.ceil(hpOf(o)); drawHpBar(e, o); }
     e.until = clock + 2.4;
-    if (dmg != null) spawnDmg(hpAnchor(o), dmg);
   }
   const dmgPops = [];
   function spawnDmg(at, dmg) {
@@ -2079,7 +2074,7 @@ async function start() {
         laserAcc += ATK.laser * dt;
         const shown = laserAcc >= 5; // 숫자는 5씩 모아서 띄움
         o.left = damage(tgt, ATK.laser * dt, !shown) ? 0 : 1;
-        if (shown) { spawnDmg(hpAnchor(tgt), laserAcc); laserAcc = 0; }
+        if (shown) laserAcc = 0;
         ammo.laser = Math.max(0, (ammo.laser ?? 0) - LASER_DRAIN * dt);
         if (Math.ceil(ammo.laser) !== laserTick) { laserTick = Math.ceil(ammo.laser); renderItems(); }
         laserPending = { tp, left: hpOf(o.cube || o.ball) / hpMax(o.cube || o.ball), dt };
@@ -2337,6 +2332,8 @@ async function start() {
     const fwx = Math.sin(yaw), fwz = Math.cos(yaw);
     const TW = window.__tw || {};
     const hold = (y, d = TW.capD ?? 0.45) => new THREE.Vector3(pos.x + fwx * d, y, pos.z + fwz * d);
+    // 집어 든 뒤엔 화면 쪽으로 살짝 비스듬히 돌아서서 여는 손이 보이게 (카메라는 그대로)
+    if (pt >= 0.45) { const camAz = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z) + 0.4; yaw += wrap(camAz - yaw) * (1 - Math.exp(-dt * 5)); }
     if (pt < 0.45) {
       yaw += wrap(angTo(cp.x, cp.z) - yaw) * (1 - Math.exp(-dt * 8));
       ex.fwdL = ex.fwdR = 0.8 * (pt / 0.45);
@@ -2354,12 +2351,15 @@ async function start() {
       if (c.top) c.top.rotation.y = (step + turnK) * 1.15;
       const effort = f < 0.55 ? Math.sin((f / 0.55) * Math.PI) : 0;
       cp.copy(hold((TW.capY ?? 0.36) + effort * 0.015));
-      c.g.rotation.y = yaw - effort * 0.12; // 아래쪽은 반대로 버팀
-      c.g.rotation.z = Math.sin(u * 30) * 0.03 * effort;
-      ex.fwdL = 1.55; ex.armL = -0.32;
-      ex.fwdR = 1.55 + effort * 0.25; ex.armR = -0.32 + effort * 0.55; // 오른팔이 크게 돌려 감
-      ex.headTilt = -effort * 0.22; ex.headYaw = effort * 0.18;
-      yaw += (effort - 0.5) * 0.25 * dt * 4; // 온몸으로 비틂
+      // 두 팔이 핸들 돌리듯 좌우로 크게: 힘줄 땐 오른손이 위·바깥, 왼손은 아래로 / 돌아올 땐 반대로 살짝
+      const sw = f < 0.55 ? Math.sin((f / 0.55) * Math.PI) : -0.45 * Math.sin(((f - 0.55) / 0.45) * Math.PI);
+      c.g.rotation.y = yaw - sw * 0.18; // 아래쪽은 반대로 버팀
+      c.g.rotation.z = -sw * 0.42 + Math.sin(u * 30) * 0.03 * effort; // 캡슐도 손 따라 좌우로 기울어짐
+      ex.fwdR = 1.55 + sw * 0.4; ex.armR = -0.32 + sw * 0.95;
+      ex.fwdL = 1.55 - sw * 0.3; ex.armL = -0.32 - sw * 0.1 + Math.max(0, -sw) * 0.6;
+      ex.tilt = sw * 0.06;
+      ex.headTilt = -effort * 0.22; ex.headYaw = sw * 0.25;
+      yaw += sw * 0.3 * dt * 4; // 온몸으로 비틂
       ex.press = effort * 0.18; ex.eyes = 0.2 + (1 - effort) * 0.8;
       if (f < 0.55 && f + dt / 0.62 >= 0.55) { sfx.bonk(0.5, 0.06); chara.poke(0.35); } // 끼릭
       if (u % 0.62 < dt) say(['끄응… 끼릭', '끄으응… 끼릭!', '으으으… 하나 더!'][Math.min(step, 2)]);
@@ -3186,7 +3186,7 @@ async function start() {
     let look = new THREE.Vector3(pos.x, phase === 'descend' || phase === 'release' ? Math.min(clawY - 0.75, 3.4) : Math.max(0.6, pos.y * 0.75 + 0.6), pos.z);
     // 둘러보기(줌 아웃): 무언가 발견했을 때, 또는 Z 키를 누르는 동안
     const peek = keys.has('z');
-    if (t < revealUntil || peek) {
+    if (peek) { // 사용자가 누르는 동안만 멀리 보기 (자동으로 당기거나 밀지 않음)
       const tgt = peek ? new THREE.Vector3(0, 0, 0) : revealTarget;
       const mid = new THREE.Vector3(pos.x, 0, pos.z).lerp(tgt, peek ? 0.5 : 0.5);
       const dist = peek ? 6 : Math.hypot(tgt.x - pos.x, tgt.z - pos.z);
@@ -3201,32 +3201,33 @@ async function start() {
       const back = new THREE.Vector3(pos.x - dp.x, 0, pos.z - dp.z);
       if (reachedFront || phase === 'enter' || back.length() < 0.5) back.set(-dp.x, 0, -dp.z);
       back.normalize();
-      want = new THREE.Vector3(pos.x, 0, pos.z).addScaledVector(back, 4.2).setY(2.9);
+      want = new THREE.Vector3(pos.x, 0, pos.z).addScaledVector(back, CAM_OFFSET.z).setY(CAM_OFFSET.y);
       const door = new THREE.Vector3(dp.x, 1.3, dp.z);
       look = new THREE.Vector3(pos.x, 0.7, pos.z).lerp(door, 0.6);
     }
     // 캡슐 열기: 몰랑이 앞쪽 비스듬히 가까이서 손을 보여줌
     // 번개 기운: 뒤로 크게 물러나 공간 전체에 내리치는 번개가 보이게
     // 송풍기: 뒤로 물러나 공들이 바닥 밖으로 날아가는 모습이 보이게
-    if (phase === 'useItem' && useKind === 'fan' && !peek) {
+    const CINE = false; // 장면마다 당기고 도는 카메라는 끔 (어지럽다는 의견)
+    if (CINE && phase === 'useItem' && useKind === 'fan' && !peek) {
       want = new THREE.Vector3(pos.x, 0, pos.z).add(CAM_OFFSET.clone().multiply(new THREE.Vector3(1, 1.7, 1)).multiplyScalar(1.9));
       look = new THREE.Vector3(pos.x + Math.sin(fanYaw0) * 1.5, 0.3, pos.z + Math.cos(fanYaw0) * 1.5);
     }
-    if (phase === 'energy' && fx && (fx.storm || fx.gale) && !peek) {
+    if (CINE && phase === 'energy' && fx && (fx.storm || fx.gale) && !peek) {
       want = new THREE.Vector3(pos.x, 0, pos.z).add(CAM_OFFSET.clone().multiply(new THREE.Vector3(1, 1.6, 1)).multiplyScalar(2.1));
       look = new THREE.Vector3(pos.x, 1.3, pos.z);
     }
     // 꽝 상자 깜짝: 몰랑이와 튀어나온 장난감이 함께 보이게 옆에서
     const laserAim = phase === 'useItem' && useKind === 'laser' && laserT ? laserTargetPos(laserT) : null;
     const focus = phase === 'scared' && scare ? scare : null;
-    if (laserAim && !peek) {
+    if (CINE && laserAim && !peek) {
       // 레이저: 몰랑이 어깨 너머로 과녁을 봄 (세로 화면에서 둘 다 보이게)
       const dx = laserAim.x - pos.x, dz = laserAim.z - pos.z, d = Math.hypot(dx, dz) || 1;
       const ux = dx / d, uz = dz / d;
       want = new THREE.Vector3(pos.x - ux * 2.6 + uz * 0.9, 2.0 + Math.max(0, laserAim.y - 1) * 0.6, pos.z - uz * 2.6 - ux * 0.9);
       look = new THREE.Vector3(pos.x + ux * Math.min(d, 4) * 0.45, 0.5 + laserAim.y * 0.35, pos.z + uz * Math.min(d, 4) * 0.45);
     }
-    if (focus && !peek) {
+    if (CINE && focus && !peek) {
       const mx = (pos.x + focus.x) / 2, mz = (pos.z + focus.z) / 2, dx = focus.x - pos.x, dz = focus.z - pos.z, d = Math.hypot(dx, dz) || 1;
       let px = -dz / d, pz = dx / d;
       if ((camera.position.x - mx) * px + (camera.position.z - mz) * pz < 0) { px = -px; pz = -pz; }
@@ -3234,7 +3235,7 @@ async function start() {
       look = new THREE.Vector3(mx, 0.6, mz);
     }
     const junkUse = phase === 'useItem' && (USELESS.includes(useKind) || ['hammer', 'awl'].includes(useKind)) && awlSpree <= 0;
-    if ((phase === 'openCapsule' || phase === 'breakCube' || phase === 'jumpBreak' || junkUse) && !peek) {
+    if (CINE && (phase === 'openCapsule' || phase === 'breakCube' || phase === 'jumpBreak' || junkUse) && !peek) {
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       const sx = Math.cos(yaw), sz = -Math.sin(yaw);
       // 지금 카메라 방향에서 몰랑이 앞쪽 비스듬한(망치질은 옆) 방향으로 둥글게 돌아감 (몸을 뚫고 지나가지 않게)
@@ -3256,9 +3257,9 @@ async function start() {
     holderR.rotation.x += ((gripSwing ? Math.PI * 0.82 : Math.PI / 2) - holderR.rotation.x) * (1 - Math.exp(-dt * 16));
     gripSwing = 0;
     // 스프링으로 높이 뛰면 시선도 따라 올라감
-    if (springModel && hopY > 0.3) { look.y += (hopY - 0.3) * 0.6; want.y += (hopY - 0.3) * 0.4; }
+    if (springModel && hopY > 0.3) { look.y += (hopY - 0.3) * 0.35; }
     // 줌 아웃 중엔 안개를 옅게 해서 멀리서도 또렷하게
-    const fogWant = env.theme.fog * (t < revealUntil || peek || doorCam ? 0.45 : 1);
+    const fogWant = env.theme.fog * (peek || doorCam ? 0.45 : 0.7);
     scene.fog.density += (fogWant - scene.fog.density) * (1 - Math.exp(-dt * 3));
     // 카메라와 몰랑이 사이를 가리는 공은 반투명하게
     {

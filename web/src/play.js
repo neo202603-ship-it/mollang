@@ -3254,7 +3254,15 @@ async function start() {
     // 꽝 상자 깜짝: 몰랑이와 튀어나온 장난감이 함께 보이게 옆에서
     const laserAim = phase === 'useItem' && useKind === 'laser' && laserT ? laserTargetPos(laserT) : null;
     const focus = phase === 'scared' && scare ? scare : null;
-    if (CINE && laserAim && !peek) {
+    if (laserAim && !peek) {
+      // 레이저: 방향은 그대로 두고, 몰랑이와 과녁의 가운데를 따라가며 필요한 만큼만 살짝 물러남 (둘 다 한 화면에)
+      const d = Math.hypot(laserAim.x - pos.x, laserAim.z - pos.z);
+      const mid = new THREE.Vector3(pos.x, 0, pos.z).lerp(new THREE.Vector3(laserAim.x, 0, laserAim.z), 0.5);
+      const k = THREE.MathUtils.clamp(1.08 + (d - 2.5) * 0.14 + Math.max(0, laserAim.y - 1) * 0.2, 1, 1.85);
+      want = mid.clone().add(CAM_OFFSET.clone().multiplyScalar(k));
+      look = mid.clone().setY(0.5 + Math.max(0, laserAim.y - 0.5) * 0.4);
+    }
+    if (false && laserAim && !peek) {
       // 레이저: 몰랑이 어깨 너머로 과녁을 봄 (세로 화면에서 둘 다 보이게)
       const dx = laserAim.x - pos.x, dz = laserAim.z - pos.z, d = Math.hypot(dx, dz) || 1;
       const ux = dx / d, uz = dz / d;

@@ -1115,7 +1115,7 @@ async function start() {
       sfx.part('key'); say('반짝 공 속에서 레이저 총이 툭 떨어졌다! 주워 보자');
       return;
     }
-    if (!c.empty) { fxPending = c.e; return; }
+    if (!c.empty) { startSpill(c); return; }
     // 꽝! 기운은 없고 깜짝 장난감이 튀어나옴: 스프링 뱀 또는 종이 가루
     c.halo.visible = false; c.core.visible = false;
     const cx = c.g.position.x, cz = c.g.position.z;
@@ -1124,6 +1124,63 @@ async function start() {
     phase = 'scared'; pt = 0; chara.setState('idle');
     if (scare.kind === 'snake') { sfx.spring(1.4); sfx.horn && sfx.horn(); chara.poke(1.6); hopV = Math.max(hopV, 3.4); say('으아악!! 뱀이다!!'); }
     else { sfx.pop(0.5); sfx.pop(0.3); chara.poke(1.2); hopV = Math.max(hopV, 1.8); say('펑! 우왓?!'); }
+  }
+  // ── 깨진 상자에서 기운이 왈칵 쏟아져 나옴 → 몰랑이에게 빨려 들어간 뒤 회오리(기운 연출) 시작
+  let spill = null;
+  function startSpill(c) {
+    const e = c.e, at = c.g.position.clone();
+    const g = new THREE.Group(); env.group.add(g);
+    const mat = new THREE.SpriteMaterial({ map: e.tex, color: e.color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const parts = [];
+    for (let i = 0; i < 70; i++) {
+      const sp = new THREE.Sprite(mat); sp.scale.setScalar(0.12 + Math.random() * 0.14);
+      sp.position.copy(at);
+      const a = Math.random() * Math.PI * 2, r = 0.6 + Math.random() * 2.2;
+      parts.push({ sp, v: new THREE.Vector3(Math.cos(a) * r, 2.5 + Math.random() * 4, Math.sin(a) * r), delay: Math.random() * 0.35, spin: (Math.random() - 0.5) * 8 });
+      sp.visible = false; g.add(sp);
+    }
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: e.color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    glow.position.copy(at); glow.scale.setScalar(1.4); g.add(glow);
+    spill = { e, at, g, parts, glow, mat };
+    phase = 'spill'; pt = 0; chara.setState('idle');
+    sfx.appear && sfx.appear(e.shape); sfx.spread && sfx.spread(e.shape);
+    say(['우와, 기운이 쏟아진다!', '와르르— 기운이 넘쳐 나온다!', `${e.name}이 왈칵!`][Math.floor(Math.random() * 3)]);
+  }
+  function spillStep(dt, t) {
+    const S = spill;
+    yaw += wrap(angTo(S.at.x, S.at.z) - yaw) * (1 - Math.exp(-dt * 6));
+    const k = Math.min(pt / 0.3, 1);
+    ex.armL = ex.armR = 1.6 * k; ex.eyes = 1 + 0.35 * k; ex.headTilt = -0.25 * k;
+    S.glow.material.opacity = pt < 0.25 ? pt / 0.25 * 0.7 : Math.max(0, 0.7 - (pt - 0.25) * 0.6);
+    S.glow.scale.setScalar(1.2 + pt * 0.8);
+    const chest = new THREE.Vector3(pos.x, pos.y + 0.55, pos.z);
+    let left = 0;
+    for (const p of S.parts) {
+      if (pt < p.delay) continue;
+      if (p.done) continue;
+      p.sp.visible = true;
+      const u = pt - p.delay;
+      if (u < 0.75) {
+        // 위로, 사방으로 솟구쳤다가
+        p.v.y -= 7 * dt; p.v.multiplyScalar(Math.exp(-dt * 1.2));
+        p.sp.position.addScaledVector(p.v, dt);
+        if (p.sp.position.y < 0.1) { p.sp.position.y = 0.1; p.v.y = Math.abs(p.v.y) * 0.4; }
+      } else {
+        // 몰랑이 가슴으로 쏙쏙 빨려 듦
+        const to = chest.clone().sub(p.sp.position), d = to.length();
+        const sp = 3 + (u - 0.75) * 9;
+        if (d < 0.18) { p.done = true; p.sp.visible = false; chara.poke(0.05); continue; }
+        p.sp.position.addScaledVector(to.divideScalar(d), Math.min(d, sp * dt));
+      }
+      p.sp.material.rotation += p.spin * dt;
+      left++;
+    }
+    if ((pt > 0.9 && left === 0) || pt > 2.4) {
+      env.group.remove(S.g); S.mat.dispose(); S.glow.material.dispose();
+      spill = null; ex.armL = ex.armR = 0; ex.eyes = 1; ex.headTilt = 0;
+      phase = 'play'; pt = 0; lastInput = t;
+      fxPending = S.e; // 이어서 회오리, 번개, 바람 연출
+    }
   }
   // ── 깜짝 장난감들
   let scare = null;
@@ -1624,6 +1681,7 @@ async function start() {
     floorItems.splice(i, 1); env.group.remove(fi.m);
     if (!inv.includes(fi.k)) inv.push(fi.k);
     if (fi.ammo != null) ammo[fi.k] = fi.ammo;
+    if (fi.k === 'fan' && (fi.ammo ?? 0) > 0) for (let i = 0; i < fi.ammo; i++) autoDemo.push('fan'); // 다시 집은 송풍기도 남은 횟수를 다 쓰고 버림
     equipped = null; equip(fi.k);
     chara.poke(0.5); sfx.part('arm');
     say(dropped ? `${eul(ITEMS[dropped].name)} 내려놓고 ${eul(ITEMS[fi.k].name)} 집었다` : `${eul(ITEMS[fi.k].name)} 다시 집었다`);
@@ -2178,7 +2236,11 @@ async function start() {
             popBall(o.ball, { noKick: true }); say('펑!');
             ex.fwdL = ex.fwdR = 0; ex.headTilt = 0; laserT = null; phase = 'play'; pt = 0; lastInput = t;
           }
-          if ((ammo.laser ?? 0) <= 0 && inv.includes('laser')) tossJunk('laser', t, '충전이 다 됐다… 고마웠어, 레이저 총!');
+          if ((ammo.laser ?? 0) <= 0 && inv.includes('laser')) {
+            const spilling = phase === 'spill'; // 총을 버려도 쏟아지는 기운 연출은 이어지게
+            tossJunk('laser', t, '충전이 다 됐다… 고마웠어, 레이저 총!');
+            if (spilling) phase = 'spill';
+          }
           return;
         }
       }
@@ -2949,6 +3011,8 @@ async function start() {
         exMark.visible = false;
         gotCube(c);
       }
+    } else if (phase === 'spill') {
+      if (spill) spillStep(dt, t); else phase = 'play';
     } else if (phase === 'scared') {
       // 깜짝! 뒤로 펄쩍 물러남 → 정신 차리고 한마디
       const sc = scare, dx = pos.x - sc.x, dz = pos.z - sc.z, d = Math.hypot(dx, dz) || 1;

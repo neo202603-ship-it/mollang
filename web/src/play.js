@@ -636,7 +636,7 @@ async function start() {
     if (goal.kind === 'floor') return [goal.x, goal.z, 0.08];
     if (goal.kind === 'ball') return [goal.ball.mesh.position.x, goal.ball.mesh.position.z, goal.ball.r + 0.32];
     if (goal.kind === 'orb') return [orb.position.x, orb.position.z, 0.0];
-    if (goal.kind === 'cube') return [goal.cube.g.position.x, goal.cube.g.position.z, 0.55];
+    if (goal.kind === 'cube') return [goal.cube.g.position.x, goal.cube.g.position.z, goal.cube.float ? 0.3 : 0.55];
     if (goal.kind === 'capsule') return [goal.cap.g.position.x, goal.cap.g.position.z, 0.45];
     if (goal.kind === 'door') {
       const dp = env.door.position, n = Math.hypot(dp.x, dp.z);
@@ -742,21 +742,48 @@ async function start() {
         if (env.balls.some((b) => Math.hypot(b.mesh.position.x - x, b.mesh.position.z - z) < b.r + 0.38)) continue;
         break;
       }
-      g.position.set(x, 0.25, z);
+      const float = i === 4; // 하나는 공중에 둥실: 스프링으로 뛰어올라 망치로
+      const y0 = float ? 1.6 : 0.25;
+      g.position.set(x, y0, z);
       g.rotation.y = r() * Math.PI;
       env.group.add(g);
-      C.push({ g, glass, rim, core, halo, bits, e, hp: 3, shake: 0, broken: false, seen: false });
+      if (float) {
+        // 바닥에 그림자 고리를 그려서 '저 위에 있다'는 걸 알려 줌
+        const sh = new THREE.Mesh(new THREE.CircleGeometry(0.32, 24), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.16, depthWrite: false }));
+        sh.rotation.x = -Math.PI / 2; sh.position.set(x, 0.012, z);
+        env.group.add(sh); g.userData.shadow = sh;
+      }
+      C.push({ g, glass, rim, core, halo, bits, e, hp: 3, shake: 0, broken: false, seen: false, float, y0 });
     }
   }
   const cubesLeft = () => env.cubes.filter((c) => !c.broken);
   function nearestCube() {
     let best = null, bd = 1e9;
-    for (const c of env.cubes) if (!c.broken) { const d = Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z); if (d < bd) { bd = d; best = c; } }
+    const canJump = inv.includes('hammer') && inv.includes('springs');
+    for (const c of env.cubes) if (!c.broken && (!c.float || canJump)) { const d = Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z); if (d < bd) { bd = d; best = c; } }
     return best;
   }
   let breaking = null;
   function startBreak(c) {
     if (!c || c.broken || phase !== 'play') return;
+    if (c.float) {
+      goal = null;
+      const hasH = inv.includes('hammer'), hasS = inv.includes('springs');
+      if (!hasH || !hasS) {
+        if (clock < (c.denyUntil || 0)) return;
+        c.denyUntil = clock + 5; c.seen = true;
+        breaking = c; phase = 'deniedHigh'; pt = 0;
+        chara.setState('idle');
+        say(!hasS && !hasH ? '너무 높아… 손도 안 닿고, 깰 것도 없어' : !hasS ? '망치는 있는데… 너무 높아! 높이 뛸 수 있으면 좋을 텐데' : '높이 뛸 순 있는데… 손으로는 못 깨겠지');
+        if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
+        return;
+      }
+      equip('springs'); equip('hammer');
+      breaking = c; phase = 'jumpBreak'; pt = 0;
+      chara.setState('idle');
+      say('좋아… 스프링으로 뛰어서 쾅!');
+      return;
+    }
     if (!inv.includes('hammer')) {
       // 손으로는 안 깨짐: 톡톡 두드려 보고 포기
       if (clock < (c.denyUntil || 0)) return;
@@ -800,6 +827,7 @@ async function start() {
     // 새 공간에 오면 전에 찾은 도구는 모두 사라짐
     if (held) { held.parent.remove(held); held = null; }
     if (springModel) { springModel.parent.remove(springModel); springModel = null; }
+    ex.splay = 0; ex.legSwing = 1;
     inv = []; equipped = null; autoDemo = []; renderItems();
     placeCubes(r);
     placeCapsules(r);
@@ -1033,13 +1061,45 @@ async function start() {
     awl: { name: '송곳', short: '송곳', icon: '📌', line: '뾰족한 송곳! 공을 찌르면… 펑?' },
     fan: { name: '작은 송풍기', short: '송풍기', icon: '🌀', line: '작은 송풍기! 바람으로 공을 날려 볼까' },
     springs: { name: '스프링 신발', short: '신발', icon: '🦘', line: '스프링 신발! 높이 뛸 수 있겠다' },
+    // 쓸모없는 것들
+    duck: { name: '고무 오리', short: '오리', icon: '🦆', line: '고무 오리…? 이걸 어디다 쓰지' },
+    umbrella: { name: '꼬마 우산', short: '우산', icon: '☂️', line: '꼬마 우산! …여기 비 와?' },
+    horn: { name: '파티 피리', short: '피리', icon: '🎉', line: '파티 피리다! 뭔가 대단한 일이…?' },
   };
+  const USELESS = ['duck', 'umbrella', 'horn'];
+  const ITEM_SCALE = { hammer: 1.15, duck: 1.6, umbrella: 2.3, horn: 2.6 };
   let inv = [], equipped = null, held = null, springModel = null, opening = null, useKind = null, autoDemo = [];
   let kbX = 0, kbZ = 0; // 펑 터질 때 뒤로 밀리는 힘
   let sprX = 0, sprV = 0; // 스프링 신발 탄성
   let capAz = null, camSnap = false; // 캡슐 열 때 카메라
   let gripSwing = 0;
   let vShake = 0;
+  const occBox = new THREE.Box3(), occSph = new THREE.Sphere();
+  // 가리는 물체를 반투명하게: 처음 흐려질 때 재질을 그 물체 전용으로 복제해 둠
+  function fadeOccluder(o, want, dt) {
+    const u = o.userData;
+    u.occ = u.occ ?? 1;
+    if (Math.abs(u.occ - want) < 0.01 && u.occSet === want) return;
+    u.occ += (want - u.occ) * (1 - Math.exp(-dt * 8));
+    if (Math.abs(u.occ - want) < 0.01) u.occ = want;
+    u.occSet = u.occ;
+    o.traverse((m) => {
+      if (!m.isMesh && !m.isLineSegments) return;
+      if (m.userData.isOutline || m.name.endsWith('_outline')) { m.visible = u.occ > 0.9; return; }
+      if (!m.userData.occMat) {
+        const src = m.material;
+        m.material = src.clone();
+        if (src.onBeforeCompile) m.material.onBeforeCompile = src.onBeforeCompile; // 말랑 재질 유지
+        if (src.customProgramCacheKey) m.material.customProgramCacheKey = src.customProgramCacheKey;
+        m.userData.occMat = { opacity: m.material.opacity, transparent: m.material.transparent, depthWrite: m.material.depthWrite };
+      }
+      const b = m.userData.occMat;
+      const tr = b.transparent || u.occ < 1;
+      if (m.material.transparent !== tr) { m.material.transparent = tr; m.material.needsUpdate = true; }
+      m.material.opacity = b.opacity * u.occ;
+      m.material.depthWrite = u.occ >= 1 ? b.depthWrite : false;
+    });
+  }
   const itemsEl = document.querySelector('#items');
   const handR = chara.root.getObjectByName('hand_R');
   const holderR = new THREE.Group();
@@ -1078,7 +1138,10 @@ async function start() {
       }
     } else {
       held = itemModel(k);
-      held.scale.setScalar(k === 'hammer' ? 1.15 : 0.85);
+      held.scale.setScalar(ITEM_SCALE[k] || 0.85);
+      if (k === 'duck') { held.rotation.x = -Math.PI / 2; held.position.set(0, -0.04, 0.02); } // 오리는 똑바로 앉혀서
+      if (k === 'umbrella') { held.position.y = 0.32; const cn = held.getObjectByName('umb_canopy'); if (cn) cn.scale.set(0.25, 0.25, 1.6); } // 자루 아래쪽을 쥐어서 우산이 머리 위로 // 접힌 채로
+      if (k === 'horn') { held.rotation.x = Math.PI / 2; const cl = held.getObjectByName('horn_curl'); if (cl) cl.scale.set(1, 1, 1); } // 팔 끝에서 앞으로 뻗게
       holderR.add(held);
     }
     renderItems();
@@ -1182,6 +1245,45 @@ async function start() {
       }
       if (pt > 1.5 && pt - dt <= 1.5) say('공들이 날아간다~');
       if (pt > 3.0) { say('딸깍, 끄기'); phase = 'play'; pt = 0; lastInput = t; }
+    } else if (k === 'duck') {
+      // 두 손으로 꾹 → 삑! 세 번. 아무 일도 안 일어남
+      ex.fwdR = 1.55; ex.fwdL = 1.45; ex.armL = -0.35; ex.armR = -0.1;
+      const beats = [0.35, 0.75, 1.15];
+      const sq = held && held.children[0];
+      let squash = 0;
+      for (const b of beats) { const u = pt - b; if (u > -0.12 && u < 0.12) squash = Math.max(squash, 1 - Math.abs(u) / 0.12); }
+      if (held) held.scale.set(1.6 * (1 + squash * 0.25), 1.6 * (1 + squash * 0.25), 1.6 * (1 - squash * 0.4));
+      ex.press = squash * 0.15;
+      for (let i = 0; i < 3; i++) if (pt > beats[i] && pt - dt <= beats[i]) { sfx.squeak(i); chara.poke(0.25); say(['삑!', '삑삑!', '삐이익!'][i]); }
+      if (pt > 1.6 && pt - dt <= 1.6) { say('…끝. 아무 일도 없다'); ex.headTilt = 0.3; }
+      if (pt > 2.6) { if (held) held.scale.setScalar(1.6); ex.fwdL = ex.fwdR = 0; ex.headTilt = 0; phase = 'play'; pt = 0; lastInput = t; }
+    } else if (k === 'umbrella') {
+      // 머리 위로 번쩍 펼쳐 들고 하늘을 봄 → 비도 해도 없음
+      const up = Math.min(pt / 0.35, 1);
+      ex.fwdR = 1.8 * up; ex.armR = -0.45 * up; ex.headTilt = -0.4 * up;
+      const cn = held && held.getObjectByName('umb_canopy');
+      const open = THREE.MathUtils.clamp((pt - 0.35) / 0.18, 0, 1);
+      if (cn) { const o = easeOutBack(open); cn.scale.set(0.25 + 0.75 * o, 0.25 + 0.75 * o, 1.6 - 0.6 * o); }
+      if (pt > 0.35 && pt - dt <= 0.35) { sfx.umbrella(); chara.poke(0.4); say('펑! 우산 펼침!'); }
+      if (pt > 1.1 && pt - dt <= 1.1) say('……');
+      if (pt > 1.1 && pt < 2.2) ex.headYaw = Math.sin((pt - 1.1) * 5) * 0.5; // 두리번
+      if (pt > 2.3 && pt - dt <= 2.3) { say('비는… 안 오네'); ex.headYaw = 0; }
+      if (pt > 3.2) {
+        if (cn) cn.scale.set(0.25, 0.25, 1.6);
+        ex.fwdL = ex.fwdR = 0; ex.armR = 0; ex.headTilt = 0; phase = 'play'; pt = 0; lastInput = t;
+      }
+    } else if (k === 'horn') {
+      // 입에 물고 뿌우우~ 종이가 쭉 펴짐 → 아무도 안 봄
+      const up = Math.min(pt / 0.3, 1);
+      ex.fwdR = 1.75 * up; ex.armR = -0.7 * up; ex.headTilt = 0.15 * up;
+      const cl = held && held.getObjectByName('horn_curl');
+      const blow = pt > 0.4 && pt < 1.5 ? Math.min((pt - 0.4) / 0.25, 1) : pt >= 1.5 ? Math.max(0, 1 - (pt - 1.5) / 0.2) : 0;
+      if (cl) cl.scale.set(1 - blow * 0.3, 1 - blow * 0.3, 1 + blow * 3.2);
+      ex.press = -blow * 0.12; // 볼 빵빵
+      if (pt > 0.4 && pt - dt <= 0.4) { sfx.horn(); say('뿌우우우~!'); }
+      if (pt > 1.0 && pt - dt <= 1.0) for (let i = 0; i < 6; i++) env.shards.push(confetti()); // 종이 꽃가루 조금
+      if (pt > 1.9 && pt - dt <= 1.9) say('…공들은 꿈쩍도 안 하네');
+      if (pt > 2.8) { if (cl) cl.scale.set(1, 1, 1); ex.fwdR = 0; ex.armR = 0; ex.press = 0; phase = 'play'; pt = 0; lastInput = t; }
     } else if (k === 'springs') {
       if (pt - dt <= 0) { say('꾸욱… 보잉~!'); sprV = -7; }
       // 한껏 웅크렸다가 → 높이 뛰며 한 바퀴 빙글
@@ -1193,9 +1295,20 @@ async function start() {
       }
     }
   }
+  // 파티 피리 끝에서 나오는 꽃가루 (조금, 금방 떨어짐)
+  function confetti() {
+    const fx_ = Math.sin(yaw), fz_ = Math.cos(yaw);
+    const cols = ['#ff7aa8', '#ffd84d', '#7fd3ff', '#9be38b'];
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.03), new THREE.MeshBasicMaterial({ color: cols[Math.floor(Math.random() * 4)], transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+    m.position.set(pos.x + fx_ * 0.75, 0.75 + hopY, pos.z + fz_ * 0.75);
+    env.group.add(m);
+    return { m, vx: fx_ * 0.6 + (Math.random() - 0.5) * 0.8, vy: 0.8 + Math.random(), vz: fz_ * 0.6 + (Math.random() - 0.5) * 0.8, life: 1.2, spin: 8 };
+  }
   const capsulesLeft = () => env.capsules.filter((c) => !c.opened);
   function placeCapsules(r) {
-    const kinds = ['hammer', 'awl', 'fan', 'springs'].sort(() => r() - 0.5);
+    // 쓸모 있는 4개는 늘 들어 있고, 쓸모없는 것 2개가 섞임 (망치·스프링은 공간마다 꼭 있음)
+    const junk = USELESS.slice().sort(() => r() - 0.5).slice(0, 2);
+    const kinds = ['hammer', 'awl', 'fan', 'springs', ...junk].sort(() => r() - 0.5);
     for (let i = 0; i < kinds.length; i++) {
       const cols = [env.theme.colors[i % env.theme.colors.length], env.theme.colors[(i + 1) % env.theme.colors.length]];
       const m = fromTemplate('capsule', cols, () => 0, { Prop_capglass: '#e8f6ff' });
@@ -1431,7 +1544,8 @@ async function start() {
         else say('바닥이나 상자를 톡 눌러 보세요');
       }
       if (auto) {
-        const cap = !inv.includes('hammer') ? capsulesLeft().sort((a, b2) => Math.hypot(a.g.position.x - pos.x, a.g.position.z - pos.z) - Math.hypot(b2.g.position.x - pos.x, b2.g.position.z - pos.z))[0] : null;
+        const needCap = !inv.includes('hammer') || (!inv.includes('springs') && env.cubes.some((c) => !c.broken && c.float));
+        const cap = needCap ? capsulesLeft().sort((a, b2) => Math.hypot(a.g.position.x - pos.x, a.g.position.z - pos.z) - Math.hypot(b2.g.position.x - pos.x, b2.g.position.z - pos.z))[0] : null;
         const c = cap ? null : nearestCube();
         if (autoDemo.length && !goal) {
           // 새로 얻은 도구를 한 번 써 보기
@@ -1500,6 +1614,12 @@ async function start() {
       // 기운 상자에 부딪히면 막히고, 닿은 채로 있으면 깨기 시작
       for (const c of env.cubes) {
         if (c.broken) continue;
+        if (c.float) {
+          // 공중 상자: 밑으로 지나갈 수 있고, 바로 밑에서만 시도
+          const d2 = Math.hypot(pos.x - c.g.position.x, pos.z - c.g.position.z);
+          if (d2 < 0.45 && phase === 'play' && ((goal && goal.kind === 'cube' && goal.cube === c) || (autoMode && !goal && nearestCube() === c))) startBreak(c);
+          continue;
+        }
         const dx = pos.x - c.g.position.x, dz = pos.z - c.g.position.z, d = Math.hypot(dx, dz), min = 0.52;
         if (d < min && d > 1e-4) { pos.x = c.g.position.x + (dx / d) * min; pos.z = c.g.position.z + (dz / d) * min; }
         if (d < min + 0.06 && phase === 'play' && (!goal || goal.kind === 'cube')) startBreak(c);
@@ -1709,6 +1829,34 @@ async function start() {
         phase = 'play'; pt = 0;
         exMark.visible = false;
       }
+    } else if (phase === 'deniedHigh') {
+      // 공중 상자 밑에서 팔을 뻗어 콩콩 뛰어 봄
+      const c = breaking, cp = c.g.position;
+      ex.headTilt = -0.5; ex.fwdL = ex.fwdR = 2.4 * Math.min(pt / 0.3, 1);
+      if (pt > 0.3 && hopY <= 0 && hopV <= 0 && pt < 1.6) { hopV = springModel ? 3.6 : 2.2; sfx.part('leg'); }
+      if (pt > 1.9) { ex.headTilt = 0; ex.fwdL = ex.fwdR = 0; breaking = null; phase = 'play'; pt = 0; lastInput = t - 1.5; }
+    } else if (phase === 'jumpBreak') {
+      const c = breaking, cp = c.g.position;
+      // 상자 바로 밑으로 → 꾸욱 웅크림 → 보잉! 뛰어오르며 망치 번쩍 → 꼭대기에서 쾅
+      { const dx = cp.x - pos.x, dz = cp.z - pos.z, d = Math.hypot(dx, dz);
+        if (d > 0.2 && pt < 0.4) { pos.x += dx / d * Math.min(d - 0.2, dt * 1.5); pos.z += dz / d * Math.min(d - 0.2, dt * 1.5); }
+        if (pt < 0.4) yaw += wrap(angTo(cp.x, cp.z) - yaw) * (1 - Math.exp(-dt * 8)); }
+      ex.headTilt = pt < 1.2 ? -0.45 : ex.headTilt * 0.9;
+      if (pt - dt <= 0.05 && pt > 0.05) sprV = -7;
+      const J = 0.4;
+      if (pt > J && pt - dt <= J) { hopV = 5.8; sfx.spring(1); chara.poke(1); say('보잉~!'); }
+      hammerPose(dt, pt, J + 0.48);
+      if (pt > J + 0.48 && pt - dt <= J + 0.48) {
+        c.hp = 0; c.shake = 1;
+        shatter(c); c.halo.visible = true; if (c.g.userData.shadow) c.g.userData.shadow.visible = false;
+        sfx.bonk(1, 0.1); sfx.part('key'); sfx.thud(0.8); say('쨍그랑! 해냈다!');
+        chara.poke(0.8);
+      }
+      if (pt > J + 0.6 && hopY <= 0 && hopV <= 0) {
+        ex.tilt = 0; ex.fwdL = ex.fwdR = 0; ex.headTilt = 0;
+        fxPending = c.e; breaking = null;
+        phase = 'play'; pt = 0; exMark.visible = false;
+      }
     } else if (phase === 'denied') {
       const c = breaking, cp = c.g.position;
       yaw += wrap(angTo(cp.x, cp.z) - yaw) * (1 - Math.exp(-dt * 8));
@@ -1799,7 +1947,8 @@ async function start() {
     for (const c of env.cubes) {
       if (c.broken) continue;
       c.shake = Math.max(0, c.shake - dt * 4);
-      c.g.position.y = 0.25 + Math.sin(t * 2 + c.g.position.x) * 0.015;
+      c.g.position.y = c.y0 + Math.sin(t * 2 + c.g.position.x) * (c.float ? 0.08 : 0.015);
+      if (c.float) c.g.rotation.y += dt * 0.4;
       c.g.rotation.z = Math.sin(t * 40) * 0.08 * c.shake;
       c.halo.scale.setScalar(0.5 + Math.sin(t * 3 + c.g.position.z) * 0.08);
       const ba = c.bits.geometry.attributes.position.array;
@@ -1867,6 +2016,19 @@ async function start() {
       }
       // 공중에서는 늘어나고, 눌리면 몸도 같이 납작
       ex.press = Math.max(ex.press * 0.9, -sprX * 0.6);
+      // 다리를 좌우로 쩍 벌리고 콩콩 (공중일수록 더 벌어짐), 앞뒤 걸음은 줄임
+      const wantSplay = 0.32 + Math.min(hopY * 1.3, 0.42) + Math.max(-sprX, 0) * 0.4;
+      ex.splay += (wantSplay - ex.splay) * (1 - Math.exp(-dt * 14));
+      ex.legSwing = 0.25;
+      const LEG = 0.2;
+      for (const [nm, sgn] of [['spring_L', 1], ['spring_R', -1]]) {
+        const f = springModel.getObjectByName(nm);
+        if (!f) continue;
+        f.userData.x0 ??= f.position.x;
+        f.position.x = f.userData.x0 + sgn * LEG * Math.sin(ex.splay);
+        f.position.y = LEG * (1 - Math.cos(ex.splay)) / Math.max(springModel.scale.y, 0.3);
+        f.rotation.z = sgn * ex.splay;
+      }
     }
     chara.root.rotation.y = yaw;
     // 그림자는 늘 바닥에
@@ -1968,19 +2130,21 @@ async function start() {
       look = new THREE.Vector3(pos.x, 0.7, pos.z).lerp(door, 0.6);
     }
     // 캡슐 열기: 몰랑이 앞쪽 비스듬히 가까이서 손을 보여줌
-    if ((phase === 'openCapsule' || phase === 'breakCube') && !peek) {
+    const junkUse = phase === 'useItem' && USELESS.includes(useKind);
+    if ((phase === 'openCapsule' || phase === 'breakCube' || phase === 'jumpBreak' || junkUse) && !peek) {
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       const sx = Math.cos(yaw), sz = -Math.sin(yaw);
       // 지금 카메라 방향에서 몰랑이 앞쪽 비스듬한(망치질은 옆) 방향으로 둥글게 돌아감 (몸을 뚫고 지나가지 않게)
-      const side = phase === 'breakCube';
+      const side = phase === 'breakCube' || phase === 'jumpBreak';
       const tgtAz = side ? Math.atan2(fx * 2.0 - sx * 2.6, fz * 2.0 - sz * 2.6) : Math.atan2(fx * 2.9 + sx * 1.3, fz * 2.9 + sz * 1.3);
       const curAz = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z);
       capAz = capAz === null ? curAz : capAz;
       capAz += wrap(tgtAz - capAz) * (1 - Math.exp(-dt * (side ? 5 : 2.6)));
-      const late = !side && pt > 2.75;
+      const late = phase === 'openCapsule' && pt > 2.75 || (junkUse && useKind === 'umbrella');
       const rad = side ? 3.6 : late ? 3.9 : 3.4;
       want = new THREE.Vector3(pos.x + Math.sin(capAz) * rad, late ? 2.3 : side ? 1.9 : 2.0, pos.z + Math.cos(capAz) * rad);
-      look = new THREE.Vector3(pos.x + fx * (side ? 0.35 : 0.2), late ? 1.0 : side ? 0.6 : 0.45, pos.z + fz * (side ? 0.35 : 0.2));
+      look = new THREE.Vector3(pos.x + fx * (side ? 0.35 : 0.2), late ? 1.0 : phase === 'jumpBreak' ? 1.2 : side ? 0.6 : 0.45, pos.z + fz * (side ? 0.35 : 0.2));
+      if (phase === 'jumpBreak') want.y += 0.9;
       camSnap = true;
     }
     else capAz = null;
@@ -2012,6 +2176,24 @@ async function start() {
           if (o.userData.isOutline) { o.visible = b.fade > 0.9; return; }
           o.material.transparent = b.fade < 1; o.material.opacity = b.fade; o.material.depthWrite = b.fade >= 1;
         });
+      }
+    }
+    // 문·상자·캡슐·땅 위 소품이 몰랑이를 가리면 반투명하게 (몰랑이가 늘 보이도록)
+    {
+      const head = new THREE.Vector3(pos.x, pos.y + hopY + 0.55, pos.z);
+      const seg = new THREE.Line3(camera.position, head), cp = new THREE.Vector3();
+      const camD = camera.position.distanceTo(head);
+      const occ = [];
+      if (!doorCam) occ.push(env.door);
+      for (const c of env.cubes) if (!c.broken) occ.push(c.g);
+      for (const c of env.capsules) if (c !== opening) occ.push(c.g);
+      for (const m of env.floaters) if (m.userData.grounded) occ.push(m);
+      for (const o of occ) {
+        if (!o.visible) continue;
+        occBox.setFromObject(o); occBox.getBoundingSphere(occSph);
+        seg.closestPointToPoint(occSph.center, true, cp);
+        const block = cp.distanceTo(occSph.center) < occSph.radius * 0.85 + 0.1 && camera.position.distanceTo(occSph.center) < camD;
+        fadeOccluder(o, block ? 0.22 : 1, dt);
       }
     }
     // 문 장면에서는 카메라와 문 사이를 가리는 떠다니는 소품을 살짝 숨김
@@ -2054,6 +2236,7 @@ async function start() {
   window.__dbg.use = (k) => startUse(k);
   window.__dbg.open = (i) => startOpen(env.capsules[i]);
   window.__dbg.brk = (i) => startBreak(env.cubes[i]);
+  window.__dbg.ex = ex;
   window.__dbg.inv = () => inv.join(',') + ' eq=' + equipped;
   window.__dbg.tap = (x, y) => { const r = canvas.getBoundingClientRect(); ndc.set((x / r.width) * 2 - 1, -(y / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); tapWorld(); return goal && goal.kind; };
   window.__dbg.goal = () => goal && (goal.kind + ':' + goal.stage + (goal.mode ? ':' + goal.mode : ''));

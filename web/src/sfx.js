@@ -192,6 +192,26 @@ export function createSfx() {
       tone(f, { wave: 'triangle', dur: 0.25 + v * 0.3, vol: 0.06 + v * 0.14, to: f * (2.6 + v), attack: 0.004 });
       tone(f * 1.5, { wave: 'sine', at: 0.03, dur: 0.2 + v * 0.3, vol: 0.03 + v * 0.06, to: f * 5 });
     },
+    // 고무 오리 삑
+    squeak(i = 0) {
+      if (!ensure()) return;
+      const f = 1100 + i * 180;
+      tone(f, { wave: 'square', dur: 0.14 + i * 0.06, vol: 0.07, to: f * 1.5, attack: 0.005 });
+      tone(f * 2, { wave: 'sine', dur: 0.12 + i * 0.06, vol: 0.04, to: f * 2.6, attack: 0.005 });
+    },
+    // 우산 펼침: 퐁 + 천 펄럭
+    umbrella() {
+      if (!ensure()) return;
+      tone(320, { wave: 'sine', dur: 0.18, vol: 0.14, to: 760, attack: 0.004 });
+      noise({ dur: 0.25, vol: 0.12, from: 2500, to: 900, q: 0.8, attack: 0.01 });
+    },
+    // 파티 피리: 뿌우우~ 하고 김빠지게
+    horn() {
+      if (!ensure()) return;
+      tone(420, { wave: 'sawtooth', dur: 1.0, vol: 0.06, to: 470, attack: 0.04 });
+      tone(424, { wave: 'square', dur: 1.0, vol: 0.03, to: 466, attack: 0.04 });
+      tone(470, { wave: 'sawtooth', at: 1.0, dur: 0.35, vol: 0.05, to: 260, attack: 0.01 });
+    },
     // 몰랑이 부위별 반응 소리
     part(kind) {
       if (!ensure()) return;

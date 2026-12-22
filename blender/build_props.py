@@ -23,7 +23,7 @@ COLORS = {
     'orange': (1.0, 0.6, 0.24), 'coal': (0.2, 0.18, 0.2), 'pink': (1.0, 0.56, 0.69), 'blue': (0.5, 0.8, 1.0),
     'frame': (0.91, 0.86, 1.0), 'panel': (0.56, 0.5, 0.82), 'panel2': (0.47, 0.41, 0.72), 'gold': (1.0, 0.83, 0.43),
     'eye': (0.18, 0.13, 0.15), 'blush': (1.0, 0.6, 0.65), 'sand': (0.95, 0.8, 0.55),
-    'steel': (0.78, 0.81, 0.88), 'capglass': (0.86, 0.95, 1.0), 'wood': (0.86, 0.64, 0.42), 'grip': (0.36, 0.32, 0.42),
+    'steel': (0.78, 0.81, 0.88), 'capglass': (0.86, 0.95, 1.0), 'wood': (0.86, 0.64, 0.42), 'grip': (0.36, 0.32, 0.42), 'duck': (1.0, 0.86, 0.3), 'beak': (1.0, 0.55, 0.2), 'canopy': (0.55, 0.78, 1.0), 'paper': (1.0, 0.45, 0.62),
 }
 FLAT = {'eye', 'blush'}
 _mats = {}
@@ -368,6 +368,42 @@ for s_, nm in ((1, 'L'), (-1, 'R')):
     tube('spring_coil', pts, 0.009, foot, 'steel', outline=0.003)
     prim('cyl', 'spring_pad', foot, 'c0', loc=(0, 0, 0.11), scale=(0.06, 0.07, 0.014), subsurf=0, outline=0.004, bevel=0.01)
     prim('cyl', 'spring_base', foot, 'grip', loc=(0, 0, 0.008), scale=(0.055, 0.055, 0.008), subsurf=0, outline=0.003, bevel=0.006)
+
+
+# ── 고무 오리 (duck): 쓸모없음. 누르면 삑. 원점은 바닥, 앞이 -Y
+r = root('duck', i); i += 1
+duck = bpy.data.objects.new('duck_body', None); scene.collection.objects.link(duck); duck.parent = r
+prim('sphere', 'duck_belly', duck, 'duck', loc=(0, 0.01, 0.06), scale=(0.075, 0.095, 0.06), subsurf=1, outline=0.004)
+prim('sphere', 'duck_tail', duck, 'duck', loc=(0, 0.085, 0.09), rot=(-0.6, 0, 0), scale=(0.035, 0.03, 0.03), subsurf=1, outline=0.003)
+prim('sphere', 'duck_head', duck, 'duck', loc=(0, -0.045, 0.14), scale=(0.05, 0.05, 0.05), subsurf=1, outline=0.004)
+prim('sphere', 'duck_beak', duck, 'beak', loc=(0, -0.095, 0.13), scale=(0.03, 0.025, 0.012), subsurf=1, outline=0.003)
+for s_ in (1, -1):
+    prim('sphere', 'duck_eye', duck, 'eye', loc=(0.024 * s_, -0.088, 0.155), scale=(0.008, 0.004, 0.01), subsurf=0, seg=12, rings=8)
+    prim('sphere', 'duck_wing', duck, 'duck', loc=(0.068 * s_, 0.015, 0.07), rot=(0.3, 0, 0), scale=(0.015, 0.05, 0.03), subsurf=1, outline=0.003)
+
+# ── 꼬마 우산 (umbrella): 쓸모없음. 실내라 비가 안 옴. 원점은 손잡이 끝, 위가 +Z
+r = root('umbrella', i); i += 1
+tube('umb_hook', [(0.0, 0, 0.06), (0.0, 0, 0.02), (0.02, 0, -0.005), (0.045, 0, 0.0), (0.05, 0, 0.025)], 0.009, r, 'grip', outline=0.003)
+prim('cyl', 'umb_shaft', r, 'steel', loc=(0, 0, 0.2), scale=(0.008, 0.008, 0.15), subsurf=0, outline=0.0025)
+canopy = bpy.data.objects.new('umb_canopy', None); scene.collection.objects.link(canopy); canopy.parent = r; canopy.location = (0, 0, 0.34)
+prim('cone', 'umb_cloth', canopy, 'canopy', loc=(0, 0, 0.0), scale=(0.2, 0.2, 0.045), subsurf=1, outline=0.004, verts=8, r2=0.02)
+prim('sphere', 'umb_tip', canopy, 'white', loc=(0, 0, 0.055), scale=(0.014, 0.014, 0.014), subsurf=1, outline=0.002)
+for k in range(8):
+    a = k * math.pi / 4 + math.pi / 8
+    prim('sphere', 'umb_dot', canopy, 'white', loc=(math.cos(a) * 0.1, math.sin(a) * 0.1, 0.004), rot=(0, -0.42, a), scale=(0.02, 0.02, 0.008), subsurf=1, outline=0)
+
+# ── 파티 피리 (horn): 쓸모없음. 불면 종이가 쭉 펴짐. 원점은 입에 무는 쪽, 앞이 +Z
+r = root('horn', i); i += 1
+prim('cyl', 'horn_mouth', r, 'white', loc=(0, 0, 0.03), scale=(0.016, 0.016, 0.03), subsurf=0, outline=0.003, bevel=0.005)
+prim('cyl', 'horn_band', r, 'gold', loc=(0, 0, 0.065), scale=(0.022, 0.022, 0.008), subsurf=0, outline=0.003, bevel=0.004)
+curl = bpy.data.objects.new('horn_curl', None); scene.collection.objects.link(curl); curl.parent = r; curl.location = (0, 0, 0.07)
+pts = []
+for t in range(0, 30):
+    u = t / 29
+    rr = 0.05 * (1 - u) + 0.008
+    a = u * math.pi * 3.2
+    pts.append((0, -math.sin(a) * rr + 0.0, 0.01 + (1 - math.cos(a)) * rr * 0.6 + u * 0.05))
+tube('horn_paper', pts, 0.016, curl, 'paper', outline=0.003, taper=0.4)
 
 # ── 미리보기 렌더 설정
 world = bpy.data.worlds.new('Paper'); scene.world = world; world.use_nodes = True

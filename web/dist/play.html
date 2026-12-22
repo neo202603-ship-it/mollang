@@ -8,7 +8,14 @@
   html, body { margin: 0; height: 100%; background: #1f1a35; color: #f4eeff;
     font-family: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", system-ui, sans-serif; overflow: hidden; }
   #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  .hud { position: fixed; left: 16px; top: 16px; padding: 12px 14px; width: 230px;
+  #gear { position: fixed; left: 16px; top: 16px; margin: 0; width: 44px; height: 44px; padding: 0; display: grid; place-items: center;
+    background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; z-index: 2; }
+  #gear svg { width: 24px; height: 24px; transition: transform .35s ease; }
+  #gear[aria-expanded="true"] { background: #c9b8ff; color: #2a2347; }
+  #gear[aria-expanded="true"] svg { transform: rotate(90deg); }
+  .hud { transform-origin: top left; transition: opacity .2s ease, transform .2s ease; }
+  .hud[hidden] { display: block; visibility: hidden; opacity: 0; transform: scale(.92) translateY(-6px); pointer-events: none; }
+  .hud { position: fixed; left: 16px; top: 70px; padding: 12px 14px; width: 230px;
     background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 14px; box-shadow: 4px 4px 0 #0e0b1c; }
   h1 { font-size: 17px; margin: 0 0 6px; }
   .keys { font-size: 12.5px; line-height: 1.7; opacity: .55; transition: opacity .4s; }
@@ -49,13 +56,19 @@
 </head>
 <body>
 <canvas id="view" aria-label="의문의 공간에 떨어진 몰랑이"></canvas>
-<div class="hud">
+<button id="gear" aria-label="설정 패널 열기" aria-expanded="false" aria-controls="panel" title="설정">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+  </svg>
+</button>
+<div class="hud" id="panel" hidden>
   <h1>몰랑이</h1>
   <div id="level" class="level">공간 1</div>
   <div class="keys">
     <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 걷기 (방향키도 돼요)<br />
     <kbd>Space</kbd> 꾹 &nbsp; <kbd>R</kbd> 다시 떨어지기<br />
-    <kbd>Z</kbd> 누르는 동안 멀리 둘러보기
+    <kbd>Z</kbd> 누르는 동안 멀리 둘러보기<br />
+    마우스로 몰랑이 여기저기 눌러 보기
   </div>
   <div class="auto-note">3초 동안 손을 떼면 몰랑이가 스스로 기운을 모으고 문으로 들어가요</div>
   <div class="speed" role="group" aria-label="게임 속도">속도
@@ -73,6 +86,21 @@
 <div id="banner" aria-live="polite"></div>
 <div id="fade"></div>
 <div id="status" role="status" aria-live="polite">…</div>
+<script>
+  // 톱니 버튼: 누르면 패널이 펼쳐지고, 다시 누르면 닫힘 (상태는 저장)
+  (() => {
+    const gear = document.querySelector('#gear'), panel = document.querySelector('#panel');
+    const set = (open) => {
+      panel.hidden = !open;
+      gear.setAttribute('aria-expanded', String(open));
+      gear.setAttribute('aria-label', open ? '설정 패널 닫기' : '설정 패널 열기');
+      try { localStorage.setItem('mollang-panel', open ? '1' : '0'); } catch (e) {}
+    };
+    let saved = null; try { saved = localStorage.getItem('mollang-panel'); } catch (e) {}
+    set(saved === '1');
+    gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
+  })();
+</script>
 <script src="play.js"></script>
 </body>
 </html>

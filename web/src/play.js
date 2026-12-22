@@ -5,6 +5,7 @@ import glbBytes from './mollang.glb';
 import jellyBytes from './jellyfish.glb';
 import propsBytes from './props.glb';
 import vortexBytes from './vortex.glb';
+import boltBytes from './bolt.glb';
 import { createSfx } from './sfx.js';
 import { themeFor, rng, makeProp } from './worlds.js';
 
@@ -347,6 +348,7 @@ async function start() {
     star: (g) => { g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 9 : 22, a = (i / 10) * Math.PI * 2 - Math.PI / 2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill(); },
     leaf: (g) => { g.rotate(0.6); g.beginPath(); g.ellipse(0, 0, 9, 20, 0, 0, 7); g.fill(); },
     diamond: (g) => { g.beginPath(); g.moveTo(0, -22); g.lineTo(13, 0); g.lineTo(0, 22); g.lineTo(-13, 0); g.fill(); },
+    bolt: (g) => { g.beginPath(); g.moveTo(6, -24); g.lineTo(-10, 2); g.lineTo(0, 2); g.lineTo(-6, 24); g.lineTo(12, -4); g.lineTo(2, -4); g.closePath(); g.fill(); },
   };
   const ENERGIES = [
     { name: '분홍 기운', color: '#ff8fc7', shape: 'heart', lift: 1.4, spin: 1, swirl: 5.5 },
@@ -354,6 +356,7 @@ async function start() {
     { name: '노랑 기운', color: '#ffd84d', shape: 'star', lift: 1.2, spin: 1, swirl: 8.0 },
     { name: '초록 기운', color: '#7dffb0', shape: 'leaf', lift: 1.6, spin: -1, swirl: 6.0 },
     { name: '보라 기운', color: '#c39bff', shape: 'diamond', lift: 2.1, spin: 1, swirl: 5.0 },
+    { name: '번개 기운', color: '#f7ff6b', shape: 'bolt', lift: 1.7, spin: -1, swirl: 9.0, storm: true },
   ];
   const glowTex = shapeTex((g) => {
     const gr = g.createRadialGradient(0, 0, 0, 0, 0, 32);
@@ -472,6 +475,75 @@ async function start() {
   });
   vortex.visible = false;
   scene.add(vortex);
+  // ── 번개 기운: Blender에서 만든 갈래 번개(bolt_0~3)와 짧은 전기 줄기(arc_0~2)
+  const boltGltf = await new GLTFLoader().parseAsync(boltBytes.buffer.slice(boltBytes.byteOffset, boltBytes.byteOffset + boltBytes.byteLength), '');
+  const boltCoreMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const boltGlowMat = new THREE.MeshBasicMaterial({ color: '#f7ff6b', transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  const boltTpl = [], arcTpl = [];
+  for (const r of [...boltGltf.scene.children]) {
+    r.position.set(0, 0, 0);
+    r.traverse((o) => { if (o.isMesh) { o.material = o.name.includes('_core') ? boltCoreMat : boltGlowMat; o.frustumCulled = false; o.renderOrder = 6; } });
+    (r.name.startsWith('bolt') ? boltTpl : arcTpl).push(r);
+  }
+  const zaps = []; // 지금 번쩍이는 번개들
+  const flashEl = document.createElement('div');
+  flashEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:#fffbe0;opacity:0;mix-blend-mode:screen';
+  document.body.appendChild(flashEl);
+  let flash = 0;
+  function zap(kind, at, opts = {}) {
+    const tpl = kind === 'bolt' ? boltTpl : arcTpl;
+    const m = tpl[Math.floor(Math.random() * tpl.length)].clone(true);
+    m.position.copy(at);
+    if (kind === 'bolt') {
+      m.rotation.y = Math.random() * 6.28;
+      m.scale.setScalar(0.8 + Math.random() * 0.5);
+    } else {
+      // 줄기는 at → opts.to 로 늘려서 이음
+      const d = opts.to.clone().sub(at), L = d.length();
+      m.scale.set(L, 1 + Math.random() * 0.5, 1 + Math.random() * 0.5);
+      m.rotation.set(0, Math.atan2(-d.z, d.x), Math.asin(THREE.MathUtils.clamp(d.y / L, -1, 1)), 'YZX');
+      m.rotateX(Math.random() * 6.28);
+    }
+    scene.add(m);
+    zaps.push({ m, life: kind === 'bolt' ? 0.22 : 0.14, max: kind === 'bolt' ? 0.22 : 0.14 });
+  }
+  function updateZaps(dt) {
+    for (let i = zaps.length - 1; i >= 0; i--) {
+      const z = zaps[i];
+      z.life -= dt;
+      z.m.visible = z.life > 0 && (Math.random() < 0.8); // 지직지직 깜박임
+      if (z.life <= 0) { scene.remove(z.m); zaps.splice(i, 1); }
+    }
+    flash = Math.max(0, flash - dt * 5);
+    flashEl.style.opacity = flash.toFixed(3);
+  }
+  // 번개 기운이 회오리칠 때: 공간 곳곳에 내리치고, 몰랑이와 공 사이로 전기가 뻗침
+  let zapT = 0;
+  function stormStep(dt, strength) {
+    zapT -= dt;
+    if (zapT > 0) return;
+    zapT = 0.09 + Math.random() * 0.22 * (1.2 - strength);
+    const R = FLOOR_R - 0.6;
+    if (Math.random() < 0.55) {
+      const a = Math.random() * 6.28, d = 1.2 + Math.sqrt(Math.random()) * (R - 1.2);
+      const at = new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d);
+      zap('bolt', at);
+      flash = Math.min(0.55, flash + 0.35 * strength);
+      sfx.zap(0.6 + Math.random() * 0.4);
+      vShake = Math.max(vShake, 0.08 * strength);
+      // 맞은 자리 근처 공이 펄쩍
+      for (const b of env.balls) if (b.mesh.position.distanceTo(at) < b.r + 0.8) { b.vy = Math.max(b.vy || 0, 2 + Math.random() * 1.5); }
+    }
+    // 몰랑이 → 가까운 공, 공 → 공 으로 전기가 뻗침
+    const me = new THREE.Vector3(pos.x, pos.y + 0.5, pos.z);
+    const near = env.balls.filter((b) => b.mesh.position.distanceTo(me) < 2.6).sort(() => Math.random() - 0.5).slice(0, 2);
+    for (const b of near) {
+      zap('arc', me, { to: b.mesh.position.clone() });
+      const b2 = env.balls.find((o) => o !== b && o.mesh.position.distanceTo(b.mesh.position) < 1.4);
+      if (b2) zap('arc', b.mesh.position.clone(), { to: b2.mesh.position.clone() });
+    }
+    if (near.length) sfx.crackle(0.5);
+  }
   let fx = null; // 진행 중인 기운
   let fxSound = 0;
   window.__dbg.orb = orb;
@@ -743,7 +815,7 @@ async function start() {
         break;
       }
       const float = i === 4; // 하나는 공중에 둥실: 스프링으로 뛰어올라 망치로
-      const y0 = float ? 1.6 : 0.25;
+      const y0 = float ? 1.6 : 0.275; // 바닥면이 바닥과 겹쳐 깜박이지 않게 살짝 띄움
       g.position.set(x, y0, z);
       g.rotation.y = r() * Math.PI;
       env.group.add(g);
@@ -824,10 +896,12 @@ async function start() {
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     const r = rng(level * 31 + 5);
     order = [...ENERGIES].sort(() => r() - 0.5); // 공간마다 기운 순서가 다름
+    // 상자는 5개라 6가지 중 하나는 빠지는데, 번개 기운은 늘 들어가게
+    { const bi = order.findIndex((e) => e.storm); if (bi >= 5) [order[bi], order[Math.floor(r() * 5)]] = [order[Math.floor(r() * 5)], order[bi]]; }
     // 새 공간에 오면 전에 찾은 도구는 모두 사라짐
     if (held) { held.parent.remove(held); held = null; }
     if (springModel) { springModel.parent.remove(springModel); springModel = null; }
-    ex.splay = 0; ex.legSwing = 1;
+    ex.splay = 0; ex.legSwing = 1; junkFly = [];
     inv = []; equipped = null; autoDemo = []; renderItems();
     placeCubes(r);
     placeCapsules(r);
@@ -1256,7 +1330,7 @@ async function start() {
       ex.press = squash * 0.15;
       for (let i = 0; i < 3; i++) if (pt > beats[i] && pt - dt <= beats[i]) { sfx.squeak(i); chara.poke(0.25); say(['삑!', '삑삑!', '삐이익!'][i]); }
       if (pt > 1.6 && pt - dt <= 1.6) { say('…끝. 아무 일도 없다'); ex.headTilt = 0.3; }
-      if (pt > 2.6) { if (held) held.scale.setScalar(1.6); ex.fwdL = ex.fwdR = 0; ex.headTilt = 0; phase = 'play'; pt = 0; lastInput = t; }
+      if (pt > 2.6) { if (held) held.scale.setScalar(1.6); ex.fwdL = ex.fwdR = 0; ex.headTilt = 0; tossJunk('duck', t); }
     } else if (k === 'umbrella') {
       // 머리 위로 번쩍 펼쳐 들고 하늘을 봄 → 비도 해도 없음
       const up = Math.min(pt / 0.35, 1);
@@ -1269,8 +1343,7 @@ async function start() {
       if (pt > 1.1 && pt < 2.2) ex.headYaw = Math.sin((pt - 1.1) * 5) * 0.5; // 두리번
       if (pt > 2.3 && pt - dt <= 2.3) { say('비는… 안 오네'); ex.headYaw = 0; }
       if (pt > 3.2) {
-        if (cn) cn.scale.set(0.25, 0.25, 1.6);
-        ex.fwdL = ex.fwdR = 0; ex.armR = 0; ex.headTilt = 0; phase = 'play'; pt = 0; lastInput = t;
+        ex.fwdL = ex.fwdR = 0; ex.armR = 0; ex.headTilt = 0; tossJunk('umbrella', t); // 펼친 채로 버림
       }
     } else if (k === 'horn') {
       // 입에 물고 뿌우우~ 종이가 쭉 펴짐 → 아무도 안 봄
@@ -1283,7 +1356,7 @@ async function start() {
       if (pt > 0.4 && pt - dt <= 0.4) { sfx.horn(); say('뿌우우우~!'); }
       if (pt > 1.0 && pt - dt <= 1.0) for (let i = 0; i < 6; i++) env.shards.push(confetti()); // 종이 꽃가루 조금
       if (pt > 1.9 && pt - dt <= 1.9) say('…공들은 꿈쩍도 안 하네');
-      if (pt > 2.8) { if (cl) cl.scale.set(1, 1, 1); ex.fwdR = 0; ex.armR = 0; ex.press = 0; phase = 'play'; pt = 0; lastInput = t; }
+      if (pt > 2.8) { if (cl) cl.scale.set(1, 1, 1); ex.fwdR = 0; ex.armR = 0; ex.press = 0; tossJunk('horn', t); }
     } else if (k === 'springs') {
       if (pt - dt <= 0) { say('꾸욱… 보잉~!'); sprV = -7; }
       // 한껏 웅크렸다가 → 높이 뛰며 한 바퀴 빙글
@@ -1303,6 +1376,47 @@ async function start() {
     m.position.set(pos.x + fx_ * 0.75, 0.75 + hopY, pos.z + fz_ * 0.75);
     env.group.add(m);
     return { m, vx: fx_ * 0.6 + (Math.random() - 0.5) * 0.8, vy: 0.8 + Math.random(), vz: fz_ * 0.6 + (Math.random() - 0.5) * 0.8, life: 1.2, spin: 8 };
+  }
+  // 쓸모없다는 걸 확인하면 바닥에 휙 버림: 도구 칸에서 빠지고, 바닥에 굴러 남음
+  let junkFly = [];
+  function tossJunk(k, t) {
+    phase = 'play'; pt = 0; lastInput = t;
+    inv = inv.filter((x) => x !== k);
+    autoDemo = autoDemo.filter((x) => x !== k);
+    if (equipped === k) equipped = null;
+    if (held) {
+      const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3();
+      held.updateWorldMatrix(true, false); held.matrixWorld.decompose(wp, wq, ws);
+      held.parent.remove(held);
+      env.group.add(held);
+      held.position.copy(wp); held.quaternion.copy(wq); held.scale.copy(ws);
+      const side = Math.random() < 0.5 ? 1 : -1;
+      const a = yaw + side * 1.3;
+      junkFly.push({ m: held, vx: Math.sin(a) * 2.2, vz: Math.cos(a) * 2.2, vy: 2.6, spin: 9 * side, life: 1.6 });
+      held = null;
+    }
+    renderItems();
+    sfx.toss();
+    say(['쓸모없네… 휙!', '이건 필요 없겠다. 안녕~', '…됐어, 버리자!'][Math.floor(Math.random() * 3)]);
+    chara.poke(0.5);
+  }
+  function updateJunk(dt) {
+    for (let i = junkFly.length - 1; i >= 0; i--) {
+      const j = junkFly[i];
+      j.vy -= 9 * dt;
+      j.m.position.x += j.vx * dt; j.m.position.z += j.vz * dt; j.m.position.y += j.vy * dt;
+      j.m.rotation.x += j.spin * dt * 0.7; j.m.rotation.z += j.spin * dt;
+      if (j.m.position.y <= 0.06) {
+        j.m.position.y = 0.06;
+        if (j.vy < -1.5) { j.vy = -j.vy * 0.35; j.vx *= 0.6; j.vz *= 0.6; j.spin *= 0.5; sfx.bonk(0.25, 0.08); }
+        else {
+          // 바닥에 눕힌 채로 남김
+          j.m.rotation.set(Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1), Math.random() * 6.28, 0);
+          j.m.position.y = 0.05;
+          junkFly.splice(i, 1);
+        }
+      }
+    }
   }
   const capsulesLeft = () => env.capsules.filter((c) => !c.opened);
   function placeCapsules(r) {
@@ -1657,7 +1771,7 @@ async function start() {
       const rise = ease(THREE.MathUtils.clamp((pt - 0.6) / 2.2, 0, 1));
       const fade = 1 - THREE.MathUtils.clamp((pt - 3.4) / 0.5, 0, 1);
       if (pt > 0.5) exMark.visible = false;
-      if (pt > 0.6 && chara.state.name !== 'fall') { chara.setState('fall'); say('우와아아—'); }
+      if (pt > 0.6 && chara.state.name !== 'fall') { chara.setState('fall'); say(fx.storm ? '찌리리리릿—!' : '우와아아—'); }
       if (pt > 0.5 && fxSound === 0) { fxSound = 1; sfx.swirl(fx.shape, 2.9 / speed); }
       if (pt > 3.35 && fxSound === 1) { fxSound = 2; sfx.fade(fx.shape); }
       pos.y = fx.lift * rise + (rise > 0.99 ? Math.sin(pt * 5) * 0.04 : 0);
@@ -1699,6 +1813,7 @@ async function start() {
         const sc = (0.75 + 0.35 * g) * pulse * (0.8 + fx.lift * 0.15);
         vortex.scale.set(sc * burstOut, (0.6 + 0.5 * g + fx.lift * 0.12) * (1 + (1 - fade) * 0.4), sc * burstOut);
         vShake = 0.035 * rise * fade; // 화면도 살짝 떨림
+        if (fx.storm && pt > 0.5 && fade > 0.3) stormStep(dt, Math.max(rise, 0.4));
       } else vShake = 0;
       stripeTex.offset.x -= fx.spin * dt * 1.6;
       if (pt > 3.9) {
@@ -1947,7 +2062,7 @@ async function start() {
     for (const c of env.cubes) {
       if (c.broken) continue;
       c.shake = Math.max(0, c.shake - dt * 4);
-      c.g.position.y = c.y0 + Math.sin(t * 2 + c.g.position.x) * (c.float ? 0.08 : 0.015);
+      c.g.position.y = c.y0 + (c.float ? Math.sin(t * 2 + c.g.position.x) * 0.08 : (1 + Math.sin(t * 2 + c.g.position.x)) * 0.008);
       if (c.float) c.g.rotation.y += dt * 0.4;
       c.g.rotation.z = Math.sin(t * 40) * 0.08 * c.shake;
       c.halo.scale.setScalar(0.5 + Math.sin(t * 3 + c.g.position.z) * 0.08);
@@ -1955,6 +2070,7 @@ async function start() {
       for (let i = 0; i < 6; i++) { const a = t * 1.6 + (i / 6) * Math.PI * 2; ba.set([Math.cos(a) * 0.12, Math.sin(t * 2.5 + i) * 0.1, Math.sin(a) * 0.12], i * 3); }
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
+    updateJunk(dt); updateZaps(dt);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];
       sh.life -= dt; sh.vy -= 9 * dt;
@@ -2130,6 +2246,11 @@ async function start() {
       look = new THREE.Vector3(pos.x, 0.7, pos.z).lerp(door, 0.6);
     }
     // 캡슐 열기: 몰랑이 앞쪽 비스듬히 가까이서 손을 보여줌
+    // 번개 기운: 뒤로 크게 물러나 공간 전체에 내리치는 번개가 보이게
+    if (phase === 'energy' && fx && fx.storm && !peek) {
+      want = new THREE.Vector3(pos.x, 0, pos.z).add(CAM_OFFSET.clone().multiply(new THREE.Vector3(1, 1.6, 1)).multiplyScalar(2.1));
+      look = new THREE.Vector3(pos.x, 1.3, pos.z);
+    }
     const junkUse = phase === 'useItem' && USELESS.includes(useKind);
     if ((phase === 'openCapsule' || phase === 'breakCube' || phase === 'jumpBreak' || junkUse) && !peek) {
       const fx = Math.sin(yaw), fz = Math.cos(yaw);

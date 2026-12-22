@@ -12,6 +12,7 @@ export const VOICES = {
   star: { wave: 'square', base: 783.99, scale: 'major', sweep: 2200, sparkle: 0.045 },
   leaf: { wave: 'sine', base: 440.0, scale: 'major', sweep: 900, sparkle: 0.1 },
   diamond: { wave: 'sawtooth', base: 329.63, scale: 'minor', sweep: 1500, sparkle: 0.08 },
+  bolt: { wave: 'square', base: 246.94, scale: 'minor', sweep: 3200, sparkle: 0.035 },
 };
 
 export function createSfx() {
@@ -191,6 +192,23 @@ export function createSfx() {
       const f = 160 + Math.random() * 40;
       tone(f, { wave: 'triangle', dur: 0.25 + v * 0.3, vol: 0.06 + v * 0.14, to: f * (2.6 + v), attack: 0.004 });
       tone(f * 1.5, { wave: 'sine', at: 0.03, dur: 0.2 + v * 0.3, vol: 0.03 + v * 0.06, to: f * 5 });
+    },
+    // 번개 쾅: 쩍 갈라지는 소리 + 낮은 우르릉
+    zap(v = 1) {
+      if (!ensure()) return;
+      noise({ dur: 0.12, vol: 0.28 * v, type: 'highpass', from: 3000, to: 1200, q: 0.7, attack: 0.002 });
+      noise({ at: 0.03, dur: 0.9, vol: 0.22 * v, type: 'lowpass', from: 600, to: 90, q: 0.8, attack: 0.02 });
+      tone(90, { wave: 'sawtooth', at: 0.02, dur: 0.5, vol: 0.06 * v, to: 40, attack: 0.005 });
+    },
+    // 지지직: 짧은 전기 튀는 소리
+    crackle(v = 1) {
+      if (!ensure()) return;
+      for (let i = 0; i < 3; i++) noise({ at: i * 0.035 + Math.random() * 0.02, dur: 0.03, vol: 0.12 * v, type: 'bandpass', from: 4000 + Math.random() * 2000, to: 2500, q: 3, attack: 0.001 });
+    },
+    // 휙 던지기
+    toss() {
+      if (!ensure()) return;
+      noise({ dur: 0.25, vol: 0.12, from: 600, to: 2400, q: 1.5, attack: 0.02 });
     },
     // 고무 오리 삑
     squeak(i = 0) {

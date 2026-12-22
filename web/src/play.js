@@ -4004,7 +4004,11 @@ async function start() {
     speedBtns.forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === v)));
     fadeEl.style.transitionDuration = `${0.9 / v}s`;
     document.body.classList.toggle('fast', v === 2);
+    if (speedQ) { speedQ.textContent = 'x' + v; speedQ.setAttribute('aria-pressed', String(v === 2)); }
   }
+  // 돌려 보기 왼쪽의 배속 토글 (설정 안의 배속과 같은 값)
+  const speedQ = document.querySelector('#speedq');
+  if (speedQ) speedQ.addEventListener('click', (e) => { e.currentTarget.blur(); setSpeed(speed === 2 ? 1 : 2); });
   speedBtns.forEach((b) => b.addEventListener('click', (e) => { e.currentTarget.blur(); setSpeed(Number(b.dataset.speed)); }));
   window.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'x') setSpeed(speed === 2 ? 1 : 2); });
   setSpeed(speed);

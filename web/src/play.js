@@ -3966,6 +3966,7 @@ async function start() {
       camSnap = true;
     }
     else capAz = null;
+    ex.holdR = held || restR ? 1 : 0; ex.holdL = restL ? 1 : 0;
     // 망치 자루 각도: 들고 다닐 땐 앞으로, 내려칠 땐 팔 끝에서 곧게
     holderR.rotation.x += ((gripSwing ? Math.PI * 0.82 : Math.PI / 2) - holderR.rotation.x) * (1 - Math.exp(-dt * 16));
     gripSwing = 0;

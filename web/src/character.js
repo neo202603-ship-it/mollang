@@ -189,7 +189,7 @@ export function createPlushCharacter(model, options = {}) {
   const holder = new THREE.Group(); holder.name = 'doll';
   root.add(hanger); hanger.add(squash); squash.add(posed); posed.add(holder); holder.add(doll);
   // 바깥(게임 코드)에서 덧붙이는 포즈 값
-  const extra = { tilt: 0, lift: 0, headYaw: 0, headTilt: 0, eyes: 1, drape: 0, press: 0,
+  const extra = { holdL: 0, holdR: 0, tilt: 0, lift: 0, headYaw: 0, headTilt: 0, eyes: 1, drape: 0, press: 0,
     armL: 0, armR: 0, fwdL: 0, fwdR: 0, splay: 0, legSwing: 1, kickL: 0, kickR: 0, blush: 0, headPress: 0, smile: 0, puff: 0 };
   const blushes = [];
   doll.traverse((o) => { if (/^blush_/.test(o.name)) { o.userData.s0 = o.scale.clone(); o.userData.p0 = o.position.clone(); blushes.push(o); } });
@@ -275,14 +275,16 @@ export function createPlushCharacter(model, options = {}) {
     const lie = state.name === 'lie' ? 1 : 0; // 대자로 뻗음
     const ph = t * 7;
     const fl = Math.sin(t * 16);
-    turn(hips, 0, 0, walk * Math.sin(ph) * 0.12);
+    const holdAny = Math.max(extra.holdL, extra.holdR);
+    turn(hips, 0, 0, walk * Math.sin(ph) * 0.12 * (1 - 0.7 * holdAny));
     turn(legs[0], walk * extra.legSwing * Math.sin(ph) * 0.5 - extra.kickL + hb * (0.15 - swX.x * 0.6) + fall * fl * 0.5, 0, -hb * swZ.x * 0.5 + lie * 0.35 + fall * 0.3 + extra.splay);
     turn(legs[1], -walk * extra.legSwing * Math.sin(ph) * 0.5 - extra.kickR + hb * (0.05 - swX.x * 0.6) - fall * fl * 0.5, 0, -hb * swZ.x * 0.5 - lie * 0.35 - fall * 0.3 - extra.splay);
     const breathe = Math.sin(t * 2.4) * 0.05;
-    turn(arms.L, -walk * Math.sin(ph) * 0.5 - extra.fwdL, 0,
-      breathe + extra.armL + wave * (2.0 + Math.sin(t * 10) * 0.35) - hb * (0.2 + swZ.x * 0.7) - sq.x * 1.5 + fall * (2.3 + fl * 0.4) + lie * 1.1);
-    turn(arms.R, walk * Math.sin(ph) * 0.5 - extra.fwdR, 0,
-      -breathe - extra.armR + hb * (0.2 - swZ.x * 0.7) + sq.x * 1.5 - fall * (2.3 - fl * 0.4) - lie * 1.1);
+    // 손에 물건을 쥔 팔은 걸을 때 덜 흔듦 (끊어 그리는 애니메이션에서 긴 도구가 덜덜 떨려 보이지 않게)
+    turn(arms.L, -walk * Math.sin(ph) * 0.5 * (1 - 0.9 * extra.holdL) - extra.fwdL, 0,
+      breathe + extra.armL + wave * (2.0 + Math.sin(t * 10) * 0.35) - hb * (0.2 + swZ.x * 0.7) - sq.x * 1.5 * (1 - 0.8 * extra.holdL) + fall * (2.3 + fl * 0.4) + lie * 1.1);
+    turn(arms.R, walk * Math.sin(ph) * 0.5 * (1 - 0.9 * extra.holdR) - extra.fwdR, 0,
+      -breathe - extra.armR + hb * (0.2 - swZ.x * 0.7) + sq.x * 1.5 * (1 - 0.8 * extra.holdR) - fall * (2.3 - fl * 0.4) - lie * 1.1);
     turn(head, -sq.x * 0.4 - fall * 0.2, extra.headYaw, headW.x + wave * 0.12 + walk * Math.cos(ph) * 0.05 + extra.headTilt);
 
     // 머리 쓰다듬기: 머리가 살짝 납작, 볼은 빨갛게 커짐

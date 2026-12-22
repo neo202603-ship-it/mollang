@@ -291,6 +291,12 @@ export function createSfx() {
         tone(311, { wave: 'triangle', at: 0.16, dur: 0.2, vol: 0.12 });
       }
     },
+    // 캡슐 든 공: 속에서 톡, 토독… 낮고 둥글게 (거슬리지 않게 아주 작게)
+    capRattle(v = 1) {
+      if (!ensure()) return;
+      tone(210, { wave: 'sine', dur: 0.12, vol: 0.05 * v, to: 170, attack: 0.012, filter: 700 });
+      tone(180, { wave: 'sine', at: 0.11, dur: 0.14, vol: 0.035 * v, to: 150, attack: 0.012, filter: 600 });
+    },
     // 뚝 착지: 말랑한 '뽁'
     thud(strength = 1) {
       if (!ensure()) return;

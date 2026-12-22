@@ -612,7 +612,7 @@ async function start() {
         } else if (b.heavy) {
           // 캡슐이 든 공은 단단해서 구슬이 팅 튕겨 나옴
           p.vel.set(-dir.x * 3, 2.5, -dir.z * 3); p.bounced = true;
-          sfx.bonk(0.6, 0.04); b.vy = Math.max(b.vy || 0, 0.4);
+          sfx.bonk(0.3, 0.14); b.vy = Math.max(b.vy || 0, 0.4); // 단단한 공: 낮고 둥근 '통'
           if (clock - lastFallSay > 2) { lastFallSay = clock; say('팅! 저 공은 단단하네'); }
         } else {
           // 빈 공은 퐁! 튕겨 날아감
@@ -1145,6 +1145,11 @@ async function start() {
     phase = 'spill'; pt = 0; chara.setState('idle');
     sfx.appear && sfx.appear(e.shape); sfx.spread && sfx.spread(e.shape);
     say(['우와, 기운이 쏟아진다!', '와르르— 기운이 넘쳐 나온다!', `${e.name}이 왈칵!`][Math.floor(Math.random() * 3)]);
+    // 번개 기운이 나오면 쥐고 있던 레이저 총도 완충 (마지막 충전으로 깼어도 버리기 전에 채워짐)
+    if (e.storm && inv.includes('laser')) {
+      ammo.laser = CHARGES.laser; laserTick = -1; renderItems(); sfx.zap && sfx.zap(0.5);
+      setTimeout(() => say('찌릿! 레이저 총이 완충됐다!'), 900);
+    }
   }
   function spillStep(dt, t) {
     const S = spill;
@@ -1468,10 +1473,10 @@ async function start() {
       if (b.cap) {
         b.rt -= dt;
         if (b.rt < 0) {
-          b.rt = 2.2 + Math.random() * 2;
+          b.rt = 4 + Math.random() * 2.5;
           b.vy = Math.max(b.vy || 0, 1.1);
           const dd = Math.hypot(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z);
-          if (dd < 3.5) sfx.part('key');
+          if (dd < 3.5) sfx.capRattle(1 - dd / 3.5 * 0.7); // 멀수록 더 작게
           if (dd < 2.2 && !b.said) { b.said = true; say(inv.includes('awl') ? '덜그럭…? 저 공 안에 뭔가 들었어!' : '덜그럭…? 저 공 안에 뭔가 있는데, 터뜨릴 게 없네'); }
         }
       }
@@ -2683,7 +2688,9 @@ async function start() {
       if (auto) {
         const needCap = !inv.includes('hammer') || (!inv.includes('springs') && env.cubes.some((c) => !c.broken && c.float));
         const cap = needCap ? capsulesLeft().sort((a, b2) => Math.hypot(a.g.position.x - pos.x, a.g.position.z - pos.z) - Math.hypot(b2.g.position.x - pos.x, b2.g.position.z - pos.z))[0] : null;
-        const needTool = !goal && floorItems.find((f) => !f.dropping && (f.k === 'laser' && !inv.includes('laser')) || !f.dropping && (f.k === 'hammer' && !inv.includes('hammer') && env.cubes.some((c) => !c.broken))
+        // 송풍기 쓸 횟수가 남아 있으면 다 쓸 때까지 레이저로 도로 바꾸지 않음
+        const fanBusy = autoDemo.includes('fan') && inv.includes('fan') && (ammo.fan ?? 0) > 0;
+        const needTool = !goal && floorItems.find((f) => !f.dropping && (f.k === 'laser' && !fanBusy && !inv.includes('laser')) || !f.dropping && (f.k === 'hammer' && !inv.includes('hammer') && env.cubes.some((c) => !c.broken))
           || (f.k === 'awl' && !inv.includes('awl') && needCap && hiddenCaps().length));
         if (needTool && !cap) { setGoal({ kind: 'item', it: needTool }); }
         const capBall = !needTool && !cap && needCap && inv.includes('awl') && !goal
@@ -3507,6 +3514,7 @@ async function start() {
   window.__dbg.surp = (k) => { const c = env.cubes.find((c) => c.empty && c.surprise === k); if (!c) return 'none'; pos.x = c.g.position.x + 1.2; pos.z = c.g.position.z; yaw = -Math.PI / 2; shatter(c); c.broken = true; gotCube(c); return 'ok'; };
   window.__dbg.ex = ex;
   window.__dbg.inv = () => inv.join(',') + ' eq=' + equipped;
+  window.__dbg.ammo = () => ammo;
   window.__dbg.tap = (x, y) => { const r = canvas.getBoundingClientRect(); ndc.set((x / r.width) * 2 - 1, -(y / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); tapWorld(); return goal && goal.kind; };
   window.__dbg.goal = () => goal && (goal.kind + ':' + goal.stage + (goal.mode ? ':' + goal.mode : ''));
   window.__dbg.camera = camera;

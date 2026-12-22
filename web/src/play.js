@@ -4171,6 +4171,11 @@ async function start() {
       orbBits.geometry.attributes.position.needsUpdate = true;
     }
 
+    // 어떤 동작(발차기, 풍선, 밀려남, 헬멧 돌진 등)으로도 바닥 밖으로 나가지 않게 마지막에 한 번 더 막음
+    if (!['fall', 'descend', 'land', 'enter', 'doorScene'].includes(phase)) {
+      const rr = Math.hypot(pos.x, pos.z), maxR = FLOOR_R - 0.5;
+      if (rr > maxR) { pos.x *= maxR / rr; pos.z *= maxR / rr; if (balloonPull) { const k = Math.min(1, maxR / Math.hypot(balloonPull.x, balloonPull.z)); balloonPull.x *= k; balloonPull.z *= k; } }
+    }
     const dvx = dt > 0 ? (pos.x - prevPos.x) / dt : 0, dvz = dt > 0 ? (pos.z - prevPos.z) / dt : 0;
     if (Math.hypot(pos.x - prevPos.x, pos.z - prevPos.z) < 1) updateBalls(dt, dvx, dvz); // 공간 이동 순간은 건너뜀
     prevPos.copy(pos);

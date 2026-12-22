@@ -845,9 +845,9 @@ async function start() {
         if (clock < (c.denyUntil || 0)) return;
         c.denyUntil = clock + 5; c.seen = true;
         breaking = c; phase = 'deniedHigh'; pt = 0;
+        c.tried = (hasH ? 'h' : '') + (hasS ? 's' : '');
         chara.setState('idle');
         say(!hasS && !hasH ? '너무 높아… 손도 안 닿고, 깰 것도 없어' : !hasS ? '망치는 있는데… 너무 높아! 높이 뛸 수 있으면 좋을 텐데' : '높이 뛸 순 있는데… 손으로는 못 깨겠지');
-        if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
         return;
       }
       equip('springs'); equip('hammer');
@@ -857,14 +857,16 @@ async function start() {
       return;
     }
     if (!inv.includes('hammer')) {
-      // 손으로는 안 깨짐: 톡톡 두드려 보고 포기
+      // 망치가 없으면: 송곳이 있으면 송곳으로, 없으면 손으로 한 번 해 보고 → 다른 캡슐을 찾으러 감
+      const key = inv.includes('awl') ? 'awl' : 'hand';
       if (clock < (c.denyUntil || 0)) return;
-      c.denyUntil = clock + 5;
+      c.denyUntil = clock + 5; c.tried = key; // 같은 방법으로는 다시 시도하지 않음
       breaking = c; phase = 'denied'; pt = 0; goal = null;
+      deniedWith = key;
+      if (key === 'awl') equip('awl');
       chara.setState('idle');
-      say(c.seen ? '역시 손으로는 안 깨져…' : `이게 뭐지? 안에 ${c.e.name}이…!`);
+      say(key === 'awl' ? '송곳으로 콕 찔러 볼까?' : c.seen ? '역시 손으로는 안 깨져…' : `이게 뭐지? 안에 ${c.e.name}이…!`);
       c.seen = true;
-      if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
       return;
     }
     equip('hammer');
@@ -1148,6 +1150,7 @@ async function start() {
   let capAz = null, camSnap = false; // 캡슐 열 때 카메라
   let gripSwing = 0;
   let vShake = 0;
+  let deniedWith = 'hand';
   const occBox = new THREE.Box3(), occSph = new THREE.Sphere();
   // 가리는 물체를 반투명하게: 처음 흐려질 때 재질을 그 물체 전용으로 복제해 둠
   function fadeOccluder(o, want, dt) {
@@ -1671,6 +1674,17 @@ async function start() {
           } else startUse(k);
         } else if (cap) {
           ix = cap.g.position.x - pos.x; iz = cap.g.position.z - pos.z;
+          // 가는 길에 있는 상자는 옆으로 비켜 감
+          { const L = Math.hypot(ix, iz) || 1, ux = ix / L, uz = iz / L;
+            for (const c2 of env.cubes) {
+              if (c2.broken || c2.float) continue;
+              const rx = c2.g.position.x - pos.x, rz = c2.g.position.z - pos.z;
+              const along = rx * ux + rz * uz, side = rx * -uz + rz * ux;
+              if (along > 0 && along < Math.min(L, 1.4) && Math.abs(side) < 0.75) {
+                const k = (0.75 - Math.abs(side)) * 2.2 * (side >= 0 ? -1 : 1);
+                ix += -uz * k * L; iz += ux * k * L;
+              }
+            } }
         } else if (c) {
           const dx = c.g.position.x - pos.x, dz = c.g.position.z - pos.z;
           ix = dx; iz = dz; // 정규화는 아래에서
@@ -1736,7 +1750,9 @@ async function start() {
         }
         const dx = pos.x - c.g.position.x, dz = pos.z - c.g.position.z, d = Math.hypot(dx, dz), min = 0.52;
         if (d < min && d > 1e-4) { pos.x = c.g.position.x + (dx / d) * min; pos.z = c.g.position.z + (dz / d) * min; }
-        if (d < min + 0.06 && phase === 'play' && (!goal || goal.kind === 'cube')) startBreak(c);
+        const sameTry = !inv.includes('hammer') && c.tried === (inv.includes('awl') ? 'awl' : 'hand');
+        const tappedThis = goal && goal.kind === 'cube' && goal.cube === c;
+        if (d < min + 0.06 && phase === 'play' && (tappedThis || (!goal && !sameTry))) startBreak(c);
       }
       // 가챠 캡슐에 닿으면 열기
       for (const c of env.capsules) {
@@ -1975,9 +1991,18 @@ async function start() {
     } else if (phase === 'denied') {
       const c = breaking, cp = c.g.position;
       yaw += wrap(angTo(cp.x, cp.z) - yaw) * (1 - Math.exp(-dt * 8));
-      for (const h of [0.45, 0.8]) if (pt > h && pt - dt <= h) { c.shake = 0.6; ex.armR = 1.6; chara.poke(0.3); sfx.bonk(0.5, 0.1); say('톡톡…'); }
-      if (pt > 1.25 && pt - dt <= 1.25) { ex.headYaw = 0; say(capsulesLeft().length ? '꿈쩍도 안 해! 망치 같은 게 있으면 좋을 텐데…' : '꿈쩍도 안 해…'); ex.headTilt = 0.3; }
-      if (pt > 2.4) { breaking = null; phase = 'play'; pt = 0; lastInput = t - 1.5; }
+      if (deniedWith === 'awl') {
+        // 송곳으로 콕, 콕! → 끝이 미끄러짐
+        for (const h of [0.45, 0.85]) {
+          if (pt > h - 0.2 && pt < h) ex.fwdR = 1.3 * ((pt - (h - 0.2)) / 0.2);
+          if (pt > h && pt - dt <= h) { c.shake = 0.5; ex.fwdR = 0.9; chara.poke(0.3); sfx.bonk(0.7, 0.05); say(h < 0.6 ? '콕!' : '콕콕!'); }
+        }
+        if (pt > 1.25 && pt - dt <= 1.25) { ex.fwdR = 0; ex.headTilt = 0.3; say(capsulesLeft().length ? '송곳으로는 안 되네… 다른 캡슐을 찾아보자!' : '송곳으로는 안 되네…'); }
+      } else {
+        for (const h of [0.45, 0.8]) if (pt > h && pt - dt <= h) { c.shake = 0.6; ex.armR = 1.6; chara.poke(0.3); sfx.bonk(0.5, 0.1); say('톡톡…'); }
+        if (pt > 1.25 && pt - dt <= 1.25) { ex.headYaw = 0; say(capsulesLeft().length ? '꿈쩍도 안 해! 다른 캡슐에 쓸 만한 게 있을지도…' : '꿈쩍도 안 해…'); ex.headTilt = 0.3; }
+      }
+      if (pt > 2.4) { ex.headTilt = 0; ex.fwdR = 0; breaking = null; phase = 'play'; pt = 0; lastInput = t - 1.5; }
     } else if (phase === 'openCapsule') {
       openCapsuleStep(dt, t);
     } else if (phase === 'useItem') {

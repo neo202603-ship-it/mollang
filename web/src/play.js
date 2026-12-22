@@ -1566,11 +1566,28 @@ async function start() {
   // 두 손에 두 가지만 들 수 있음 (스프링 신발은 발에 신으니 따로). 나머지는 바닥에 내려놓고, 다시 집을 수 있음
   const handItems = () => inv.filter((k) => k !== 'springs');
   let floorItems = [];
+  // 송풍기 방향: 앞쪽 부채꼴 안에 빈 공이 가장 많은 쪽
+  function bestFanYaw() {
+    let best = yaw, bn = -1;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2, fx = Math.sin(a), fz = Math.cos(a);
+      let n = 0;
+      for (const b of env.balls) {
+        if (b.heavy || b.falling) continue;
+        const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z, d = Math.hypot(dx, dz);
+        if (d < 0.3 || d > 6) continue;
+        if ((dx * fx + dz * fz) / d > 0.8) n++;
+      }
+      if (n > bn) { bn = n; best = a; }
+    }
+    return best;
+  }
   function keepScore(k) {
     if (USELESS.includes(k)) return 0;
     if (k === 'hammer') return env.cubes.some((c) => !c.broken) && filled.length < stage.need ? 9 : 1;
     if (k === 'awl') return hiddenCaps().length ? 7 : 2;
     if (k === 'laser') return 8;
+    if (k === 'fan') return (ammo.fan ?? 0) > 0 ? 6.5 : 0; // 쓸 수 있는 송풍기는 쉽게 내려놓지 않음
     return 3 + (ammo[k] || 0) * 0.01;
   }
   function putDown(k) {
@@ -1706,7 +1723,7 @@ async function start() {
         if (c.broken || c.sky) continue;
         const d = Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z);
         const sc = d + blockersOn(c.g.position, c) * 1.6; // 앞이 막힌 상자는 덜 고름 (충전 아끼기)
-        if (d < 10 && sc < bd) { bd = sc; best = c; }
+        if (d < 7 && sc < bd) { bd = sc; best = c; } // 세로 화면에 같이 잡히는 거리까지만
       }
       if (best) return { cube: best, left: 1 };
     }
@@ -2463,6 +2480,7 @@ async function start() {
         if (c.kind === 'awl') { awlSpree = 4 + (Math.random() < 0.5 ? 1 : 0); spreeN = 0; spreeAt = t + 0.6; } // 송곳: 공 연달아 터뜨리기
         else if (c.kind === 'gun') autoDemo.push('gun', 'gun', 'gun', 'gun');
         else if (c.kind === 'horn') autoDemo.push('horn', 'horn', 'horn');
+        else if (c.kind === 'fan') autoDemo.push('fan', 'fan', 'fan'); // 남은 횟수를 빈 공 쪽에 다 쓰고 버림
         else if (c.kind !== 'hammer') autoDemo.push(c.kind);
         renderItems();
         opening = null; phase = 'play'; pt = 0; lastInput = t - 1.5;
@@ -2618,7 +2636,10 @@ async function start() {
           // 새로 얻은 도구를 한 번 써 보기
           const k = autoDemo.shift();
           if (k === 'gun') { if (inv.includes('gun')) startUse('gun'); }
-          else if (k === 'awl' || k === 'fan') {
+          else if (k === 'fan') {
+            // 빈 공이 가장 많은 쪽을 보고 휘잉
+            if (inv.includes('fan') && (ammo.fan ?? 0) > 0) { yaw = bestFanYaw(); equip('fan'); startUse('fan'); }
+          } else if (k === 'awl') {
             const near = env.balls.slice().sort((a, b2) => a.mesh.position.distanceTo(pos) - b2.mesh.position.distanceTo(pos))[0];
             equip(k);
             if (near) setGoal({ kind: 'ball', ball: near });
@@ -3389,7 +3410,7 @@ async function start() {
         m.scale.setScalar(m.userData.s0 * Math.max(m.userData.vis, 0.001));
       }
     }
-    camera.position.lerp(want, 1 - Math.exp(-dt * (camSnap ? 6 : 2.2))); camSnap = false;
+    camera.position.lerp(want, 1 - Math.exp(-dt * (camSnap ? 6 : laserAim ? 3.5 : 2.2))); camSnap = false; // 레이저 땐 조금 빨리, 그래도 부드럽게
     camLook.lerp(look, 1 - Math.exp(-dt * 3.5));
     camera.lookAt(camLook);
     if (vShake > 0) { camera.position.x += (Math.random() - 0.5) * vShake; camera.position.y += (Math.random() - 0.5) * vShake; }

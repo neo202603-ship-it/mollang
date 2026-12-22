@@ -1705,13 +1705,33 @@ async function start() {
       for (const c of env.cubes) {
         if (c.broken || c.sky) continue;
         const d = Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z);
-        if (d < 10 && d < bd) { bd = d; best = c; }
+        const sc = d + blockersOn(c.g.position, c) * 1.6; // 앞이 막힌 상자는 덜 고름 (충전 아끼기)
+        if (d < 10 && sc < bd) { bd = sc; best = c; }
       }
       if (best) return { cube: best, left: 1 };
     }
     if (cubesOnly) return null;
     const b = pickGunTarget(null);
     return b ? { ball: b, left: 1 } : null;
+  }
+  // 총구에서 과녁까지 사이에 가장 먼저 닿는 것 (광선은 뚫고 지나가지 않음)
+  function laserBlocker(from, to, skip) {
+    const dir = to.clone().sub(from), L = dir.length(); if (L < 1e-3) return null; dir.divideScalar(L);
+    let best = null, bt = L - 0.05;
+    const test = (c, r, obj) => {
+      const oc = c.clone().sub(from), tc = oc.dot(dir); if (tc < 0.05) return;
+      const d2 = oc.lengthSq() - tc * tc; if (d2 > r * r) return;
+      const th = tc - Math.sqrt(r * r - d2);
+      if (th > 0.05 && th < bt) { bt = th; best = { obj, pt: from.clone().addScaledVector(dir, th) }; }
+    };
+    for (const b of env.balls) if (b !== skip && !b.falling && !b.held) test(b.mesh.position, b.r, b);
+    for (const c of env.cubes) if (c !== skip && !c.broken && !c.sky) test(c.g.position, 0.32, c);
+    return best;
+  }
+  function blockersOn(to, skip) { // 과녁 고를 때: 사이에 낀 공 수
+    const from = new THREE.Vector3(pos.x, 0.6, pos.z); let n = 0, cur = from;
+    for (let i = 0; i < 6; i++) { const h = laserBlocker(cur, to, skip); if (!h) break; n++; cur = h.pt.clone().add(to.clone().sub(h.pt).normalize().multiplyScalar(h.obj.r ? h.obj.r * 2 : 0.7)); }
+    return n;
   }
   const laserTargetPos = (o) => (o.cube ? o.cube.g.position.clone() : o.ball.mesh.position.clone());
   function laserVisual() {
@@ -2104,12 +2124,22 @@ async function start() {
       if (pt > 0.3 && alive && (ammo.laser ?? 0) > 0) {
         laserShow(true);
         const tgt = o.cube || o.ball;
+        // 사이에 다른 것이 있으면 그게 먼저 맞음. 상자가 가리면 그 상자로 과녁을 바꿈
+        const blk = laserBlocker(muzzleOf('laser'), tp, tgt);
+        if (blk && !blk.obj.mesh) { laserT = { cube: blk.obj, left: 1 }; say(`앗, ${eul(blk.obj.label)} 먼저 맞았다!`); return; }
+        ammo.laser = Math.max(0, (ammo.laser ?? 0) - LASER_DRAIN * dt);
+        if (Math.ceil(ammo.laser) !== laserTick) { laserTick = Math.ceil(ammo.laser); renderItems(); }
+        if (blk) {
+          const b = blk.obj;
+          b.mesh.position.x += (Math.random() - 0.5) * 0.02; b.mesh.position.z += (Math.random() - 0.5) * 0.02;
+          laserPending = { tp: blk.pt, left: 1, dt };
+          if (damage(b, ATK.laser * dt, true)) { popBall(b, { noKick: true }); if (clock - lastFallSay > 1.5) { lastFallSay = clock; say('앞을 막던 공이 펑!'); } }
+          return;
+        }
         laserAcc += ATK.laser * dt;
         const shown = laserAcc >= 5; // 숫자는 5씩 모아서 띄움
         o.left = damage(tgt, ATK.laser * dt, !shown) ? 0 : 1;
         if (shown) laserAcc = 0;
-        ammo.laser = Math.max(0, (ammo.laser ?? 0) - LASER_DRAIN * dt);
-        if (Math.ceil(ammo.laser) !== laserTick) { laserTick = Math.ceil(ammo.laser); renderItems(); }
         laserPending = { tp, left: hpOf(o.cube || o.ball) / hpMax(o.cube || o.ball), dt };
         chara.poke(0.05); kbX = 0;
         if (o.cube) {
@@ -3258,7 +3288,9 @@ async function start() {
       // 레이저: 방향은 그대로 두고, 몰랑이와 과녁의 가운데를 따라가며 필요한 만큼만 살짝 물러남 (둘 다 한 화면에)
       const d = Math.hypot(laserAim.x - pos.x, laserAim.z - pos.z);
       const mid = new THREE.Vector3(pos.x, 0, pos.z).lerp(new THREE.Vector3(laserAim.x, 0, laserAim.z), 0.5);
-      const k = THREE.MathUtils.clamp(1.08 + (d - 2.5) * 0.14 + Math.max(0, laserAim.y - 1) * 0.2, 1, 1.85);
+      // 세로 화면은 옆으로 좁으니, 과녁이 옆으로 멀수록 더 물러남
+      const side = Math.abs(laserAim.x - pos.x), narrow = camera.aspect < 1 ? (1 / camera.aspect - 1) : 0;
+      const k = THREE.MathUtils.clamp(1.08 + (d - 2.5) * 0.14 + Math.max(0, laserAim.y - 1) * 0.2 + Math.max(0, side - 1.2) * 0.16 * narrow, 1, 2.4);
       want = mid.clone().add(CAM_OFFSET.clone().multiplyScalar(k));
       look = mid.clone().setY(0.5 + Math.max(0, laserAim.y - 0.5) * 0.4);
     }

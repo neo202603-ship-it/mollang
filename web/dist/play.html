@@ -71,9 +71,10 @@
     background: #2a2347e6; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 14px; box-shadow: 3px 3px 0 #0e0b1c;
     touch-action: manipulation; animation: pop .45s cubic-bezier(.3,1.8,.5,1); }
   #items .item .ic { font-size: 22px; line-height: 1; }
+  #items .item .ic3d { width: 38px; height: 38px; margin: -2px 0 -4px; display: block; filter: drop-shadow(0 0 1.5px #fff9); pointer-events: none; -webkit-user-drag: none; }
   #items .item .nm { font-size: 10.5px; font-weight: 700; line-height: 1.1; }
   #items .item { position: relative; }
-  #items .item .cnt { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; background: #ff6f91; color: #fff; font-size: 12px; font-weight: 900; line-height: 20px; text-align: center; box-shadow: 0 2px 0 #0e0b1c66; }
+  #items .item .cnt { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #ff6f91; color: #fff; font-size: 11px; font-weight: 900; line-height: 18px; text-align: center; box-shadow: 0 2px 0 #0e0b1c66; }
   #items .lvq { width: 52px; height: 52px; display: grid; place-items: center; align-content: center; gap: 0; border-radius: 12px;
     background: #2a2347d9; color: #ffd59e; border: 2px solid #ffd59e; box-shadow: 3px 3px 0 #0e0b1c; pointer-events: none; }
   #items .lvq .n { font-size: 22px; font-weight: 900; line-height: 1; }
@@ -131,6 +132,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261222b"></script>
+<script src="play.js?v=20261222c"></script>
 </body>
 </html>

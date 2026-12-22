@@ -2275,6 +2275,43 @@ async function start() {
     holderL.visible = !busy;
     if (restR) restR.m.visible = !(phase === 'openCapsule' || (goal && goal.held));
   }
+  // ── 도구 버튼 그림: 게임 속 3D 모델을 그대로 작게 찍어서 씀 (그림과 실제 모습이 같게)
+  const iconCache = new Map();
+  const iconRT = new THREE.WebGLRenderTarget(128, 128, { samples: 4 });
+  iconRT.texture.colorSpace = THREE.SRGBColorSpace;
+  const iconScene = new THREE.Scene();
+  { const l = new THREE.DirectionalLight('#fff3fb', 2.1); l.position.set(2, 5, 3); iconScene.add(l); iconScene.add(new THREE.AmbientLight('#8b78d6', 1.0)); iconScene.add(new THREE.AmbientLight('#ffffff', 0.35)); }
+  const iconCam = new THREE.PerspectiveCamera(26, 1, 0.01, 50);
+  const ICON_TILT = { hammer: 0.7, awl: 0.75, homi: 0.7, bat: 0.75, laser: 0.12, gun: 0, umbrella: 0.5, balloons: 0, hoop: 0, horn: 0.6, trumpet: 0.4, fan: 0, car: 0, duck: 0, springs: 0, boots: 0, helmet: 0, battery: 0.35 };
+  const ICON_YAW = { laser: 1.75, gun: -1.5, car: -0.9, duck: -0.5, boots: -0.4, helmet: -0.4 };
+  function itemIcon(k) {
+    const key = k + '|' + env.theme.colors.join(',');
+    if (iconCache.has(key)) return iconCache.get(key);
+    let url = null;
+    try {
+      const m = itemModel(k);
+      // 게임 중 흐려지는 연출(가림 반투명 등)이 묻어나지 않게 재질을 복사해 또렷하게
+      m.traverse((o) => { if (o.isMesh && o.material && !Array.isArray(o.material)) { const keep = o.material.transparent && o.material.opacity < 0.6 && !o.material.userData?.fade; o.material = o.material.clone(); if (!keep) { o.material.opacity = 1; o.material.transparent = false; o.material.depthWrite = true; } o.visible = true; } });
+      const holder = new THREE.Group(); holder.add(m); iconScene.add(holder);
+      // 보기 좋게: 긴 도구는 비스듬히, 나머지는 살짝 위에서 내려다보는 각도
+      holder.rotation.set(0, ICON_YAW[k] ?? -0.6, 0); m.rotation.z = -(ICON_TILT[k] ?? 0.3);
+      holder.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(holder), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+      const r = Math.max(sz.x, sz.y, sz.z) * 0.55 || 0.3;
+      const dist = r / Math.tan(THREE.MathUtils.degToRad(iconCam.fov / 2));
+      iconCam.position.set(c.x, c.y + dist * 0.35, c.z + dist); iconCam.lookAt(c); iconCam.updateMatrixWorld();
+      const prevRT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
+      renderer.setRenderTarget(iconRT); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(iconScene, iconCam);
+      const px = new Uint8Array(128 * 128 * 4); renderer.readRenderTargetPixels(iconRT, 0, 0, 128, 128, px);
+      renderer.setRenderTarget(prevRT); renderer.setClearColor(prevC, prevA);
+      iconScene.remove(holder);
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d'), im = g.createImageData(128, 128);
+      for (let y = 0; y < 128; y++) im.data.set(px.subarray((127 - y) * 512, (128 - y) * 512), y * 512); // 위아래 뒤집기
+      g.putImageData(im, 0, 0); url = cv.toDataURL('image/png');
+    } catch (err) { url = null; }
+    iconCache.set(key, url);
+    return url;
+  }
   function itemModel(kind) {
     const m = fromTemplate(kind, env.theme.colors, () => 0);
     m.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
@@ -2304,7 +2341,9 @@ async function start() {
       b.className = 'item' + (equipped === k ? ' on' : '');
       b.dataset.k = k;
       b.setAttribute('aria-label', `${ITEMS[k].name} ${equipped === k ? '쓰기' : '들기'}`);
-      const ic = document.createElement('span'); ic.className = 'ic'; ic.textContent = ITEMS[k].icon;
+      const url = itemIcon(k);
+      const ic = url ? Object.assign(document.createElement('img'), { className: 'ic3d', src: url, alt: '' }) : document.createElement('span');
+      if (!url) { ic.className = 'ic'; ic.textContent = ITEMS[k].icon; }
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = ITEMS[k].short; // 늘 물건 이름 (쓰는 중인지는 노란 테두리로)
       b.append(ic, nm);
       if (ammo[k] != null) { const n = document.createElement('span'); n.className = 'cnt'; n.textContent = cntText(k); b.append(n); }
@@ -4457,6 +4496,7 @@ async function start() {
   window.__dbg.pop = (b) => popBall(b);
   window.__dbg.shake = () => vShake;
   window.__dbg.hoops = () => hoops;
+  window.__dbg.icon = (k) => itemIcon(k);
   window.__dbg.bcn = (i) => breakCubeNow(env.cubes[i], 'test');
   window.__dbg.filled = () => filled.length + '/' + stage.need + ' q' + spillQueue.length;
   window.__dbg.floor = () => floorItems.map((f) => f.k + (f.back ? '*' : '')).join(',');

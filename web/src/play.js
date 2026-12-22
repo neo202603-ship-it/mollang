@@ -2182,7 +2182,8 @@ async function start() {
   let sprX = 0, sprV = 0; // 스프링 신발 탄성
   let capAz = null, camSnap = false; // 캡슐 열 때 카메라
   let gripSwing = 0;
-  let vShake = 0;
+  let vShake = 0, shakeT = 0;
+  const SHAKE_MAX = 0.15, SHAKE_LONGEST = 4;
   let deniedWith = 'hand', breakWith = 'hammer';
   let lastFallSay = -9, fanYaw0 = 0, flail = 0, flailOn = false, flailSaid = -99;
   let awlSpree = 0, spreeN = 0, spreeAt = 0, spreeDone = -1, spreeTarget = null;
@@ -2678,7 +2679,7 @@ async function start() {
           if (d > 2.4 || d < 1e-3 || (dx * fw.x + dz * fw.y) / d < 0.35) continue;
           const sp = 7 + Math.random() * 3; b.vx = dx / d * sp; b.vz = dz / d * sp; b.vy = 3 + Math.random() * 2.5; n++;
         }
-        sfx.bonk(1, 0.12); sfx.thud(0.5); chara.poke(0.8); vShake = 0.4;
+        sfx.bonk(1, 0.12); sfx.thud(0.5); chara.poke(0.8); vShake = 0.14;
         say(n ? (n > 6 ? `따악!! 홈런! 공 ${n}개가 날아간다~` : `따악! ${n}개 날렸다!`) : '휘익… 헛스윙!');
       }
       if (pt > 1.25) { ex.fwdR = ex.armR = ex.fwdL = ex.armL = 0; ex.tilt = 0; ex.headYaw = 0; phase = 'play'; pt = 0; lastInput = t; useCharge('bat', t); }
@@ -2764,7 +2765,7 @@ async function start() {
         }
         for (const c of env.cubes) {
           if (c.broken || c.float) continue;
-          if (Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z) < 0.6) { dashHit = true; vShake = 0.5; breakCubeNow(c, '쾅!! 헤딩 한 방에 와장창!'); break; }
+          if (Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z) < 0.6) { dashHit = true; vShake = 0.15; breakCubeNow(c, '쾅!! 헤딩 한 방에 와장창!'); break; }
         }
         const rr = Math.hypot(pos.x, pos.z); if (rr > FLOOR_R - 0.6) { pos.x *= (FLOOR_R - 0.6) / rr; pos.z *= (FLOOR_R - 0.6) / rr; dashHit = true; say('끼익— 멈춤!'); }
         if (pushFromProps(pos, 0.3)) { dashHit = true; chara.poke(1); say('쿵! 앗, 부딪혔다'); }
@@ -4345,7 +4346,13 @@ async function start() {
     camera.lookAt(camLook);
     drawGizmo();
     if (phase !== 'useItem' || (useKind !== 'gun' && useKind !== 'laser')) aimSprite.visible = false;
-    if (vShake > 0) { camera.position.x += (Math.random() - 0.5) * vShake; camera.position.y += (Math.random() - 0.5) * vShake; }
+    // 화면 흔들림 안전장치: 세기는 최대 0.15, 저절로 빠르게 잦아들고, 이어서 흔들리는 시간도 4초를 넘지 못함
+    if (vShake > 0.001) {
+      vShake = Math.min(vShake, SHAKE_MAX); shakeT += dt;
+      if (shakeT > SHAKE_LONGEST) vShake = 0;
+      camera.position.x += (Math.random() - 0.5) * vShake; camera.position.y += (Math.random() - 0.5) * vShake;
+      vShake *= Math.exp(-dt * 7);
+    } else { vShake = 0; shakeT = 0; }
   }
 
   // ── 배속: 게임 시간만 빨라짐 (x1 / x2), 선택은 저장
@@ -4394,6 +4401,7 @@ async function start() {
     return n + ' ndc(' + ndc.x.toFixed(2) + ',' + ndc.y.toFixed(2) + ')';
   };
   window.__dbg.brk = (i) => startBreak(env.cubes[i]);
+  window.__dbg.pop = (b) => popBall(b);
   window.__dbg.got = (i) => { const c = env.cubes[i]; c.broken = true; gotCube(c); };
   window.__dbg.pick = () => { const f = floorItems[0]; if (f) { f.dropping = false; pickUp(f); } return !!f; };
   window.__dbg.surp = (k, off = 1.2) => { const c = env.cubes.find((c) => c.empty && c.surprise === k); if (!c) return 'none'; pos.x = c.g.position.x + off; pos.z = c.g.position.z; yaw = -Math.PI / 2; shatter(c); c.broken = true; gotCube(c); return 'ok'; };

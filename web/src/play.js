@@ -1267,7 +1267,13 @@ async function start() {
     const cx = c.g.position.x, cz = c.g.position.z;
     if (c.surprise === 'snake') spawnSnake(cx, cz); else if (c.surprise === 'water') spawnWater(cx, c.g.position.y, cz); else spawnConfetti(cx, cz);
     scare = { x: cx, z: cz, kind: c.surprise || 'confetti' };
-    if (scare.kind === 'water') { phase = 'scared'; pt = 0; chara.setState('idle'); sfx.splash(1.4); chara.poke(1.2); say('촤아아—! 으악, 물벼락!!'); return; }
+    if (scare.kind === 'water') {
+      // 물줄기 바로 아래에 있을 때만 흠뻑 젖음. 멀리서 깼으면 물은 상자 아래 바닥에만 쏟아짐
+      scare.wet = Math.hypot(pos.x - cx, pos.z - cz) < 0.55;
+      phase = 'scared'; pt = 0; chara.setState('idle'); sfx.splash(1.4);
+      if (scare.wet) { chara.poke(1.2); say('촤아아—! 으악, 물벼락!!'); } else say('촤아아—! 어? 물이 쏟아진다!');
+      return;
+    }
     phase = 'scared'; pt = 0; chara.setState('idle');
     if (scare.kind === 'snake') { sfx.spring(1.4); sfx.horn && sfx.horn(); chara.poke(1.6); hopV = Math.max(hopV, 3.4); say('으아악!! 뱀이다!!'); }
     else { sfx.pop(0.5); sfx.pop(0.3); chara.poke(1.2); hopV = Math.max(hopV, 1.8); say('펑! 우왓?!'); }
@@ -3520,7 +3526,14 @@ async function start() {
       const sc = scare, dx = pos.x - sc.x, dz = pos.z - sc.z, d = Math.hypot(dx, dz) || 1;
       yaw += wrap(angTo(sc.x, sc.z) - yaw) * (1 - Math.exp(-dt * 10));
       const snake = sc.kind === 'snake';
-      if (sc.kind === 'water') {
+      if (sc.kind === 'water' && !sc.wet) {
+        // 멀리서 구경: 깜짝 놀라 몸을 뒤로 젖혔다가, 안 젖어서 다행
+        yaw += wrap(angTo(sc.x, sc.z) - yaw) * (1 - Math.exp(-dt * 8));
+        const k = pt < 0.3 ? pt / 0.3 : Math.max(0, 1 - (pt - 1.4) / 0.4);
+        ex.eyes = 1 + 0.4 * k; ex.tilt = -0.15 * k; ex.armL = ex.armR = 0.8 * k; ex.headTilt = 0.1 * k;
+        if (pt > 1.2 && pt - dt <= 1.2) say(['휴, 안 맞았다! 물벼락 상자였네… 꽝!', '멀리서 깨길 잘했다! 물만 잔뜩, 꽝이야', '저기 서 있었으면 흠뻑 젖을 뻔! 꽝!'][Math.floor(Math.random() * 3)]);
+        if (pt > 2.2) { ex.eyes = 1; ex.tilt = 0; ex.headTilt = 0; ex.armL = ex.armR = 0; scare = null; phase = 'play'; pt = 0; lastInput = t - 1.0; }
+      } else if (sc.kind === 'water') {
         // 흠뻑 젖음: 머리 감싸고 움츠림 → 멍… → 부르르르 털기
         const ws = surprises.find((q) => q.kind === 'water');
         if (pt < 1.4) { const k = Math.min(pt / 0.2, 1); ex.armL = ex.armR = 2.4 * k; ex.fwdL = ex.fwdR = 0.9 * k; ex.press = 0.22 * k; ex.eyes = 0.12; ex.headTilt = 0.15 * k; if (pt < 1.2) chara.poke(0.08); }
@@ -4072,7 +4085,7 @@ async function start() {
     return n + ' ndc(' + ndc.x.toFixed(2) + ',' + ndc.y.toFixed(2) + ')';
   };
   window.__dbg.brk = (i) => startBreak(env.cubes[i]);
-  window.__dbg.surp = (k) => { const c = env.cubes.find((c) => c.empty && c.surprise === k); if (!c) return 'none'; pos.x = c.g.position.x + 1.2; pos.z = c.g.position.z; yaw = -Math.PI / 2; shatter(c); c.broken = true; gotCube(c); return 'ok'; };
+  window.__dbg.surp = (k, off = 1.2) => { const c = env.cubes.find((c) => c.empty && c.surprise === k); if (!c) return 'none'; pos.x = c.g.position.x + off; pos.z = c.g.position.z; yaw = -Math.PI / 2; shatter(c); c.broken = true; gotCube(c); return 'ok'; };
   window.__dbg.ex = ex;
   window.__dbg.inv = () => inv.join(',') + ' eq=' + equipped;
   window.__dbg.ammo = () => ammo;

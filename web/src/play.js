@@ -979,6 +979,7 @@ async function start() {
     // 공중 상자와 꽝 상자를 어느 칸에 둘지 정함 (꽝 상자는 땅에만)
     const idx = [...Array(total).keys()].sort(() => r() - 0.5);
     const floatSet = new Set(idx.slice(0, stage.floats)), emptySet = new Set(idx.slice(stage.floats, stage.floats + stage.empty));
+    let surpN = r() < 0.5 ? 0 : 1; // 꽝 상자마다 깜짝: 스프링 뱀 / 종이 가루 번갈아
     for (let i = 0; i < total; i++) {
       const empty = emptySet.has(i);
       // 꽝 상자도 겉보기엔 진짜 같음 (속에 기운처럼 보이는 구슬이 있지만 비어 있음)
@@ -1023,7 +1024,7 @@ async function start() {
         env.group.add(sh); g.userData.shadow = sh;
       }
       if (empty) halo.material.color.set('#9a9aa8');
-      C.push({ label: PLABEL[pk] + ' 상자', g, glass, rim, core, halo, bits, e, empty, hp: 3, shake: 0, broken: false, seen: false, float, y0 });
+      C.push({ label: PLABEL[pk] + ' 상자', g, glass, rim, core, halo, bits, e, empty, hp: 3, shake: 0, broken: false, seen: false, float, y0, surprise: empty ? ['snake', 'confetti'][surpN++ % 2] : null });
     }
   }
   const cubesLeft = () => env.cubes.filter((c) => !c.broken);
@@ -1037,12 +1038,79 @@ async function start() {
   let breaking = null, hammerSwing = false;
   function gotCube(c) {
     if (!c.empty) { fxPending = c.e; return; }
-    // 꽝! 속이 텅 비어 있었음
+    // 꽝! 기운은 없고 깜짝 장난감이 튀어나옴: 스프링 뱀 또는 종이 가루
     c.halo.visible = false; c.core.visible = false;
-    sfx.horn && sfx.horn(); chara.poke(1.2);
-    ex.headTilt = 0.5; setTimeout(() => (ex.headTilt = 0), 900);
-    say(['꽝!! …텅 비어 있었잖아', '에엥? 껍데기뿐이야…', '꽝이다… 속았어!'][Math.floor(Math.random() * 3)]);
-    lastInput = clock - 1.2;
+    const cx = c.g.position.x, cz = c.g.position.z;
+    if (c.surprise === 'snake') spawnSnake(cx, cz); else spawnConfetti(cx, cz);
+    scare = { x: cx, z: cz, kind: c.surprise || 'confetti' };
+    phase = 'scared'; pt = 0; chara.setState('idle');
+    if (scare.kind === 'snake') { sfx.spring(1.4); sfx.horn && sfx.horn(); chara.poke(1.6); hopV = Math.max(hopV, 3.4); say('으아악!! 뱀이다!!'); }
+    else { sfx.pop(0.5); sfx.pop(0.3); chara.poke(1.2); hopV = Math.max(hopV, 1.8); say('펑! 우왓?!'); }
+  }
+  // ── 깜짝 장난감들
+  let scare = null;
+  const surprises = [];
+  function spawnSnake(x, z) {
+    const m = fromTemplate('snake', env.theme.colors, () => 0);
+    m.scale.setScalar(2.0); m.position.set(x, 0.08, z);
+    m.rotation.y = Math.atan2(pos.x - x, pos.z - z);
+    env.group.add(m);
+    surprises.push({ room: env.group, kind: 'snake', m, spring: m.getObjectByName('snake_spring'), top: m.getObjectByName('snake_top'), t: 0 });
+  }
+  const confGeo = new THREE.PlaneGeometry(0.07, 0.04);
+  function spawnConfetti(x, z) {
+    const cols = ['#ff6f91', '#ffd84d', '#7fe0c8', '#7fc8ff', '#c49bff', '#ffa45c', '#ffffff'];
+    const mats = cols.map((c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, transparent: true }));
+    const g = new THREE.Group(); env.group.add(g);
+    const bits = [];
+    for (let i = 0; i < 110; i++) {
+      const m = new THREE.Mesh(confGeo, mats[i % mats.length]);
+      const a = Math.random() * 6.28, sp = 0.6 + Math.random() * 2.2;
+      m.position.set(x + Math.cos(a) * 0.1, 0.5, z + Math.sin(a) * 0.1);
+      m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      g.add(m);
+      bits.push({ m, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: 3.5 + Math.random() * 3.5, sx: (Math.random() - 0.5) * 14, sy: (Math.random() - 0.5) * 14, ph: Math.random() * 6.28, down: false });
+    }
+    surprises.push({ room: env.group, kind: 'confetti', g, bits, mats, t: 0 });
+  }
+  function updateSurprises(dt) {
+    for (let i = surprises.length - 1; i >= 0; i--) {
+      const s = surprises[i]; s.t += dt; const t = s.t;
+      if (s.room !== env.group) { surprises.splice(i, 1); continue; } // 다음 공간으로 가면 정리
+      if (s.kind === 'snake') {
+        // 뿅! 튀어 올라 보잉보잉 흔들리다가, 한참 뒤 스르르 들어감
+        let k = t < 0.1 ? 0.05 + (t / 0.1) * 1.55 : 1 + 0.6 * Math.exp(-2.6 * (t - 0.1)) * Math.cos(17 * (t - 0.1));
+        if (t > 6) k *= Math.max(0, 1 - (t - 6) / 0.6);
+        k = Math.max(k, 0.04);
+        if (s.spring) s.spring.scale.set(1, k, 1);
+        if (s.top) {
+          s.top.position.y = 0.5 * k;
+          s.top.rotation.z = 0.4 * Math.exp(-1.6 * t) * Math.sin(13 * t) + Math.sin(t * 3) * 0.06;
+          s.top.rotation.x = -0.25 * Math.exp(-2 * t) * Math.sin(11 * t + 1);
+          s.top.scale.setScalar(t > 6 ? Math.max(0.001, 1 - (t - 6) / 0.6) : 1);
+        }
+        s.m.rotation.y += Math.sin(t * 2.2) * dt * 0.3;
+        if (t > 6.6) { env.group.remove(s.m); surprises.splice(i, 1); }
+      } else {
+        // 종이 가루: 펑 솟았다가 하늘하늘 떨어져 바닥에 깔림, 잠시 뒤 사라짐
+        for (const b of s.bits) {
+          if (b.down) continue;
+          b.vy -= 7 * dt;
+          if (b.vy < -0.75) b.vy += (-0.75 - b.vy) * (1 - Math.exp(-dt * 6)); // 종이라서 천천히
+          const drag = Math.exp(-dt * 1.6); b.vx *= drag; b.vz *= drag;
+          b.m.position.x += (b.vx + Math.sin(t * 7 + b.ph) * 0.35) * dt;
+          b.m.position.z += (b.vz + Math.cos(t * 6 + b.ph) * 0.35) * dt;
+          b.m.position.y += b.vy * dt;
+          b.m.rotation.x += b.sx * dt; b.m.rotation.y += b.sy * dt;
+          if (b.m.position.y <= 0.012) {
+            if (Math.hypot(b.m.position.x, b.m.position.z) > FLOOR_R) { b.m.visible = false; b.down = true; continue; }
+            b.m.position.y = 0.012 + Math.random() * 0.004; b.m.rotation.set(-Math.PI / 2, 0, Math.random() * 6.28); b.down = true;
+          }
+        }
+        if (t > 7) for (const m of s.mats) m.opacity = Math.max(0, 1 - (t - 7) / 1.5);
+        if (t > 8.5) { env.group.remove(s.g); for (const m of s.mats) m.dispose(); surprises.splice(i, 1); }
+      }
+    }
   }
   function startBreak(c) {
     if (!c || c.broken || phase !== 'play') return;
@@ -1116,6 +1184,8 @@ async function start() {
       for (const e of special) order.splice(Math.floor(r() * (order.length + 1)), 0, e); }
     // 새 공간에 오면 전에 찾은 도구는 모두 사라짐
     if (held) { held.parent.remove(held); held = null; }
+    for (const r_ of [restR, restL]) if (r_) r_.m.parent && r_.m.parent.remove(r_.m);
+    restR = restL = null;
     if (springModel) { springModel.parent.remove(springModel); springModel = null; }
     ex.splay = 0; ex.legSwing = 1; junkFly = [];
     inv = []; equipped = null; autoDemo = []; ammo = {}; hornUses = 0; floorItems = []; renderItems();
@@ -1415,7 +1485,9 @@ async function start() {
     inv = inv.filter((x) => x !== k);
     autoDemo = autoDemo.filter((x) => x !== k);
     if (k === 'awl') awlSpree = 0;
-    if (equipped === k) { equipped = null; if (held) { held.parent.remove(held); held = null; } }
+    if (equipped === k) equipped = null;
+    if (held && held.userData.k === k) { held.parent.remove(held); held = null; }
+    { const rm = takeRest(k); if (rm) rm.parent && rm.parent.remove(rm); }
     const m = itemModel(k);
     m.scale.setScalar(ITEM_SCALE[k] || 0.85);
     const side = floorItems.length % 2 ? 1 : -1, a = yaw + side * 1.2;
@@ -1449,7 +1521,21 @@ async function start() {
   }
   let ammo = {}, hornUses = 0, hornPushed = 0, dizzyStars = [];
   const pellets = []; // 날아가는 구슬
-  let gunTarget = null;
+  let gunTarget = null, gunHold = false, gunShots = 0, gunNext = 0, gunBurst = 1;
+  const pelletGeo = new THREE.SphereGeometry(0.045, 10, 8);
+  // 앞쪽 가까운 빈 공을 고름 (방금 쏜 공은 될 수 있으면 건너뜀)
+  function pickGunTarget(prev) {
+    const fx0 = Math.sin(yaw), fz0 = Math.cos(yaw);
+    let best = null, bs = 1e9;
+    for (const b of env.balls) {
+      if (b.held || b.falling) continue;
+      const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z, d = Math.hypot(dx, dz);
+      if (d > 6 || d < 0.3) continue;
+      const sc = d - ((dx * fx0 + dz * fz0) / d) * 2 + (b.heavy ? 1.5 : 0) + (b === prev ? 2.5 : 0);
+      if (sc < bs) { bs = sc; best = b; }
+    }
+    return best;
+  }
   let inv = [], equipped = null, held = null, springModel = null, opening = null, useKind = null, autoDemo = [];
   let kbX = 0, kbZ = 0; // 펑 터질 때 뒤로 밀리는 힘
   let sprX = 0, sprV = 0; // 스프링 신발 탄성
@@ -1490,11 +1576,56 @@ async function start() {
   const holderR = new THREE.Group();
   if (handR && handR.parent) { handR.parent.add(holderR); holderR.position.copy(handR.position); holderR.position.y -= 0.02; }
   holderR.rotation.x = Math.PI / 2; // 도구 위쪽이 앞을 향하게
+  // 왼손: 지금 쓰지 않는 두 번째 도구를 계속 쥐고 다님
+  const handL = chara.root.getObjectByName('hand_L');
+  const holderL = new THREE.Group();
+  if (handL && handL.parent) { handL.parent.add(holderL); holderL.position.copy(handL.position); holderL.position.y -= 0.02; }
+  holderL.rotation.x = Math.PI / 2;
+  let restR = null, restL = null; // { k, m }: 쥐고만 있는 도구 (오른손은 든 도구가 없을 때만)
+  function handModel(k) {
+    const m = itemModel(k);
+    m.scale.setScalar(ITEM_SCALE[k] || 0.85);
+    const TW = window.__tw || {};
+    if (k === 'duck') { m.rotation.x = -Math.PI / 2; m.position.set(0, TW.duckY ?? -0.04, TW.duckZ ?? 0.26); }
+    if (k === 'awl') { m.rotation.x = TW.awlRx ?? Math.PI / 2; }
+    if (k === 'umbrella') { m.position.y = 0.32; m.rotation.z = TW.umbRz ?? -0.6; m.rotation.x = TW.umbRx ?? 0; const cn = m.getObjectByName('umb_canopy'); if (cn) cn.scale.set(0.25, 0.25, 1.6); }
+    if (k === 'gun') { const hp = m.getObjectByName('gun_hopper'); if (hp) { hp.material = hp.material.clone(); hp.material.transparent = true; hp.material.opacity = 0.4; hp.material.depthWrite = false; } }
+    if (k === 'horn') { m.rotation.x = Math.PI / 2; const cl = m.getObjectByName('horn_curl'); if (cl) cl.scale.set(1, 1, 1); }
+    m.userData.k = k;
+    return m;
+  }
+  function takeRest(k) {
+    for (const side of ['R', 'L']) {
+      const r = side === 'R' ? restR : restL;
+      if (r && r.k === k) { if (side === 'R') restR = null; else restL = null; return r.m; }
+    }
+    return null;
+  }
+  function syncHands() {
+    const rK = held ? held.userData.k : null;
+    const others = handItems().filter((k) => k !== rK);
+    const wantR = held ? null : others.shift() || null, wantL = others[0] || null;
+    const setSlot = (cur, want, holder) => {
+      if ((cur?.k || null) === want) return cur;
+      if (cur) cur.m.parent && cur.m.parent.remove(cur.m);
+      if (!want) return null;
+      const m = handModel(want); holder.add(m);
+      return { k: want, m };
+    };
+    restR = setSlot(restR, wantR, holderR);
+    restL = setSlot(restL, wantL, holderL);
+    // 두 손이 다 바쁠 땐(캡슐 비틀기, 공 들기, 도구 쓰기) 왼손 도구는 잠깐 숨김
+    const busy = phase === 'openCapsule' || phase === 'useItem' || (goal && goal.held);
+    holderL.visible = !busy;
+    if (restR) restR.m.visible = !(phase === 'openCapsule' || (goal && goal.held));
+  }
   function itemModel(kind) {
     const m = fromTemplate(kind, env.theme.colors, () => 0);
     m.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
     return m;
   }
+  // 손을 떼면 연사 멈춤 (탄 수가 바뀌며 버튼이 새로 그려져도 놓치지 않게 창 전체에서 받음)
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, () => { gunHold = false; });
   function renderItems() {
     if (!itemsEl) return;
     itemsEl.replaceChildren();
@@ -1506,15 +1637,19 @@ async function start() {
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = equipped === k ? '쓰기' : ITEMS[k].short;
       b.append(ic, nm);
       if (ammo[k] != null) { const n = document.createElement('span'); n.className = 'cnt'; n.textContent = ammo[k]; b.append(n); }
-      b.addEventListener('pointerdown', (e) => { e.stopPropagation(); });
+      b.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        // 구슬총을 든 채로 꾹 누르고 있으면 연사
+        if (k === 'gun' && equipped === 'gun' && phase === 'play') { sfx.unlock(); if (autoMode) { autoMode = false; document.body.classList.remove('auto'); } lastInput = clock; goal = null; gunHold = true; startUse('gun'); }
+      });
+
       b.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); tapItem(k); });
       itemsEl.append(b);
     }
   }
   function equip(k) {
     if (equipped === k) return;
-    if (held) { held.parent.remove(held); held = null; }
-    if (springModel && k !== 'springs') { /* 신발은 신은 채로 */ }
+    if (held && k !== 'springs') { held.parent.remove(held); held = null; } // 스프링 신발은 발에: 손에 든 건 그대로
     equipped = k;
     if (k === 'springs') {
       if (!springModel) {
@@ -1523,16 +1658,11 @@ async function start() {
         sprV = -3; // 신자마자 통통
       }
     } else {
-      held = itemModel(k);
-      held.scale.setScalar(ITEM_SCALE[k] || 0.85);
-      const TW = window.__tw || {};
-      if (k === 'duck') { held.rotation.x = -Math.PI / 2; held.position.set(0, TW.duckY ?? -0.04, TW.duckZ ?? 0.26); }
-      if (k === 'awl') { held.rotation.x = TW.awlRx ?? Math.PI / 2; } // 오리는 똑바로 앉혀서
-      if (k === 'umbrella') { held.position.y = 0.32; held.rotation.z = TW.umbRz ?? -0.6; held.rotation.x = TW.umbRx ?? 0; const cn = held.getObjectByName('umb_canopy'); if (cn) cn.scale.set(0.25, 0.25, 1.6); } // 자루 아래쪽을 쥐어서 우산이 머리 위로 // 접힌 채로
-      if (k === 'gun') { const hp = held.getObjectByName('gun_hopper'); if (hp) { hp.material = hp.material.clone(); hp.material.transparent = true; hp.material.opacity = 0.4; hp.material.depthWrite = false; } }
-      if (k === 'horn') { held.rotation.x = Math.PI / 2; const cl = held.getObjectByName('horn_curl'); if (cl) cl.scale.set(1, 1, 1); } // 팔 끝에서 앞으로 뻗게
+      // 쥐고만 있던 모델이 있으면 그대로 오른손으로 옮겨 쥠
+      held = takeRest(k) || handModel(k);
       holderR.add(held);
     }
+    syncHands();
     renderItems();
   }
   function tapItem(k) {
@@ -1695,38 +1825,33 @@ async function start() {
         else { say(`딸깍, 끄기 (배터리 ${ammo.fan}번 남음)`); phase = 'play'; pt = 0; lastInput = t; }
       }
     } else if (k === 'gun') {
-      // 가까운 빈 공을 겨눠서 탕! 구슬 한 발. 빈 공은 튕겨 날아가고, 캡슐 든 공은 '팅' 튕겨냄
-      if (pt - dt <= 0) {
-        const fx0 = Math.sin(yaw), fz0 = Math.cos(yaw);
-        let best = null, bs = 1e9;
-        for (const b of env.balls) {
-          if (b.held || b.falling) continue;
-          const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z, d = Math.hypot(dx, dz);
-          if (d > 6 || d < 0.3) continue;
-          const sc = d - ((dx * fx0 + dz * fz0) / d) * 2 + (b.heavy ? 1.5 : 0);
-          if (sc < bs) { bs = sc; best = b; }
-        }
-        gunTarget = best;
-      }
-      if (gunTarget && pt < 0.22) yaw += wrap(angTo(gunTarget.mesh.position.x, gunTarget.mesh.position.z) - yaw) * (1 - Math.exp(-dt * 16));
-      ex.fwdR = 1.5 * Math.min(pt / 0.15, 1); ex.armR = -0.15;
-      if (pt > 0.22 && pt - dt <= 0.22) {
+      // 가까운 빈 공을 겨눠서 탕! 누르고 있으면 타타타탕 연사. 빈 공은 튕겨 날아가고, 캡슐 든 공은 '팅' 튕겨냄
+      if (pt - dt <= 0) { gunShots = 0; gunNext = 0.18; gunBurst = autoMode ? 5 : 1; gunTarget = pickGunTarget(null); }
+      if (gunTarget && (gunTarget.falling || gunTarget.held || !env.balls.includes(gunTarget))) gunTarget = pickGunTarget(null);
+      if (gunTarget) yaw += wrap(angTo(gunTarget.mesh.position.x, gunTarget.mesh.position.z) - yaw) * (1 - Math.exp(-dt * 14));
+      ex.fwdR = 1.5 * Math.min(pt / 0.15, 1); ex.armR = -0.15 + Math.sin(Math.max(0, pt - gunNext + 0.17) * 40) * 0.03;
+      const more = (ammo.gun ?? 0) > 0 && (gunShots < gunBurst || gunHold);
+      if (pt >= gunNext && more) {
         const muzzle = held ? (held.getObjectByName('gun_muzzle') || held) : null;
         const from = new THREE.Vector3(); if (muzzle) muzzle.getWorldPosition(from); else from.set(pos.x, 0.6, pos.z);
         const to = gunTarget ? gunTarget.mesh.position.clone() : from.clone().add(new THREE.Vector3(Math.sin(yaw) * 5, -0.3, Math.cos(yaw) * 5));
         const cols = ['#ffd84d', '#7fe0c8', '#ff8fb1', '#7fc8ff'];
-        const m = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), chara.makeToon(cols[(ammo.gun || 0) % 4]));
+        const m = new THREE.Mesh(pelletGeo, chara.makeToon(cols[(ammo.gun || 0) % 4]));
         m.position.copy(from); scene.add(m);
         const dir = to.clone().sub(from); const L = dir.length() || 1; dir.divideScalar(L);
         pellets.push({ m, vel: dir.multiplyScalar(16), target: gunTarget, life: 1.2, bounced: false });
         ammo.gun = (ammo.gun ?? 1) - 1; renderItems();
-        sfx.gun(); chara.poke(0.35); kbX -= Math.sin(yaw) * 0.6; kbZ -= Math.cos(yaw) * 0.6; // 반동
-        say(['탕!', '탕!', '뿅!', '탕탕!'][Math.floor(Math.random() * 4)]);
+        sfx.gun(); chara.poke(0.2);
+        gunShots++;
+        if (gunShots === 1) say(['탕!', '뿅!', '탕!'][Math.floor(Math.random() * 3)]);
+        else if (gunShots === 3) say('타타타탕!');
+        gunNext = pt + 0.16;
+        gunTarget = pickGunTarget(gunTarget); // 다음 공으로
       }
-      if (pt > 0.5) {
-        ex.fwdR = 0; ex.armR = 0;
+      if (!more && pt > gunNext + 0.12) {
+        ex.fwdR = 0; ex.armR = 0; gunHold = false;
         if ((ammo.gun ?? 0) <= 0) tossJunk('gun', t, '구슬을 다 쐈다… 빈 총은 휙!');
-        else { phase = 'play'; pt = 0; lastInput = t; }
+        else { if (gunShots > 2) say(`후~ 구슬 ${ammo.gun}발 남았다`); phase = 'play'; pt = 0; lastInput = t; }
       }
     } else if (k === 'duck') {
       // 두 손으로 꾹 → 삑! 세 번. 아무 일도 안 일어남
@@ -1851,7 +1976,10 @@ async function start() {
     inv = inv.filter((x) => x !== k);
     autoDemo = autoDemo.filter((x) => x !== k);
     if (equipped === k) equipped = null;
-    if (held) {
+    let hm = null;
+    if (held && held.userData.k === k) { hm = held; held = null; } else hm = takeRest(k);
+    if (hm) {
+      const held = hm;
       const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3();
       held.updateWorldMatrix(true, false); held.matrixWorld.decompose(wp, wq, ws);
       held.parent.remove(held);
@@ -1860,7 +1988,6 @@ async function start() {
       const side = Math.random() < 0.5 ? 1 : -1;
       const a = yaw + side * 1.3;
       junkFly.push({ m: held, vx: Math.sin(a) * 2.2, vz: Math.cos(a) * 2.2, vy: 2.6, spin: 9 * side, life: 1.6 });
-      held = null;
     }
     renderItems();
     sfx.toss();
@@ -2476,6 +2603,28 @@ async function start() {
         exMark.visible = false;
         gotCube(c);
       }
+    } else if (phase === 'scared') {
+      // 깜짝! 뒤로 펄쩍 물러남 → 정신 차리고 한마디
+      const sc = scare, dx = pos.x - sc.x, dz = pos.z - sc.z, d = Math.hypot(dx, dz) || 1;
+      yaw += wrap(angTo(sc.x, sc.z) - yaw) * (1 - Math.exp(-dt * 10));
+      const snake = sc.kind === 'snake';
+      if (pt < 0.55) {
+        const sp = (snake ? 3.2 : 1.4) * (1 - pt / 0.55);
+        pos.x += dx / d * sp * dt; pos.z += dz / d * sp * dt;
+        const rr = Math.hypot(pos.x, pos.z); if (rr > FLOOR_R - 0.6) { pos.x *= (FLOOR_R - 0.6) / rr; pos.z *= (FLOOR_R - 0.6) / rr; }
+      }
+      if (snake) {
+        const k = pt < 1.4 ? 1 : Math.max(0, 1 - (pt - 1.4) / 0.5);
+        ex.armL = ex.armR = 2.5 * k + Math.sin(pt * 30) * 0.15 * k; ex.fwdL = ex.fwdR = 0.6 * k;
+        ex.eyes = 1 + 0.5 * k; ex.tilt = -0.25 * k; ex.headTilt = 0.25 * k;
+        if (pt < 1.2) chara.poke(0.15);
+        if (pt > 1.5 && pt - dt <= 1.5) say(['…뭐야, 장난감 뱀이잖아! 꽝이네', '휴… 심장 떨어지는 줄! 꽝이다', '깜짝이야… 스프링 뱀이었어'][Math.floor(Math.random() * 3)]);
+      } else {
+        const k = pt < 1.2 ? 1 : Math.max(0, 1 - (pt - 1.2) / 0.5);
+        ex.eyes = pt < 0.9 ? 0.15 : 1; ex.headTilt = 0.4 * k; ex.armL = 1.1 * k + Math.sin(pt * 16) * 0.4 * k; ex.armR = 1.1 * k + Math.cos(pt * 16) * 0.4 * k;
+        if (pt > 1.0 && pt - dt <= 1.0) say(['퉤퉤! …종이 가루뿐이잖아. 꽝!', '축하해 주는 거야? …꽝이잖아!', '에이, 가루만 잔뜩… 꽝이다'][Math.floor(Math.random() * 3)]);
+      }
+      if (pt > 2.2) { ex.eyes = 1; ex.tilt = 0; ex.headTilt = 0; ex.fwdL = ex.fwdR = 0; scare = null; phase = 'play'; pt = 0; lastInput = t - 1.0; }
     } else if (phase === 'deniedHigh') {
       // 공중 상자 밑에서 팔을 뻗어 콩콩 뛰어 봄
       const c = breaking, cp = c.g.position;
@@ -2612,7 +2761,7 @@ async function start() {
       for (let i = 0; i < 6; i++) { const a = t * 1.6 + (i / 6) * Math.PI * 2; ba.set([Math.cos(a) * 0.12, Math.sin(t * 2.5 + i) * 0.1, Math.sin(a) * 0.12], i * 3); }
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
-    updateJunk(dt); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateGusts(dt);
+    updateJunk(dt); updateSurprises(dt); syncHands(); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateGusts(dt);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];
       sh.life -= dt; sh.vy -= 9 * dt;
@@ -2798,12 +2947,20 @@ async function start() {
       want = new THREE.Vector3(pos.x, 0, pos.z).add(CAM_OFFSET.clone().multiply(new THREE.Vector3(1, 1.6, 1)).multiplyScalar(2.1));
       look = new THREE.Vector3(pos.x, 1.3, pos.z);
     }
-    const junkUse = phase === 'useItem' && (USELESS.includes(useKind) || ['hammer', 'awl', 'gun'].includes(useKind)) && awlSpree <= 0;
+    // 꽝 상자 깜짝: 몰랑이와 튀어나온 장난감이 함께 보이게 옆에서
+    if (phase === 'scared' && scare && !peek) {
+      const mx = (pos.x + scare.x) / 2, mz = (pos.z + scare.z) / 2, dx = scare.x - pos.x, dz = scare.z - pos.z, d = Math.hypot(dx, dz) || 1;
+      let px = -dz / d, pz = dx / d;
+      if ((camera.position.x - mx) * px + (camera.position.z - mz) * pz < 0) { px = -px; pz = -pz; }
+      want = new THREE.Vector3(mx + px * (3.4 + d * 0.8), 2.1, mz + pz * (3.4 + d * 0.8));
+      look = new THREE.Vector3(mx, 0.6, mz);
+    }
+    const junkUse = phase === 'useItem' && (USELESS.includes(useKind) || ['hammer', 'awl'].includes(useKind)) && awlSpree <= 0;
     if ((phase === 'openCapsule' || phase === 'breakCube' || phase === 'jumpBreak' || junkUse) && !peek) {
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       const sx = Math.cos(yaw), sz = -Math.sin(yaw);
       // 지금 카메라 방향에서 몰랑이 앞쪽 비스듬한(망치질은 옆) 방향으로 둥글게 돌아감 (몸을 뚫고 지나가지 않게)
-      const toolSide = junkUse && ['hammer', 'awl', 'gun'].includes(useKind);
+      const toolSide = junkUse && ['hammer', 'awl'].includes(useKind);
       const side = phase === 'breakCube' || phase === 'jumpBreak' || toolSide;
       const tgtAz = side ? Math.atan2(fx * 2.0 - sx * 2.6, fz * 2.0 - sz * 2.6) : Math.atan2(fx * 2.9 + sx * 1.3, fz * 2.9 + sz * 1.3);
       const curAz = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z);
@@ -2905,10 +3062,11 @@ async function start() {
   window.__dbg.floor = () => floorItems.map((f) => f.k);
   window.__dbg.pick = (i) => pickUp(floorItems[i]);
   window.__dbg.junk = () => junkFly.map((j) => (j.gone ? 'gone' : 'fly') + j.m.position.y.toFixed(1)).join(',');
-  window.__dbg.give = (k) => { if (!inv.includes(k)) inv.push(k); equip(k); };
+  window.__dbg.give = (k) => { if (!inv.includes(k)) inv.push(k); if (CHARGES[k] && ammo[k] == null) ammo[k] = CHARGES[k]; equip(k); };
   window.__dbg.use = (k) => startUse(k);
   window.__dbg.open = (i) => startOpen(env.capsules[i]);
   window.__dbg.brk = (i) => startBreak(env.cubes[i]);
+  window.__dbg.surp = (k) => { const c = env.cubes.find((c) => c.empty && c.surprise === k); if (!c) return 'none'; pos.x = c.g.position.x + 1.2; pos.z = c.g.position.z; yaw = -Math.PI / 2; shatter(c); c.broken = true; gotCube(c); return 'ok'; };
   window.__dbg.ex = ex;
   window.__dbg.inv = () => inv.join(',') + ' eq=' + equipped;
   window.__dbg.tap = (x, y) => { const r = canvas.getBoundingClientRect(); ndc.set((x / r.width) * 2 - 1, -(y / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); tapWorld(); return goal && goal.kind; };

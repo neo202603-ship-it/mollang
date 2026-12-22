@@ -420,6 +420,31 @@ for k, (x, y, z, key) in enumerate([(0.015, 0.01, 0.24, 'yellow'), (-0.016, -0.0
     prim('sphere', 'gun_pellet', r, key, loc=(x, y, z), scale=(0.012, 0.012, 0.012), subsurf=0, outline=0.002, seg=12, rings=8)
 prim('cube', 'gun_sight', r, 'yellow', loc=(0, -0.13, 0.195), scale=(0.006, 0.012, 0.008), subsurf=0, outline=0.002, bevel=0.003)
 
+# ── 깜짝 스프링 뱀 (snake): 꽝 상자에서 튀어나옴. snake_spring(빈 객체)을 위아래로 늘이고, snake_top을 그 끝에 둠
+r = root('snake', i); i += 1
+spr = bpy.data.objects.new('snake_spring', None); scene.collection.objects.link(spr); spr.parent = r
+H, R0, TURNS = 0.5, 0.075, 6
+seg_n = TURNS * 2
+for k in range(seg_n):
+    pts = []
+    for t in range(9):
+        u = (k + t / 8) / seg_n
+        a = u * TURNS * math.pi * 2
+        pts.append((math.cos(a) * R0, math.sin(a) * R0, u * H))
+    tube('snake_coil', pts, 0.022, spr, 'green' if k % 2 == 0 else 'yellow', outline=0.004)
+top = bpy.data.objects.new('snake_top', None); scene.collection.objects.link(top); top.parent = r; top.location = (0, 0, H)
+prim('sphere', 'snake_neck', top, 'green', loc=(0, 0, 0.03), scale=(0.08, 0.08, 0.06), subsurf=1, outline=0.005)
+prim('sphere', 'snake_headball', top, 'green', loc=(0, -0.03, 0.12), scale=(0.11, 0.13, 0.09), subsurf=1, outline=0.006)
+for sx in (1, -1):
+    prim('sphere', 'snake_eyewhite', top, 'white', loc=(0.055 * sx, -0.06, 0.2), scale=(0.045, 0.04, 0.05), subsurf=1, outline=0.004)
+    prim('sphere', 'snake_pupil', top, 'eye', loc=(0.055 * sx, -0.097, 0.205), scale=(0.02, 0.008, 0.026), subsurf=0, seg=12, rings=8)
+    prim('sphere', 'snake_nostril', top, 'eye', loc=(0.028 * sx, -0.158, 0.13), scale=(0.008, 0.005, 0.006), subsurf=0, seg=10, rings=6)
+    prim('sphere', 'snake_spot', top, 'yellow', loc=(0.075 * sx, -0.02, 0.19), scale=(0.022, 0.022, 0.014), subsurf=0, outline=0, seg=12, rings=8)
+prim('sphere', 'snake_mouth', top, 'red', loc=(0, -0.14, 0.085), scale=(0.06, 0.03, 0.02), subsurf=1, outline=0.003)
+tube('snake_tongue', [(0, -0.16, 0.08), (0, -0.21, 0.07), (0, -0.25, 0.075)], 0.008, top, 'pink', outline=0.002)
+for sx in (1, -1):
+    tube('snake_tongue', [(0, -0.25, 0.075), (0.02 * sx, -0.28, 0.085)], 0.006, top, 'pink', outline=0.002)
+
 # ── 미리보기 렌더 설정
 world = bpy.data.worlds.new('Paper'); scene.world = world; world.use_nodes = True
 wn = world.node_tree.nodes; wl = world.node_tree.links

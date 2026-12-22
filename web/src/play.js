@@ -535,13 +535,13 @@ async function start() {
   const windPuffMat = new THREE.SpriteMaterial({ map: glowTex, color: '#ffffff', transparent: true, depthWrite: false, fog: false });
   const windLineGeo = new THREE.PlaneGeometry(0.34, 0.025);
   function mouthWorld() {
-    const v = new THREE.Vector3(0, 0.12, 0.36);
+    const v = new THREE.Vector3(-0.01, 0.18, 0.4);
     return chara.joints.head.localToWorld(v);
   }
   function blowWind(strength) {
     const o = mouthWorld();
     // 머리가 바라보는 쪽(피리가 뻗은 쪽)으로
-    const hd = chara.joints.head.localToWorld(new THREE.Vector3(0, 0.02, 1.36)).sub(o).normalize();
+    const hd = chara.joints.head.localToWorld(new THREE.Vector3(-0.01, 0.08, 1.4)).sub(o).normalize();
     const fx_ = hd.x / (Math.hypot(hd.x, hd.z) || 1), fz_ = hd.z / (Math.hypot(hd.x, hd.z) || 1);
     const sp = 2.2 + Math.random() * 1.2;
     const side = (Math.random() - 0.5), up = (Math.random() - 0.5);
@@ -1346,8 +1346,10 @@ async function start() {
     } else {
       held = itemModel(k);
       held.scale.setScalar(ITEM_SCALE[k] || 0.85);
-      if (k === 'duck') { held.rotation.x = -Math.PI / 2; held.position.set(0, -0.04, 0.02); } // 오리는 똑바로 앉혀서
-      if (k === 'umbrella') { held.position.y = 0.32; const cn = held.getObjectByName('umb_canopy'); if (cn) cn.scale.set(0.25, 0.25, 1.6); } // 자루 아래쪽을 쥐어서 우산이 머리 위로 // 접힌 채로
+      const TW = window.__tw || {};
+      if (k === 'duck') { held.rotation.x = -Math.PI / 2; held.position.set(0, TW.duckY ?? -0.04, TW.duckZ ?? 0.26); }
+      if (k === 'awl') { held.rotation.x = TW.awlRx ?? Math.PI / 2; } // 오리는 똑바로 앉혀서
+      if (k === 'umbrella') { held.position.y = 0.32; held.rotation.z = TW.umbRz ?? -0.6; held.rotation.x = TW.umbRx ?? 0; const cn = held.getObjectByName('umb_canopy'); if (cn) cn.scale.set(0.25, 0.25, 1.6); } // 자루 아래쪽을 쥐어서 우산이 머리 위로 // 접힌 채로
       if (k === 'horn') { held.rotation.x = Math.PI / 2; const cl = held.getObjectByName('horn_curl'); if (cl) cl.scale.set(1, 1, 1); } // 팔 끝에서 앞으로 뻗게
       holderR.add(held);
     }
@@ -1502,7 +1504,13 @@ async function start() {
     } else if (k === 'umbrella') {
       // 머리 위로 번쩍 펼쳐 들고 하늘을 봄 → 비도 해도 없음
       const up = Math.min(pt / 0.35, 1);
-      ex.fwdR = 1.8 * up; ex.armR = -0.45 * up; ex.headTilt = -0.4 * up;
+      ex.fwdR = (window.__tw?.umbF ?? 1.5) * up; ex.armR = (window.__tw?.umbA ?? 1.0) * up; ex.headTilt = -0.4 * up;
+      // 우산은 머리 옆에 똑바로 세워 들어서 캐노피가 머리 위로 오게 (얼굴에 겹치지 않게)
+      if (held && held.parent !== chara.joints.head) {
+        chara.joints.head.attach(held);
+        held.position.set(window.__tw?.ux ?? -0.55, window.__tw?.uy ?? -0.25, window.__tw?.uz ?? 0.02);
+        held.quaternion.setFromEuler(new THREE.Euler(0, 0, window.__tw?.ur ?? 0.3));
+      }
       const cn = held && held.getObjectByName('umb_canopy');
       const open = THREE.MathUtils.clamp((pt - 0.35) / 0.18, 0, 1);
       if (cn) { const o = easeOutBack(open); cn.scale.set(0.25 + 0.75 * o, 0.25 + 0.75 * o, 1.6 - 0.6 * o); }
@@ -1521,14 +1529,14 @@ async function start() {
       // 피리를 입에 물기: 손에서 입으로 옮겨 앞으로 똑바로 뻗게
       if (held && pt > 0.25 && held.parent !== chara.joints.head) {
         chara.joints.head.attach(held);
-        held.position.set(0, 0.05, 0.3); held.quaternion.setFromEuler(new THREE.Euler(0.12, 0, 0));
+        held.position.set(-0.01, 0.185, 0.3); held.quaternion.setFromEuler(new THREE.Euler(Math.PI / 2 + 0.1, 0, 0)); // 피리 축(+Y)을 앞(+Z)으로, 물부리 끝을 입술에
       }
       // 볼: 0.3~0.6초 들이마시며 부풂 → 부는 동안 조금씩 바람이 빠짐 → 끝나면 푹 꺼짐
       const puff = pt < 0.3 ? 0 : pt < 0.6 ? (pt - 0.3) / 0.3 : pt < 1.6 ? 1 - (pt - 0.6) * 0.25 + Math.sin(pt * 40) * 0.04 : Math.max(0, 0.75 - (pt - 1.6) / 0.15);
       ex.puff = puff;
       if (pt > 0.3 && pt - dt <= 0.3) { say('흐읍…!'); sfx.part('head'); }
       const blow = pt > 0.6 && pt < 1.6 ? Math.min((pt - 0.6) / 0.2, 1) : pt >= 1.6 ? Math.max(0, 1 - (pt - 1.6) / 0.2) : 0;
-      if (cl) cl.scale.set(1 - blow * 0.3, 1 - blow * 0.3, 1 + blow * 3.2);
+      if (cl) cl.scale.set(1 - blow * 0.3, 1 + blow * 3.2, 1 - blow * 0.3); // 피리 축(Y) 방향으로 쭉
       ex.press = -blow * 0.06;
       if (pt > 0.6 && pt - dt <= 0.6) { sfx.horn(); say('뿌우우우~!'); }
       // 바람이 입에서 피리를 지나 앞으로 퍼짐
@@ -1668,28 +1676,29 @@ async function start() {
   function openCapsuleStep(dt, t) {
     const c = opening, cp = c.g.position;
     const fwx = Math.sin(yaw), fwz = Math.cos(yaw);
-    const hold = (y, d = 0.27) => new THREE.Vector3(pos.x + fwx * d, y, pos.z + fwz * d);
+    const TW = window.__tw || {};
+    const hold = (y, d = TW.capD ?? 0.45) => new THREE.Vector3(pos.x + fwx * d, y, pos.z + fwz * d);
     if (pt < 0.45) {
       yaw += wrap(angTo(cp.x, cp.z) - yaw) * (1 - Math.exp(-dt * 8));
       ex.fwdL = ex.fwdR = 0.8 * (pt / 0.45);
     } else if (pt < 0.85) {
       // 두 손으로 번쩍 들어 가슴 앞에
       if (pt - dt <= 0.45) say('영차! 두 손으로 꼭 잡고…');
-      cp.lerp(hold(0.42), 1 - Math.exp(-dt * 12));
+      cp.lerp(hold(TW.capY ?? 0.36), 1 - Math.exp(-dt * 12));
       c.g.scale.setScalar(THREE.MathUtils.lerp(c.g.scale.x, 0.8, 1 - Math.exp(-dt * 10)));
       c.g.rotation.y += (yaw - c.g.rotation.y) * (1 - Math.exp(-dt * 10));
-      ex.fwdL = ex.fwdR = 1.25; ex.armL = ex.armR = -0.32;
+      ex.fwdL = ex.fwdR = 1.55; ex.armL = ex.armR = -0.32;
     } else if (pt < 2.75) {
       // 왼손은 아래를 꽉, 오른손은 뚜껑을 끼릭끼릭 (세 번 돌림)
       const u = pt - 0.85, step = Math.floor(u / 0.62), f = (u % 0.62) / 0.62;
       const turnK = f < 0.55 ? ease(f / 0.55) : 1; // 힘줘서 돌리고 잠깐 멈춤
       if (c.top) c.top.rotation.y = (step + turnK) * 1.15;
       const effort = f < 0.55 ? Math.sin((f / 0.55) * Math.PI) : 0;
-      cp.copy(hold(0.42 + effort * 0.015));
+      cp.copy(hold((TW.capY ?? 0.36) + effort * 0.015));
       c.g.rotation.y = yaw - effort * 0.12; // 아래쪽은 반대로 버팀
       c.g.rotation.z = Math.sin(u * 30) * 0.03 * effort;
-      ex.fwdL = 1.25; ex.armL = -0.32;
-      ex.fwdR = 1.25 + effort * 0.25; ex.armR = -0.32 + effort * 0.55; // 오른팔이 크게 돌려 감
+      ex.fwdL = 1.55; ex.armL = -0.32;
+      ex.fwdR = 1.55 + effort * 0.25; ex.armR = -0.32 + effort * 0.55; // 오른팔이 크게 돌려 감
       ex.headTilt = -effort * 0.22; ex.headYaw = effort * 0.18;
       yaw += (effort - 0.5) * 0.25 * dt * 4; // 온몸으로 비틂
       ex.press = effort * 0.18; ex.eyes = 0.2 + (1 - effort) * 0.8;
@@ -2601,6 +2610,7 @@ async function start() {
   window.__dbg.setSpeed = setSpeed;
   window.__dbg.fillAll = () => { filled = order.slice(0, stage.need); spawned = stage.need; env.cubes.forEach((c) => { c.broken = true; c.g.visible = false; }); updateHoles(); openAt = gameTime + 0.3; };
   window.__dbg.phase = () => phase;
+  window.__dbg.held = () => held;
   window.__dbg.give = (k) => { if (!inv.includes(k)) inv.push(k); equip(k); };
   window.__dbg.use = (k) => startUse(k);
   window.__dbg.open = (i) => startOpen(env.capsules[i]);

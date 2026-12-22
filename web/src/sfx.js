@@ -19,6 +19,7 @@ export const VOICES = {
 export function createSfx() {
   let ctx = null, master = null, noiseBuf = null;
   let muted = false;
+  let laser = null;
 
   function ensure() {
     if (!ctx) {
@@ -236,6 +237,25 @@ export function createSfx() {
       if (!ensure()) return;
       noise({ dur: 1.1, vol: 0.09 * v, from: 300, to: 1400, q: 0.7, attack: 0.35 });
       noise({ at: 0.3, dur: 0.9, vol: 0.06 * v, from: 1600, to: 500, q: 1.2, attack: 0.25 });
+    },
+    // 레이저: 지이이잉~ 계속 나는 소리 (켜고 끄기)
+    laserStart() {
+      if (!ensure() || laser) return;
+      const t = ctx.currentTime;
+      const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+      o1.type = 'sawtooth'; o1.frequency.value = 330; o2.type = 'square'; o2.frequency.value = 663;
+      lfo.frequency.value = 14; lg.gain.value = 40; lfo.connect(lg); lg.connect(o1.frequency); lg.connect(o2.frequency);
+      f.type = 'lowpass'; f.frequency.value = 2400;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.06);
+      o1.connect(f); o2.connect(f); f.connect(g).connect(master);
+      o1.start(t); o2.start(t); lfo.start(t);
+      laser = { o1, o2, lfo, g };
+    },
+    laserStop() {
+      if (!ctx || !laser) return;
+      const t = ctx.currentTime, L = laser; laser = null;
+      L.g.gain.cancelScheduledValues(t); L.g.gain.setValueAtTime(L.g.gain.value, t); L.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      for (const o of [L.o1, L.o2, L.lfo]) o.stop(t + 0.15);
     },
     // 구슬공기총: 퐁! 하고 짧게 공기 빠지는 소리
     gun() {

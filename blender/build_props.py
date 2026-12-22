@@ -23,7 +23,7 @@ COLORS = {
     'orange': (1.0, 0.6, 0.24), 'coal': (0.2, 0.18, 0.2), 'pink': (1.0, 0.56, 0.69), 'blue': (0.5, 0.8, 1.0),
     'frame': (0.91, 0.86, 1.0), 'panel': (0.56, 0.5, 0.82), 'panel2': (0.47, 0.41, 0.72), 'gold': (1.0, 0.83, 0.43),
     'eye': (0.18, 0.13, 0.15), 'blush': (1.0, 0.6, 0.65), 'sand': (0.95, 0.8, 0.55),
-    'steel': (0.78, 0.81, 0.88), 'capglass': (0.86, 0.95, 1.0), 'wood': (0.86, 0.64, 0.42), 'grip': (0.36, 0.32, 0.42), 'duck': (1.0, 0.86, 0.3), 'beak': (1.0, 0.55, 0.2), 'canopy': (0.55, 0.78, 1.0), 'paper': (1.0, 0.45, 0.62), 'toyred': (0.98, 0.42, 0.45), 'mint': (0.55, 0.92, 0.82),
+    'steel': (0.78, 0.81, 0.88), 'capglass': (0.86, 0.95, 1.0), 'wood': (0.86, 0.64, 0.42), 'grip': (0.36, 0.32, 0.42), 'duck': (1.0, 0.86, 0.3), 'beak': (1.0, 0.55, 0.2), 'canopy': (0.55, 0.78, 1.0), 'paper': (1.0, 0.45, 0.62), 'toyred': (0.98, 0.42, 0.45), 'mint': (0.55, 0.92, 0.82), 'lilac': (0.78, 0.66, 1.0), 'laserglow': (1.0, 0.35, 0.55),
 }
 FLAT = {'eye', 'blush'}
 _mats = {}
@@ -419,6 +419,20 @@ prim('sphere', 'gun_hopper', r, 'capglass', loc=(0, 0.0, 0.25), scale=(0.045, 0.
 for k, (x, y, z, key) in enumerate([(0.015, 0.01, 0.24, 'yellow'), (-0.016, -0.008, 0.245, 'mint'), (0.0, 0.014, 0.265, 'pink'), (0.005, -0.015, 0.232, 'blue')]):
     prim('sphere', 'gun_pellet', r, key, loc=(x, y, z), scale=(0.012, 0.012, 0.012), subsurf=0, outline=0.002, seg=12, rings=8)
 prim('cube', 'gun_sight', r, 'yellow', loc=(0, -0.13, 0.195), scale=(0.006, 0.012, 0.008), subsurf=0, outline=0.002, bevel=0.003)
+
+# ── 레이저 총 (laser): 하얀 우주 장난감 총 + 보라 띠 + 앞쪽 분홍 수정 발사구 + 옆 충전 칸. 원점은 손잡이 아래, 앞이 -Y
+r = root('laser', i); i += 1
+prim('cube', 'laser_grip', r, 'grip', loc=(0, 0.015, 0.06), rot=(-0.25, 0, 0), scale=(0.022, 0.03, 0.065), subsurf=1, outline=0.004, bevel=0.012)
+prim('sphere', 'laser_body', r, 'white', loc=(0, -0.05, 0.155), scale=(0.042, 0.13, 0.05), subsurf=1, outline=0.005)
+prim('torus', 'laser_band', r, 'lilac', loc=(0, -0.03, 0.155), rot=(math.pi / 2, 0, 0), R=0.044, r=0.01, ms=28, ns=8, subsurf=0, outline=0.003)
+prim('torus', 'laser_band', r, 'lilac', loc=(0, -0.1, 0.155), rot=(math.pi / 2, 0, 0), R=0.038, r=0.009, ms=28, ns=8, subsurf=0, outline=0.003)
+prim('cone', 'laser_nose', r, 'lilac', loc=(0, -0.2, 0.155), rot=(math.pi / 2, 0, 0), scale=(0.03, 0.03, 0.035), r2=0.4, subsurf=0, outline=0.004, bevel=0.004)
+prim('ico', 'laser_gem', r, 'laserglow', loc=(0, -0.245, 0.155), scale=(0.02, 0.026, 0.02), sub=1, subsurf=0, outline=0.003)
+for k in range(3):
+    prim('cube', 'laser_cell', r, 'laserglow', loc=(0.042, -0.04 - k * 0.03, 0.17), scale=(0.006, 0.011, 0.012), subsurf=0, outline=0.002, bevel=0.003)
+prim('sphere', 'laser_fin', r, 'lilac', loc=(0, 0.04, 0.205), rot=(0.5, 0, 0), scale=(0.008, 0.03, 0.03), subsurf=1, outline=0.003)
+prim('torus', 'laser_guard', r, 'grip', loc=(0, -0.025, 0.095), rot=(0, math.pi / 2, 0), R=0.026, r=0.006, ms=20, ns=6, subsurf=0, outline=0.003)
+mz = bpy.data.objects.new('laser_muzzle', None); scene.collection.objects.link(mz); mz.parent = r; mz.location = (0, -0.27, 0.155)
 
 # ── 깜짝 스프링 뱀 (snake): 꽝 상자에서 튀어나옴. snake_spring(빈 객체)을 위아래로 늘이고, snake_top을 그 끝에 둠
 r = root('snake', i); i += 1

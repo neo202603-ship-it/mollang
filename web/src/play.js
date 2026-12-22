@@ -546,24 +546,26 @@ async function start() {
     zapT -= dt;
     if (zapT > 0) return;
     zapT = 0.09 + Math.random() * 0.22 * (1.2 - strength);
-    const R = FLOOR_R - 0.6;
-    if (Math.random() < 0.55) {
-      const a = Math.random() * 6.28, d = 1.2 + Math.sqrt(Math.random()) * (R - 1.2);
-      const at = new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d);
+    // 모든 번개는 기운의 원점(몰랑이를 감싼 회오리 중심)으로 모여듦
+    const core = new THREE.Vector3(pos.x, pos.y + 0.5, pos.z);
+    if (Math.random() < 0.5) {
+      // 하늘에서 회오리 중심으로 내리꽂힘
+      const at = new THREE.Vector3(pos.x + (Math.random() - 0.5) * 0.3, 0, pos.z + (Math.random() - 0.5) * 0.3);
       zap('bolt', at);
       if (clock - lastFlash > 0.7) { flash = Math.min(0.16, flash + 0.12 * strength); lastFlash = clock; }
       sfx.zap(0.6 + Math.random() * 0.4);
       vShake = Math.max(vShake, 0.08 * strength);
-      // 맞은 자리 근처 공이 펄쩍
-      for (const b of env.balls) if (b.mesh.position.distanceTo(at) < b.r + 0.8) { b.vy = Math.max(b.vy || 0, 2 + Math.random() * 1.5); }
     }
-    // 몰랑이 → 가까운 공, 공 → 공 으로 전기가 뻗침
-    const me = new THREE.Vector3(pos.x, pos.y + 0.5, pos.z);
-    const near = env.balls.filter((b) => b.mesh.position.distanceTo(me) < 2.6).sort(() => Math.random() - 0.5).slice(0, 2);
+    // 공간 곳곳의 공에서 원점으로 전기가 빨려 듦 (멀리 있는 공은 가까운 공을 거쳐 이어짐)
+    const near = env.balls.filter((b) => !b.falling && b.mesh.position.distanceTo(core) < 5.5).sort(() => Math.random() - 0.5).slice(0, 3);
     for (const b of near) {
-      zap('arc', me, { to: b.mesh.position.clone() });
-      const b2 = env.balls.find((o) => o !== b && o.mesh.position.distanceTo(b.mesh.position) < 1.4);
-      if (b2) zap('arc', b.mesh.position.clone(), { to: b2.mesh.position.clone() });
+      const bp = b.mesh.position.clone();
+      const d = bp.distanceTo(core);
+      // 중간에 가까운 공이 있으면 그 공을 거쳐서
+      const hop = d > 2.4 && env.balls.find((o) => o !== b && !o.falling && o.mesh.position.distanceTo(core) < d - 0.8 && o.mesh.position.distanceTo(bp) < 2.2);
+      if (hop) { const hp = hop.mesh.position.clone(); zap('arc', bp, { to: hp }); zap('arc', hp, { to: core }); hop.vy = Math.max(hop.vy || 0, 1.2); }
+      else zap('arc', bp, { to: core });
+      b.vy = Math.max(b.vy || 0, 1.2 + Math.random()); // 전기가 빠져나가며 공이 펄쩍
     }
     if (near.length) sfx.crackle(0.5);
   }

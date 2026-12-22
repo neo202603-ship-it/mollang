@@ -4,6 +4,7 @@ import { createPlushCharacter } from './character.js';
 import glbBytes from './mollang.glb';
 import jellyBytes from './jellyfish.glb';
 import propsBytes from './props.glb';
+import vortexBytes from './vortex.glb';
 import { createSfx } from './sfx.js';
 import { themeFor, rng, makeProp } from './worlds.js';
 
@@ -403,7 +404,7 @@ async function start() {
   }
 
   // 회오리 효과: 퍼지는 고리 + 감아 오르는 입자 + 줄무늬 원뿔
-  const SW = 90;
+  const SW = 160;
   const swirlGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(SW * 3), 3));
   const swirlPts = new THREE.Points(swirlGeo, ENERGIES[0].pointMat);
   swirlPts.frustumCulled = false;
@@ -428,6 +429,49 @@ async function start() {
     new THREE.MeshBasicMaterial({ map: stripeTex, color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
   tornado.visible = false;
   scene.add(tornado);
+  // Blender에서 만든 회오리 (vortex.glb): 띠 6줄 + 깔때기 껍질 2겹 + 바닥 소용돌이
+  const vortexGltf = await new GLTFLoader().parseAsync(vortexBytes.buffer.slice(vortexBytes.byteOffset, vortexBytes.byteOffset + vortexBytes.byteLength), '');
+  const vortex = vortexGltf.scene;
+  const vU = { uTime: { value: 0 }, uColor: { value: new THREE.Color('#ffffff') }, uOpacity: { value: 0 }, uGrow: { value: 0 }, uLight: { value: 0 } };
+  const V_BODY = {
+    // 띠: 길이 방향으로 빛 덩어리가 빠르게 흘러 오름, 가장자리는 부드럽게
+    band: `float edge = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.65, vUv.y);
+      float flow = fract(vUv.x * 3.0 - uTime * 1.6);
+      float streak = smoothstep(0.0, 0.25, flow) * smoothstep(1.0, 0.45, flow);
+      float grow = smoothstep(uGrow, uGrow - 0.12, vUv.x);
+      a = edge * (0.15 + 0.85 * streak) * grow;`,
+    // 껍질: 비스듬한 줄무늬가 돌아감, 위아래로 옅어짐
+    shell: `float s = fract(vUv.x * 7.0 + vUv.y * 2.2 - uTime * 0.9);
+      float stripe = smoothstep(0.0, 0.18, s) * smoothstep(0.55, 0.3, s);
+      float fadeY = smoothstep(0.0, 0.15, vUv.y) * smoothstep(1.0, 0.6, vUv.y);
+      float grow = smoothstep(uGrow, uGrow - 0.1, vUv.y);
+      a = stripe * fadeY * 0.22 * grow;`,
+    // 바닥: 나선 팔 4개가 안쪽으로 빨려 들어감
+    base: `float arm = fract(vUv.x * 4.0 + vUv.y * 1.6 + uTime * 1.2);
+      float spiral = smoothstep(0.0, 0.2, arm) * smoothstep(0.6, 0.3, arm);
+      float ring = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.5, vUv.y);
+      a = spiral * ring * 0.7;`,
+  };
+  const vMat = (kind) => new THREE.ShaderMaterial({
+    uniforms: vU, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform float uTime; uniform vec3 uColor; uniform float uOpacity; uniform float uGrow; uniform float uLight; varying vec2 vUv;
+      void main(){
+        float a = 0.0;
+        ${V_BODY[kind]}
+        vec3 c = mix(uColor, vec3(1.0), 0.25 * a * a);
+        // 어두운 공간은 빛을 더하고, 밝은 공간은 색을 덮어 칠함
+        gl_FragColor = uLight > 0.5 ? vec4(mix(uColor * 0.8, c, a), min(a * uOpacity * 1.3, 0.85)) : vec4(c * a * uOpacity * 0.85, 1.0);
+      }`,
+  });
+  const vMats = { band: vMat('band'), shell: vMat('shell'), base: vMat('base') };
+  vortex.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = o.name.includes('band') ? vMats.band : o.name.includes('shell') ? vMats.shell : vMats.base;
+    o.frustumCulled = false; o.renderOrder = 5;
+  });
+  vortex.visible = false;
+  scene.add(vortex);
   let fx = null; // 진행 중인 기운
   let fxSound = 0;
   window.__dbg.orb = orb;
@@ -995,6 +1039,7 @@ async function start() {
   let sprX = 0, sprV = 0; // 스프링 신발 탄성
   let capAz = null, camSnap = false; // 캡슐 열 때 카메라
   let gripSwing = 0;
+  let vShake = 0;
   const itemsEl = document.querySelector('#items');
   const handR = chara.root.getObjectByName('hand_R');
   const holderR = new THREE.Group();
@@ -1267,7 +1312,7 @@ async function start() {
     qMark.visible = exMark.visible = false;
     document.body.classList.remove('can-play');
     orb.visible = false; nextOrbAt = -1; fx = null;
-    swirlPts.visible = tornado.visible = burst.visible = false;
+    swirlPts.visible = tornado.visible = burst.visible = false; vortex.visible = false; vShake = 0;
     say('덜컹… 덜컹…');
   }
 
@@ -1472,6 +1517,10 @@ async function start() {
         swirlPts.material = fx.pointMat;
         burst.material.color.set(fx.color);
         tornado.material.color.set(fx.color);
+        vU.uColor.value.set(fx.color);
+        { const bg = scene.background, light = bg && (bg.r * 0.3 + bg.g * 0.59 + bg.b * 0.11) > 0.55;
+          vU.uLight.value = light ? 1 : 0;
+          for (const m of Object.values(vMats)) { m.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending; m.needsUpdate = true; } }
         phase = 'energy'; pt = 0;
         chara.setState('idle');
         chara.poke(0.8);
@@ -1515,10 +1564,26 @@ async function start() {
       swirlGeo.attributes.position.needsUpdate = true;
       tornado.visible = rise > 0.01 && fade > 0.01;
       tornado.position.set(pos.x, 1.6, pos.z);
-      tornado.material.opacity = 0.24 * Math.min(rise * 3, 1) * fade;
+      tornado.material.opacity = 0.12 * Math.min(rise * 3, 1) * fade;
+      // Blender 회오리: 바닥에서부터 자라 오르며 빠르게 돌고, 숨 쉬듯 커졌다 줄었다
+      const on = pt > 0.35 && fade > 0.01;
+      vortex.visible = on;
+      if (on) {
+        const g = ease(THREE.MathUtils.clamp((pt - 0.35) / 0.9, 0, 1));
+        vU.uGrow.value = g * 1.15;
+        vU.uTime.value += dt * (1 + rise * 1.5);
+        vU.uOpacity.value = Math.min((pt - 0.35) * 4, 1) * fade;
+        vortex.position.set(pos.x, 0.02, pos.z);
+        vortex.rotation.y -= Math.sign(fx.spin || 1) * dt * (3 + rise * 6) * Math.min(Math.abs(fx.spin), 1.6);
+        const pulse = 1 + Math.sin(pt * 9) * 0.05, burstOut = 1 + (1 - fade) * 0.6;
+        const sc = (0.75 + 0.35 * g) * pulse * (0.8 + fx.lift * 0.15);
+        vortex.scale.set(sc * burstOut, (0.6 + 0.5 * g + fx.lift * 0.12) * (1 + (1 - fade) * 0.4), sc * burstOut);
+        vShake = 0.035 * rise * fade; // 화면도 살짝 떨림
+      } else vShake = 0;
       stripeTex.offset.x -= fx.spin * dt * 1.6;
       if (pt > 3.9) {
         swirlPts.visible = tornado.visible = burst.visible = false;
+        vortex.visible = false; vShake = 0;
         phase = 'drop'; pt = 0; vy = 0;
         say('…어?');
       }
@@ -1966,6 +2031,7 @@ async function start() {
     camera.position.lerp(want, 1 - Math.exp(-dt * (camSnap ? 6 : 2.2))); camSnap = false;
     camLook.lerp(look, 1 - Math.exp(-dt * 3.5));
     camera.lookAt(camLook);
+    if (vShake > 0) { camera.position.x += (Math.random() - 0.5) * vShake; camera.position.y += (Math.random() - 0.5) * vShake; }
   }
 
   // ── 배속: 게임 시간만 빨라짐 (x1 / x2), 선택은 저장

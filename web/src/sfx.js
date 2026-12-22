@@ -105,6 +105,9 @@ export function createSfx() {
       if (!ensure()) return;
       const v = VOICES[shape];
       noise({ dur: seconds, vol: 0.2, from: 300, to: v.sweep * 2, q: 2.5, attack: 0.4 });
+      // 강한 바람: 낮게 우르릉 + 높게 휘이잉 두 겹 더
+      noise({ dur: seconds, vol: 0.22, type: 'lowpass', from: 120, to: 420, q: 0.7, attack: 0.3 });
+      noise({ at: 0.2, dur: seconds - 0.2, vol: 0.09, from: 1800, to: 5200, q: 6, attack: 0.5 });
       const t = ctx.currentTime;
       const o = ctx.createOscillator();
       o.type = v.wave;

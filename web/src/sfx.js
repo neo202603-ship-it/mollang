@@ -183,10 +183,11 @@ export function createSfx() {
       tone(110, { wave: 'sawtooth', dur, vol: 0.025, to: 130, attack: 0.3 });
     },
     // 스프링: 보잉~
-    spring() {
+    spring(v = 1) {
       if (!ensure()) return;
-      tone(180, { wave: 'triangle', dur: 0.5, vol: 0.18, to: 620, attack: 0.005 });
-      tone(240, { wave: 'sine', at: 0.05, dur: 0.45, vol: 0.08, to: 900 });
+      const f = 160 + Math.random() * 40;
+      tone(f, { wave: 'triangle', dur: 0.25 + v * 0.3, vol: 0.06 + v * 0.14, to: f * (2.6 + v), attack: 0.004 });
+      tone(f * 1.5, { wave: 'sine', at: 0.03, dur: 0.2 + v * 0.3, vol: 0.03 + v * 0.06, to: f * 5 });
     },
     // 몰랑이 부위별 반응 소리
     part(kind) {

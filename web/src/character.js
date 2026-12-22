@@ -190,7 +190,7 @@ export function createPlushCharacter(model, options = {}) {
   root.add(hanger); hanger.add(squash); squash.add(posed); posed.add(holder); holder.add(doll);
   // 바깥(게임 코드)에서 덧붙이는 포즈 값
   const extra = { tilt: 0, lift: 0, headYaw: 0, headTilt: 0, eyes: 1, drape: 0, press: 0,
-    armL: 0, armR: 0, kickL: 0, kickR: 0, blush: 0, headPress: 0, smile: 0 };
+    armL: 0, armR: 0, fwdL: 0, fwdR: 0, kickL: 0, kickR: 0, blush: 0, headPress: 0, smile: 0 };
   const blushes = [];
   doll.traverse((o) => { if (/^blush_/.test(o.name)) { o.userData.s0 = o.scale.clone(); blushes.push(o); } });
 
@@ -268,9 +268,9 @@ export function createPlushCharacter(model, options = {}) {
     turn(legs[0], walk * Math.sin(ph) * 0.5 - extra.kickL + hb * (0.15 - swX.x * 0.6) + fall * fl * 0.5, 0, -hb * swZ.x * 0.5 + lie * 0.35 + fall * 0.3);
     turn(legs[1], -walk * Math.sin(ph) * 0.5 - extra.kickR + hb * (0.05 - swX.x * 0.6) - fall * fl * 0.5, 0, -hb * swZ.x * 0.5 - lie * 0.35 - fall * 0.3);
     const breathe = Math.sin(t * 2.4) * 0.05;
-    turn(arms.L, -walk * Math.sin(ph) * 0.5, 0,
+    turn(arms.L, -walk * Math.sin(ph) * 0.5 - extra.fwdL, 0,
       breathe + extra.armL + wave * (2.0 + Math.sin(t * 10) * 0.35) - hb * (0.2 + swZ.x * 0.7) - sq.x * 1.5 + fall * (2.3 + fl * 0.4) + lie * 1.1);
-    turn(arms.R, walk * Math.sin(ph) * 0.5, 0,
+    turn(arms.R, walk * Math.sin(ph) * 0.5 - extra.fwdR, 0,
       -breathe - extra.armR + hb * (0.2 - swZ.x * 0.7) + sq.x * 1.5 - fall * (2.3 - fl * 0.4) - lie * 1.1);
     turn(head, -sq.x * 0.4 - fall * 0.2, extra.headYaw, headW.x + wave * 0.12 + walk * Math.cos(ph) * 0.05 + extra.headTilt);
 

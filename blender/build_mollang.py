@@ -215,8 +215,9 @@ tag = ellipsoid('tag', (-0.205, 0.02, 0.27), (0.012, 0.035, 0.05), hips, mat('co
 for side, nm in ((1, 'L'), (-1, 'R')):
     arm = empty(f'arm_{nm}', (0.16 * side, 0, 0.42), hips)
     arm.rotation_euler = (0, -0.45 * side, 0)
-    ellipsoid(f'sleeve_{nm}', (0, 0, -0.085), (0.064, 0.064, 0.1), arm, mat('top'))
-    ellipsoid(f'hand_{nm}', (0, -0.004, -0.165), (0.056, 0.056, 0.056), arm, mat('skin'))
+    # 팔을 조금 길고 크게: 캡슐을 두 손으로 잡고 비틀 수 있게 (예전: 소매 0.1, 손 0.056)
+    ellipsoid(f'sleeve_{nm}', (0, 0, -0.115), (0.068, 0.068, 0.138), arm, mat('top'))
+    ellipsoid(f'hand_{nm}', (0, -0.004, -0.232), (0.066, 0.066, 0.066), arm, mat('skin'))
 
 # 머리: 원점이 목
 head = empty('head', (0, 0, 0.5), hips)

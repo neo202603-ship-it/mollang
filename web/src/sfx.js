@@ -291,6 +291,39 @@ export function createSfx() {
         tone(311, { wave: 'triangle', at: 0.16, dur: 0.2, vol: 0.12 });
       }
     },
+    // 물벼락: 촤아아— (부드러운 물소리)
+    splash(dur = 1.2) {
+      if (!ensure()) return;
+      noise({ dur, vol: 0.12, type: 'lowpass', from: 2400, to: 700, q: 0.6, attack: 0.03 });
+      noise({ dur: dur * 0.8, vol: 0.05, type: 'bandpass', from: 1400, to: 900, q: 1.2, attack: 0.05 });
+      for (let i = 0; i < 5; i++) tone(500 + Math.random() * 500, { wave: 'sine', at: 0.1 + i * 0.13, dur: 0.06, vol: 0.04, to: 900 + Math.random() * 400, attack: 0.005 });
+    },
+    // 부르르르: 몸을 털 때
+    shakeOff() {
+      if (!ensure()) return;
+      noise({ dur: 0.6, vol: 0.05, type: 'bandpass', from: 1800, to: 1200, q: 0.8, attack: 0.02 });
+      for (let i = 0; i < 8; i++) tone(260 + (i % 2) * 30, { wave: 'triangle', at: i * 0.07, dur: 0.05, vol: 0.035, attack: 0.005, filter: 900 });
+    },
+    // 고무 트럼펫: 빠앙~ (둥글고 부드럽게: 낮은 삼각파 두 개 + 살짝 걸러낸 바람 소리)
+    honk(v = 1) {
+      if (!ensure()) return;
+      const f = 233 + Math.random() * 20;
+      tone(f, { wave: 'triangle', dur: 0.32, vol: 0.13 * v, to: f * 0.96, attack: 0.03, filter: 1400 });
+      tone(f * 1.5, { wave: 'triangle', dur: 0.3, vol: 0.06 * v, to: f * 1.45, attack: 0.03, filter: 1600 });
+      tone(f * 0.5, { wave: 'sine', dur: 0.3, vol: 0.08 * v, attack: 0.03 });
+      noise({ dur: 0.18, vol: 0.03 * v, type: 'lowpass', from: 900, to: 500, q: 0.7, attack: 0.02 });
+    },
+    // 미니 자동차 태엽 감기: 드르륵
+    ratchet(n = 6) {
+      if (!ensure()) return;
+      for (let i = 0; i < n; i++) tone(900 + (i % 2) * 120, { wave: 'triangle', at: i * 0.06, dur: 0.03, vol: 0.05, attack: 0.002, filter: 2500 });
+    },
+    // 자동차 달리는 소리: 위이잉 (점점 작아짐)
+    whirr(dur = 3) {
+      if (!ensure()) return;
+      tone(320, { wave: 'triangle', dur, vol: 0.04, to: 160, attack: 0.05, filter: 1200 });
+      noise({ dur, vol: 0.025, from: 700, to: 400, q: 2, attack: 0.05 });
+    },
     // 캡슐 든 공: 속에서 톡, 토독… 낮고 둥글게 (거슬리지 않게 아주 작게)
     capRattle(v = 1) {
       if (!ensure()) return;

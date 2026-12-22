@@ -23,7 +23,7 @@ COLORS = {
     'orange': (1.0, 0.6, 0.24), 'coal': (0.2, 0.18, 0.2), 'pink': (1.0, 0.56, 0.69), 'blue': (0.5, 0.8, 1.0),
     'frame': (0.91, 0.86, 1.0), 'panel': (0.56, 0.5, 0.82), 'panel2': (0.47, 0.41, 0.72), 'gold': (1.0, 0.83, 0.43),
     'eye': (0.18, 0.13, 0.15), 'blush': (1.0, 0.6, 0.65), 'sand': (0.95, 0.8, 0.55),
-    'steel': (0.78, 0.81, 0.88), 'capglass': (0.86, 0.95, 1.0), 'wood': (0.86, 0.64, 0.42), 'grip': (0.36, 0.32, 0.42), 'duck': (1.0, 0.86, 0.3), 'beak': (1.0, 0.55, 0.2), 'canopy': (0.55, 0.78, 1.0), 'paper': (1.0, 0.45, 0.62), 'toyred': (0.98, 0.42, 0.45), 'mint': (0.55, 0.92, 0.82), 'lilac': (0.78, 0.66, 1.0), 'laserglow': (1.0, 0.35, 0.55),
+    'steel': (0.78, 0.81, 0.88), 'capglass': (0.86, 0.95, 1.0), 'wood': (0.86, 0.64, 0.42), 'grip': (0.36, 0.32, 0.42), 'duck': (1.0, 0.86, 0.3), 'beak': (1.0, 0.55, 0.2), 'canopy': (0.55, 0.78, 1.0), 'paper': (1.0, 0.45, 0.62), 'toyred': (0.98, 0.42, 0.45), 'mint': (0.55, 0.92, 0.82), 'lilac': (0.78, 0.66, 1.0), 'laserglow': (1.0, 0.35, 0.55), 'carred': (1.0, 0.38, 0.38), 'tire': (0.22, 0.2, 0.26), 'brass': (1.0, 0.78, 0.3), 'rubber': (0.95, 0.3, 0.35), 'iron': (0.55, 0.57, 0.62),
 }
 FLAT = {'eye', 'blush'}
 _mats = {}
@@ -433,6 +433,34 @@ for k in range(3):
 prim('sphere', 'laser_fin', r, 'lilac', loc=(0, 0.04, 0.205), rot=(0.5, 0, 0), scale=(0.008, 0.03, 0.03), subsurf=1, outline=0.003)
 prim('torus', 'laser_guard', r, 'grip', loc=(0, -0.025, 0.095), rot=(0, math.pi / 2, 0), R=0.026, r=0.006, ms=20, ns=6, subsurf=0, outline=0.003)
 mz = bpy.data.objects.new('laser_muzzle', None); scene.collection.objects.link(mz); mz.parent = r; mz.location = (0, -0.27, 0.155)
+
+# ── 미니 자동차 (car): 쓸모없지만 재미. 뒤로 당겼다 놓으면 쌩. 원점은 바닥 가운데, 앞이 -Y
+r = root('car', i); i += 1
+prim('cube', 'car_body', r, 'carred', loc=(0, 0, 0.05), scale=(0.055, 0.1, 0.03), subsurf=1, outline=0.004, bevel=0.018)
+prim('cube', 'car_cabin', r, 'carred', loc=(0, 0.012, 0.09), scale=(0.045, 0.05, 0.026), subsurf=1, outline=0.004, bevel=0.016)
+for s_ in (1, -1):
+    prim('cube', 'car_window', r, 'capglass', loc=(0.046 * s_, 0.012, 0.092), scale=(0.002, 0.036, 0.015), subsurf=0, outline=0, bevel=0.004)
+    prim('sphere', 'car_light', r, 'yellow', loc=(0.032 * s_, -0.1, 0.055), scale=(0.012, 0.006, 0.012), subsurf=1, outline=0.002)
+prim('cube', 'car_window', r, 'capglass', loc=(0, -0.038, 0.092), rot=(0.5, 0, 0), scale=(0.038, 0.002, 0.018), subsurf=0, outline=0, bevel=0.004)
+for (x, y) in ((0.055, -0.06), (-0.055, -0.06), (0.055, 0.065), (-0.055, 0.065)):
+    w = bpy.data.objects.new('car_wheel', None); scene.collection.objects.link(w); w.parent = r; w.location = (x, y, 0.026)
+    prim('cyl', 'car_tire', w, 'tire', rot=(0, math.pi / 2, 0), scale=(0.026, 0.026, 0.012), subsurf=0, outline=0.003, bevel=0.006, verts=20)
+    prim('cyl', 'car_hub', w, 'white', loc=(0.009 if x > 0 else -0.009, 0, 0), rot=(0, math.pi / 2, 0), scale=(0.011, 0.011, 0.005), subsurf=0, outline=0.0)
+
+# ── 고무 트럼펫 (trumpet): 쓸모없지만 재미. 고무 공을 누르면 빠앙! 원점은 고무 공 쪽 끝, 앞이 +Z
+r = root('trumpet', i); i += 1
+bulb = bpy.data.objects.new('trumpet_bulb', None); scene.collection.objects.link(bulb); bulb.parent = r; bulb.location = (0, 0, 0.055)
+prim('sphere', 'trumpet_rubber', bulb, 'rubber', scale=(0.05, 0.05, 0.055), subsurf=1, outline=0.004)
+prim('cyl', 'trumpet_collar', r, 'brass', loc=(0, 0, 0.11), scale=(0.016, 0.016, 0.012), subsurf=0, outline=0.003, bevel=0.004)
+tube('trumpet_pipe', [(0, 0, 0.115), (0, 0, 0.16), (0, 0.03, 0.2), (0, 0.0, 0.24), (0, -0.03, 0.27), (0, 0, 0.3)], 0.011, r, 'brass', outline=0.003)
+prim('cone', 'trumpet_bell', r, 'brass', loc=(0, 0, 0.335), rot=(math.pi, 0, 0), scale=(0.06, 0.06, 0.04), r2=0.18, subsurf=0, outline=0.004, verts=28)
+
+# ── 호미 (homi): 한국 농기구. 상자를 찍으면 금이 감. 원점은 손잡이 끝, 위가 +Z, 날은 -Y 쪽으로 꺾임
+r = root('homi', i); i += 1
+prim('cyl', 'homi_handle', r, 'wood', loc=(0, 0, 0.09), scale=(0.022, 0.022, 0.09), subsurf=0, outline=0.004, bevel=0.01)
+prim('cyl', 'homi_ferrule', r, 'iron', loc=(0, 0, 0.19), scale=(0.02, 0.02, 0.014), subsurf=0, outline=0.003, bevel=0.005)
+tube('homi_neck', [(0, 0, 0.2), (0, 0, 0.26), (0, -0.03, 0.3), (0, -0.08, 0.31)], 0.008, r, 'iron', outline=0.003)
+prim('cone', 'homi_blade', r, 'iron', loc=(0, -0.125, 0.27), rot=(-1.15, 0, math.pi / 2), scale=(0.085, 0.06, 0.008), r2=0.0, verts=3, subsurf=0, outline=0.003)
 
 # ── 깜짝 스프링 뱀 (snake): 꽝 상자에서 튀어나옴. snake_spring(빈 객체)을 위아래로 늘이고, snake_top을 그 끝에 둠
 r = root('snake', i); i += 1

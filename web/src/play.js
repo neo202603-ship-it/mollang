@@ -947,6 +947,32 @@ async function start() {
     g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.strokeRect(3, 3, 122, 122);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
+  // 빈자리 찾기: 문 앞, 다른 상자·캡슐과는 절대 겹치지 않게. 공은 될 수 있으면 피하고, 못 피하면 옆으로 밀어 냄
+  function findSpot(r, { rMin = 1.5, gapCube = 1.4, gapCap = 1.2, ballPad = 0.35 } = {}) {
+    let best = null, bestScore = -1e9;
+    for (let tries = 0; tries < 400; tries++) {
+      const a = r() * Math.PI * 2, d = rMin + Math.sqrt(r()) * (FLOOR_R - 0.7 - rMin);
+      const x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if (Math.hypot(x - env.door.position.x, z - env.door.position.z) < 1.8) continue;
+      const dc = Math.min(9, ...env.cubes.map((c) => Math.hypot(c.g.position.x - x, c.g.position.z - z) - gapCube));
+      const dk = Math.min(9, ...env.capsules.map((c) => Math.hypot(c.g.position.x - x, c.g.position.z - z) - gapCap));
+      const db = Math.min(9, ...env.balls.map((b) => Math.hypot(b.mesh.position.x - x, b.mesh.position.z - z) - b.r - ballPad));
+      const dp = Math.min(9, ...env.floaters.filter((m) => m.userData.grounded).map((m) => Math.hypot(m.position.x - x, m.position.z - z) - 1.0));
+      if (dc >= 0 && dk >= 0 && db >= 0 && dp >= 0) return [x, z];
+      // 상자·캡슐 간격을 가장 중요하게, 그다음 공
+      const score = Math.min(dc, dk, dp, 0) * 10 + Math.min(db, 0);
+      if (score > bestScore) { bestScore = score; best = [x, z]; }
+    }
+    return best;
+  }
+  // 자리에 걸친 공은 바깥쪽으로 밀어 냄
+  function clearBalls(x, z, pad) {
+    for (const b of env.balls) {
+      const dx = b.mesh.position.x - x, dz = b.mesh.position.z - z, d = Math.hypot(dx, dz) || 1e-3;
+      const need = b.r + pad;
+      if (d < need) { b.mesh.position.x = x + dx / d * need; b.mesh.position.z = z + dz / d * need; }
+    }
+  }
   function placeCubes(r) {
     const C = env.cubes;
     const total = stage.need + stage.empty;
@@ -982,16 +1008,9 @@ async function start() {
       bits.userData.shared = true; bits.geometry.userData = {};
       bits.visible = false;
       g.add(bits);
-      // 공 사이 빈자리에 둠
-      let x = 0, z = 0;
-      for (let tries = 0; tries < 60; tries++) {
-        const a = r() * Math.PI * 2, d = 1.6 + Math.sqrt(r()) * (FLOOR_R - 2.2);
-        x = Math.cos(a) * d; z = Math.sin(a) * d;
-        if (Math.hypot(x - env.door.position.x, z - env.door.position.z) < 1.8) continue;
-        if (C.some((c) => Math.hypot(c.g.position.x - x, c.g.position.z - z) < 1.6)) continue;
-        if (env.balls.some((b) => Math.hypot(b.mesh.position.x - x, b.mesh.position.z - z) < b.r + 0.38)) continue;
-        break;
-      }
+      // 공 사이 빈자리에 둠 (상자끼리는 절대 안 겹침)
+      const [x, z] = findSpot(r, { rMin: 1.6, gapCube: 1.4, gapCap: 0, ballPad: 0.38 });
+      if (!floatSet.has(i)) clearBalls(x, z, 0.4);
       const float = floatSet.has(i); // 공중에 둥실: 스프링으로 뛰어올라 망치로
       const y0 = float ? 1.6 : 0.275; // 바닥면이 바닥과 겹쳐 깜박이지 않게 살짝 띄움
       g.position.set(x, y0, z);
@@ -1570,6 +1589,7 @@ async function start() {
     if (b.cap) {
       const c = b.cap; b.cap = null; c.inBall = null;
       c.g.visible = true; c.g.position.set(bp.x, 0, bp.z); c.popT = 0;
+      for (const cb of env.cubes) { if (cb.broken || cb.float) continue; const dx = bp.x - cb.g.position.x, dz = bp.z - cb.g.position.z, d = Math.hypot(dx, dz) || 1e-3; if (d < 0.65) { c.g.position.x = cb.g.position.x + dx / d * 0.65; c.g.position.z = cb.g.position.z + dz / d * 0.65; } }
       setTimeout(() => { say('앗! 공 안에서 가챠 캡슐이 나왔다!'); sfx.part('key'); }, 350);
       awlSpree = 0; spreeTarget = null; // 연달아 터뜨리기는 멈추고 캡슐부터
     }
@@ -1881,16 +1901,8 @@ async function start() {
       m.traverse((o) => { if (o.isMesh && o.material.name === undefined) return; });
       const dome = m.getObjectByName('capsule_dome');
       if (dome) { dome.material = dome.material.clone(); dome.material.transparent = true; dome.material.opacity = 0.38; dome.material.depthWrite = false; }
-      let x = 0, z = 0;
-      for (let tries = 0; tries < 60; tries++) {
-        const a = r() * Math.PI * 2, d = 1.5 + Math.sqrt(r()) * (FLOOR_R - 2.2);
-        x = Math.cos(a) * d; z = Math.sin(a) * d;
-        if (Math.hypot(x - env.door.position.x, z - env.door.position.z) < 1.8) continue;
-        if (env.cubes.some((c) => Math.hypot(c.g.position.x - x, c.g.position.z - z) < 1.2)) continue;
-        if (env.capsules.some((c) => Math.hypot(c.g.position.x - x, c.g.position.z - z) < 1.4)) continue;
-        if (env.balls.some((b) => Math.hypot(b.mesh.position.x - x, b.mesh.position.z - z) < b.r + 0.3)) continue;
-        break;
-      }
+      const [x, z] = findSpot(r, { rMin: 1.5, gapCube: 1.1, gapCap: 1.3, ballPad: 0.3 });
+      clearBalls(x, z, 0.32);
       m.position.set(x, 0, z);
       m.rotation.y = r() * 6.28;
       env.group.add(m);

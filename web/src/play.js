@@ -131,6 +131,26 @@ async function start() {
       if (n.material && !n.userData.isOutline) { if (n.material.map) n.material.map.dispose(); n.material.dispose(); }
     });
   }
+  // ── 단계표: 단계마다 공과 모을 기운이 늘고, 새 재미 요소가 하나씩 등장
+  //  need: 문을 여는 데 필요한 기운 수, area/cap: 공이 덮는 바닥 비율과 최대 개수
+  //  tools: 캡슐에 든 쓸모 있는 도구, junk: 쓸모없는 물건 수, floats: 공중 상자 수,
+  //  empty: 꽝 상자(깨 보면 비어 있음) 수, storm: 번개 기운 등장
+  const STAGES = [
+    { need: 3, area: 1 / 7, cap: 40, tools: ['hammer'], junk: 1, floats: 0, empty: 0, storm: false,
+      intro: '기운 3개를 모아 문을 열자', tip: '망치 캡슐을 찾아 상자를 깨 봐' },
+    { need: 4, area: 1 / 4.5, cap: 65, tools: ['hammer', 'awl'], junk: 1, floats: 0, empty: 0, storm: false,
+      intro: '기운 4개를 모아 문을 열자', tip: '새 도구: 송곳! 공을 펑펑' },
+    { need: 5, area: 1 / 3.3, cap: 90, tools: ['hammer', 'awl', 'springs'], junk: 1, floats: 1, empty: 0, storm: false,
+      intro: '기운 5개를 모아 문을 열자', tip: '새 도전: 공중에 뜬 상자! 스프링으로 뛰어올라' },
+    { need: 6, area: 1 / 2.6, cap: 115, tools: ['hammer', 'awl', 'springs', 'fan'], junk: 2, floats: 1, empty: 0, storm: true,
+      intro: '기운 6개를 모아 문을 열자', tip: '새 기운: 번개! 새 도구: 송풍기' },
+    { need: 7, area: 1 / 2.2, cap: 135, tools: ['hammer', 'awl', 'springs', 'fan'], junk: 2, floats: 1, empty: 1, storm: true,
+      intro: '기운 7개를 모아 문을 열자', tip: '조심! 꽝 상자가 하나 숨어 있어' },
+    { need: 8, area: 1 / 2, cap: 145, tools: ['hammer', 'awl', 'springs', 'fan'], junk: 2, floats: 2, empty: 2, storm: true,
+      intro: '기운 8개를 모아 문을 열자', tip: '공중 상자 2개, 꽝 상자 2개!' },
+  ];
+  const stageFor = (lv) => STAGES[Math.min(lv, STAGES.length - 1)];
+  let stage = STAGES[0];
   function buildWorld(level) {
     if (env) { scene.remove(env.group); disposeTree(env.group); }
     const th = themeFor(level);
@@ -198,19 +218,20 @@ async function start() {
     door.add(doorBeam);
     // 문 위의 기운 칸 5개: 기운을 받을 때마다 하나씩 그 색으로 채워짐
     const plateMat = chara.makeToon(th.frame);
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.34, 0.1), plateMat);
+    const nHole = stageFor(level).need, hGap = nHole > 6 ? 0.21 : 0.25;
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(hGap * nHole + 0.1, 0.34, 0.1), plateMat);
     plate.position.set(0, 2.0, 0);
     chara.addOutline(plate);
     door.add(plate);
     const sockets = [];
-    for (let i = 0; i < 5; i++) {
-      const hole = new THREE.Mesh(new THREE.SphereGeometry(0.105, 20, 14), new THREE.MeshBasicMaterial({ color: '#1a1426' }));
+    for (let i = 0; i < nHole; i++) {
+      const hole = new THREE.Mesh(new THREE.SphereGeometry(nHole > 6 ? 0.09 : 0.105, 20, 14), new THREE.MeshBasicMaterial({ color: '#1a1426' }));
       hole.scale.z = 0.5;
-      hole.position.set((i - 2) * 0.25, 2.0, 0.055);
+      hole.position.set((i - (nHole - 1) / 2) * hGap, 2.0, 0.055);
       door.add(hole);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
       glow.scale.setScalar(0.6);
-      glow.position.set((i - 2) * 0.25, 2.0, 0.12);
+      glow.position.set((i - (nHole - 1) / 2) * hGap, 2.0, 0.12);
       door.add(glow);
       sockets.push({ hole, glow, pop: 1 });
     }
@@ -261,9 +282,10 @@ async function start() {
     const balls = [];
     // 크기가 제각각인 공이 바닥의 1/3쯤을 덮도록 (그 사이에 기운 상자가 숨어 있음)
     // (공 수를 1.5배로 늘림: 바닥의 절반쯤)
-    const AREA_GOAL = (Math.PI * FLOOR_R * FLOOR_R) / 2;
+    const st = stageFor(level);
+    const AREA_GOAL = Math.PI * FLOOR_R * FLOOR_R * st.area;
     let area = 0;
-    for (let i = 0; area < AREA_GOAL && i < 230 && balls.length < 145; i++) {
+    for (let i = 0; area < AREA_GOAL && i < 230 && balls.length < st.cap; i++) {
       const u = rand();
       const r = u < 0.5 ? 0.14 + rand() * 0.14 : u < 0.88 ? 0.28 + rand() * 0.14 : 0.42 + rand() * 0.12;
       // Blender 비치볼(반지름 0.25)을 크기에 맞춰 줄이고 공간 색으로 물들임
@@ -783,8 +805,14 @@ async function start() {
   const crackGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.51, 0.51, 0.51));
   function placeCubes(r) {
     const C = env.cubes;
-    for (let i = 0; i < 5; i++) {
-      const e = order[i];
+    const total = stage.need + stage.empty;
+    // 공중 상자와 꽝 상자를 어느 칸에 둘지 정함 (꽝 상자는 땅에만)
+    const idx = [...Array(total).keys()].sort(() => r() - 0.5);
+    const floatSet = new Set(idx.slice(0, stage.floats)), emptySet = new Set(idx.slice(stage.floats, stage.floats + stage.empty));
+    for (let i = 0; i < total; i++) {
+      const empty = emptySet.has(i);
+      // 꽝 상자도 겉보기엔 진짜 같음 (속에 기운처럼 보이는 구슬이 있지만 비어 있음)
+      const e = empty ? order[Math.floor(r() * stage.need)] : order[i - [...emptySet].filter((j) => j < i).length];
       const g = new THREE.Group();
       const glassMat = chara.makeToon(new THREE.Color(e.color).lerp(new THREE.Color('#ffffff'), 0.55));
       glassMat.transparent = true; glassMat.opacity = 0.62; glassMat.depthWrite = false;
@@ -815,7 +843,7 @@ async function start() {
         if (env.balls.some((b) => Math.hypot(b.mesh.position.x - x, b.mesh.position.z - z) < b.r + 0.38)) continue;
         break;
       }
-      const float = i === 4; // 하나는 공중에 둥실: 스프링으로 뛰어올라 망치로
+      const float = floatSet.has(i); // 공중에 둥실: 스프링으로 뛰어올라 망치로
       const y0 = float ? 1.6 : 0.275; // 바닥면이 바닥과 겹쳐 깜박이지 않게 살짝 띄움
       g.position.set(x, y0, z);
       g.rotation.y = r() * Math.PI;
@@ -826,17 +854,28 @@ async function start() {
         sh.rotation.x = -Math.PI / 2; sh.position.set(x, 0.012, z);
         env.group.add(sh); g.userData.shadow = sh;
       }
-      C.push({ g, glass, rim, core, halo, bits, e, hp: 3, shake: 0, broken: false, seen: false, float, y0 });
+      if (empty) halo.material.color.set('#9a9aa8');
+      C.push({ g, glass, rim, core, halo, bits, e, empty, hp: 3, shake: 0, broken: false, seen: false, float, y0 });
     }
   }
   const cubesLeft = () => env.cubes.filter((c) => !c.broken);
   function nearestCube() {
+    if (filled.length >= stage.need || doorOpening) return null;
     let best = null, bd = 1e9;
     const canJump = inv.includes('hammer') && inv.includes('springs');
     for (const c of env.cubes) if (!c.broken && (!c.float || canJump)) { const d = Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z); if (d < bd) { bd = d; best = c; } }
     return best;
   }
   let breaking = null;
+  function gotCube(c) {
+    if (!c.empty) { fxPending = c.e; return; }
+    // 꽝! 속이 텅 비어 있었음
+    c.halo.visible = false; c.core.visible = false;
+    sfx.horn && sfx.horn(); chara.poke(1.2);
+    ex.headTilt = 0.5; setTimeout(() => (ex.headTilt = 0), 900);
+    say(['꽝!! …텅 비어 있었잖아', '에엥? 껍데기뿐이야…', '꽝이다… 속았어!'][Math.floor(Math.random() * 3)]);
+    lastInput = clock - 1.2;
+  }
   function startBreak(c) {
     if (!c || c.broken || phase !== 'play') return;
     if (c.float) {
@@ -890,17 +929,22 @@ async function start() {
     }
   }
   function showBanner(text) {
-    bannerEl.textContent = text;
+    const [head, ...rest] = text.split('\n');
+    bannerEl.textContent = head;
+    for (const line of rest) { const d = document.createElement('div'); d.className = 'sub'; d.textContent = line; bannerEl.appendChild(d); }
     bannerEl.classList.remove('show'); void bannerEl.offsetWidth; bannerEl.classList.add('show');
   }
   function startLevel() {
+    stage = stageFor(level);
     const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     const r = rng(level * 31 + 5);
-    order = [...ENERGIES].sort(() => r() - 0.5); // 공간마다 기운 순서가 다름
-    // 상자는 5개라 6가지 중 하나는 빠지는데, 번개 기운은 늘 들어가게
-    { const bi = order.findIndex((e) => e.storm); if (bi >= 5) [order[bi], order[Math.floor(r() * 5)]] = [order[Math.floor(r() * 5)], order[bi]]; }
+    // 기운 순서는 공간마다 다름. 번개 기운은 4단계부터 한 번 꼭 들어가고, 모자라면 색이 겹침
+    { const calm = ENERGIES.filter((e) => !e.storm).sort(() => r() - 0.5), bolt = ENERGIES.find((e) => e.storm);
+      order = [];
+      for (let i = 0; order.length < stage.need - (stage.storm ? 1 : 0); i++) order.push(calm[i % calm.length]);
+      if (stage.storm) order.splice(Math.floor(r() * (order.length + 1)), 0, bolt); }
     // 새 공간에 오면 전에 찾은 도구는 모두 사라짐
     if (held) { held.parent.remove(held); held = null; }
     if (springModel) { springModel.parent.remove(springModel); springModel = null; }
@@ -909,8 +953,8 @@ async function start() {
     placeCubes(r);
     placeCapsules(r);
     updateHoles();
-    levelEl.textContent = `공간 ${level + 1} · ${th.name}`;
-    showBanner(`공간 ${level + 1} · ${th.name}`);
+    levelEl.textContent = `${level + 1}단계 · ${th.name} · 기운 ${stage.need}개`;
+    showBanner(`${level + 1}단계 · ${th.name}\n${stage.intro}\n${stage.tip}`);
   }
   const ex = chara.extra;
   const ease = (x) => x * x * (3 - 2 * x);
@@ -1100,7 +1144,7 @@ async function start() {
       if (k > 2.4) goal = null;
     } else if (g.kind === 'door') {
       const dp = env.door.position; face(dp.x, dp.z);
-      if (!g.said) { g.said = true; ex.armR = 1.4; say(filled.length >= 5 ? '곧 열릴 것 같아!' : `문 위 칸을 기운으로 다 채우면 열릴 것 같아 (${filled.length}/5)`); }
+      if (!g.said) { g.said = true; ex.armR = 1.4; say(filled.length >= stage.need ? '곧 열릴 것 같아!' : `문 위 칸을 기운으로 다 채우면 열릴 것 같아 (${filled.length}/${stage.need})`); }
       if (k > 1.8) goal = null;
     } else if (g.kind === 'orb') {
       goal = null; // 닿으면 기운 효과가 알아서 시작됨
@@ -1479,7 +1523,7 @@ async function start() {
   function placeCapsules(r) {
     // 쓸모 있는 4개는 늘 들어 있고, 쓸모없는 것 2개가 섞임 (망치·스프링은 공간마다 꼭 있음)
     const junk = USELESS.slice().sort(() => r() - 0.5).slice(0, 2);
-    const kinds = ['hammer', 'awl', 'fan', 'springs', ...junk].sort(() => r() - 0.5);
+    const kinds = [...stage.tools, ...junk.slice(0, stage.junk)].sort(() => r() - 0.5);
     for (let i = 0; i < kinds.length; i++) {
       const cols = [env.theme.colors[i % env.theme.colors.length], env.theme.colors[(i + 1) % env.theme.colors.length]];
       const m = fromTemplate('capsule', cols, () => 0, { Prop_capglass: '#e8f6ff' });
@@ -1679,7 +1723,7 @@ async function start() {
       if (pt > 1.1) {
         exMark.visible = false; phase = 'play'; pt = 0;
         document.body.classList.add('can-play');
-        say('기운 상자 5개가 흩어져 있어! 찾아보자');
+        say(stage.empty ? `기운 상자가 흩어져 있어! 기운 ${stage.need}개를 모으자 (꽝도 있대)` : `기운 상자 ${stage.need}개가 흩어져 있어! 찾아보자`);
         lastInput = t;
       }
     } else if (phase === 'play') {
@@ -2025,9 +2069,9 @@ async function start() {
       }
       if (pt > 2.3) {
         ex.tilt = 0; ex.fwdL = ex.fwdR = 0;
-        fxPending = c.e; breaking = null;
-        phase = 'play'; pt = 0;
+        breaking = null; phase = 'play'; pt = 0;
         exMark.visible = false;
+        gotCube(c);
       }
     } else if (phase === 'deniedHigh') {
       // 공중 상자 밑에서 팔을 뻗어 콩콩 뛰어 봄
@@ -2054,8 +2098,9 @@ async function start() {
       }
       if (pt > J + 0.6 && hopY <= 0 && hopV <= 0) {
         ex.tilt = 0; ex.fwdL = ex.fwdR = 0; ex.headTilt = 0;
-        fxPending = c.e; breaking = null;
+        breaking = null;
         phase = 'play'; pt = 0; exMark.visible = false;
+        gotCube(c);
       }
     } else if (phase === 'denied') {
       const c = breaking, cp = c.g.position;
@@ -2146,8 +2191,8 @@ async function start() {
         updateHoles();
         sfx.fill(filled.length - 1, fx.shape);
         reveal(env.door.position, 1.8); // 문 위 칸이 채워지는 걸 보여 줌
-        if (filled.length >= 5) { say('뚝! …문 위 칸이 다 찼어!'); openAt = t + 1.6; }
-        else say(`뚝! 문 위 기운 칸 ${filled.length}/5`);
+        if (filled.length >= stage.need) { say('뚝! …문 위 칸이 다 찼어!'); openAt = t + 1.6; }
+        else say(`뚝! 문 위 기운 칸 ${filled.length}/${stage.need}`);
       }
     }
 
@@ -2450,7 +2495,7 @@ async function start() {
   window.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'x') setSpeed(speed === 2 ? 1 : 2); });
   setSpeed(speed);
   window.__dbg.setSpeed = setSpeed;
-  window.__dbg.fillAll = () => { filled = order.slice(0, 5); spawned = 5; env.cubes.forEach((c) => { c.broken = true; c.g.visible = false; }); updateHoles(); openAt = gameTime + 0.3; };
+  window.__dbg.fillAll = () => { filled = order.slice(0, stage.need); spawned = stage.need; env.cubes.forEach((c) => { c.broken = true; c.g.visible = false; }); updateHoles(); openAt = gameTime + 0.3; };
   window.__dbg.phase = () => phase;
   window.__dbg.give = (k) => { if (!inv.includes(k)) inv.push(k); equip(k); };
   window.__dbg.use = (k) => startUse(k);

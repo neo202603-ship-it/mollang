@@ -50,7 +50,8 @@
   @keyframes pop { from { transform: scale(.3); } to { transform: scale(1); } }
   #banner { position: fixed; top: 22%; left: 0; right: 0; text-align: center; font-size: 30px; font-weight: 900; color: #fff;
     text-shadow: 0 3px 0 #0e0b1c, 0 0 18px #0008; opacity: 0; pointer-events: none; }
-  #banner.show { animation: banner 3.2s ease forwards; }
+  #banner.show { animation: banner 5s ease forwards; }
+  #banner .sub { font-size: 17px; font-weight: 700; margin-top: 8px; opacity: 0.92; }
   @keyframes banner { 0% { opacity: 0; transform: translateY(10px); } 15%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
   #fade { position: fixed; inset: 0; background: #fffdf6; opacity: 0; pointer-events: none; transition: opacity .8s ease; }
   #fade.on { opacity: 1; transition-duration: .9s; }

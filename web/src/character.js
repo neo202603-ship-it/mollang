@@ -140,6 +140,7 @@ export function createPlushCharacter(model, options = {}) {
     if (FLAT.test(src.name)) m = new THREE.MeshBasicMaterial({ color: src.color });
     else if (src.name.startsWith('Metal')) m = new THREE.MeshToonMaterial({ color: src.color, gradientMap: metalMap });
     else m = makePlushMaterial(src.color, gradientMap, uniforms, { fuzz: src.name.startsWith('Plush_hair') ? 0.5 : 1 });
+    if (src.name === 'Plush_marsh') m.emissive.set('#40363c'); // 어두운 공간에서도 우유빛이 회색으로 죽지 않게
     m.name = src.name;
     cache.set(key, m);
     return m;
@@ -179,7 +180,7 @@ export function createPlushCharacter(model, options = {}) {
     parentHinge = h;
   }
   // 머리 뒤로 축 늘어질 때 각 마디가 꺾이는 정도 (라디안)
-  const DRAPE = [1.5, 0.5, 0.45, 0.45, 0.5];
+  const DRAPE = doll.userData.chain_drape ?? [1.5, 0.5, 0.45, 0.45, 0.5];
 
   const root = new THREE.Group();
   root.name = 'MollangRig';
@@ -195,12 +196,13 @@ export function createPlushCharacter(model, options = {}) {
   doll.traverse((o) => { if (/^blush_/.test(o.name)) { o.userData.s0 = o.scale.clone(); o.userData.p0 = o.position.clone(); blushes.push(o); } });
   // 볼 빵빵: 얼굴과 같은 천으로 된 볼록이를 볼 자리에 숨겨 두었다가 부풀림
   const cheeks = [];
+  const cheekPos = doll.userData.cheek_pos ?? [0.15, 0.17, 0.205];
   { const face = doll.getObjectByName('face'), headJ = doll.getObjectByName('head');
     const mouthM = doll.getObjectByName('mouth');
     if (mouthM) { mouthM.userData.s0 = mouthM.scale.clone(); mouthM.userData.p0 = mouthM.position.clone(); }
     if (face && headJ) for (const sx of [1, -1]) {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 16), face.material);
-      m.position.set(0.15 * sx, 0.17, 0.205);
+      m.position.set(cheekPos[0] * sx, cheekPos[1], cheekPos[2]);
       m.scale.setScalar(0.001); m.visible = false;
       headJ.add(m); cheeks.push(m);
     } }

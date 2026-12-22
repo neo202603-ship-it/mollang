@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createPlushCharacter } from './character.js';
-import glbBytes from './mollang.glb';
+import { selectCharacter, closeSelect } from './select.js';
 import jellyBytes from './jellyfish.glb';
 import propsBytes from './props.glb';
 import vortexBytes from './vortex.glb';
@@ -18,6 +17,10 @@ async function start() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
+  const sfx = createSfx();
+  window.addEventListener('pointerdown', () => sfx.unlock());
+  const { chara, name: charaName } = await selectCharacter(renderer, canvas);
+
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2('#1f1a35', 0.085);
   const sun = new THREE.DirectionalLight('#fff3fb', 2.1);
@@ -26,8 +29,6 @@ async function start() {
   const amb = new THREE.AmbientLight('#8b78d6', 1.0);
   scene.add(amb);
 
-  const gltf = await new GLTFLoader().parseAsync(glbBytes.buffer.slice(glbBytes.byteOffset, glbBytes.byteOffset + glbBytes.byteLength), '');
-  const chara = createPlushCharacter(gltf.scene, { outlineWidth: 2.5, showStrap: false });
   scene.add(chara.root);
   window.__chara = chara;
   window.__dbg = {};
@@ -855,9 +856,6 @@ async function start() {
   resize();
 
   // ── 소리
-  const sfx = createSfx();
-  const unlockAudio = () => sfx.unlock();
-  window.addEventListener('pointerdown', unlockAudio);
   // 소리 켜기/끄기: 설정의 체크 상자와 배속 옆 버튼이 같은 값을 씀 (다음에 열어도 기억)
   const soundBox = document.querySelector('#sound'), soundQ = document.querySelector('#soundq');
   function setSound(on) {
@@ -952,12 +950,21 @@ async function start() {
     /^(hair|bang_|tuft|ear_)/.test(name) ? 'head'
     : /^(face|eye|mouth|blush)/.test(name) ? 'cheek'
     : /^pocket/.test(name) ? 'tummy'
-    : /_L$/.test(name) && /^(hand|sleeve)/.test(name) ? 'armL'
-    : /^(hand|sleeve)/.test(name) ? 'armR'
+    : /_L(_mesh)?$/.test(name) && /^(hand|sleeve|arm)/.test(name) ? 'armL'
+    : /^(hand|sleeve|arm)/.test(name) ? 'armR'
     : /^(leg_|pants)/.test(name) ? 'leg'
     : /^(chain|clasp|fabric_loop|split_ring)/.test(name) ? 'key'
     : /^tag/.test(name) ? 'tag'
     : 'body';
+  // 마시멜로는 머리와 몸통이 한 덩어리씩이라, 정수리와 배는 누른 높이로 구분
+  const partOfHit = (hit) => {
+    const part = partOf(hit.object.name);
+    if (hit.object.material.name !== 'Plush_marsh') return part;
+    const y = hit.object.worldToLocal(hit.point.clone()).y;
+    if (part === 'cheek' && y > 0.1) return 'head';
+    if (part === 'body' && y < 0.02) return 'tummy';
+    return part;
+  };
   const PART_LINE = {
     head: '헤헤, 쓰담쓰담~', cheek: '앗, 볼은… 말랑~', tummy: '히히, 간지러워!', armL: '안녕~!', armR: '하이파이브!',
     leg: '앗, 발! 콩!', key: '대롱대롱~', tag: '택은 떼면 안 돼!', body: '꾹!',
@@ -1008,7 +1015,7 @@ async function start() {
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObjects(chara.pickables(), false)[0];
-    if (hit && startPress(partOf(hit.object.name))) {
+    if (hit && startPress(partOfHit(hit))) {
       canvas.setPointerCapture(e.pointerId);
       canvas.style.cursor = 'grabbing';
       return;
@@ -4742,6 +4749,9 @@ async function start() {
   window.__dbg.camera = camera;
   window.__dbg.press = (on, part) => (on ? startPress(part) : endPress());
 
+  document.querySelector('#chara-name').textContent = charaName;
+  document.querySelector('#rechoose').addEventListener('click', () => location.reload());
+  closeSelect();
   drop();
   let last = 0, gameTime = 0;
   const frame = (ms) => {

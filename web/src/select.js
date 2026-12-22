@@ -1,0 +1,122 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createPlushCharacter } from './character.js';
+import mollangBytes from './mollang.glb';
+import marshBytes from './marshmallow.glb';
+
+// 게임을 시작할 때 캐릭터를 고르는 화면. 고른 캐릭터의 인형(createPlushCharacter 결과)을 돌려줌
+
+export const CHARACTERS = [
+  { id: 'mollang', name: '몰랑이', bytes: mollangBytes },
+  { id: 'marshmallow', name: '마시멜로', bytes: marshBytes },
+];
+const SAVE_KEY = 'mollang-character';
+
+async function load({ bytes }) {
+  const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
+  return createPlushCharacter(gltf.scene, { outlineWidth: 2.5, showStrap: false });
+}
+
+function remember(id) { try { localStorage.setItem(SAVE_KEY, id); } catch (e) { /* 저장이 막힌 브라우저 */ } }
+function remembered() { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } }
+
+export async function selectCharacter(renderer, canvas) {
+  // 주소에 ?char=marshmallow 처럼 적으면 고르는 화면 없이 바로 시작
+  const direct = CHARACTERS.find((c) => c.id === new URLSearchParams(location.search).get('char'));
+  if (direct) return { ...direct, chara: await load(direct) };
+
+  const screen = document.querySelector('#select');
+  const buttons = [...screen.querySelectorAll('[data-char]')];
+  const go = screen.querySelector('#select-go');
+  document.body.classList.add('selecting');
+  screen.hidden = false;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#3b3166');
+  const sun = new THREE.DirectionalLight('#fff3fb', 2.1);
+  sun.position.set(2, 5, 4);
+  scene.add(sun, new THREE.AmbientLight('#efe6fb', 1.15));
+  const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
+
+  const dolls = await Promise.all(CHARACTERS.map(load));
+  const GAP = 0.56;
+  const stands = dolls.map((chara, i) => {
+    const g = new THREE.Group();
+    g.position.x = (i ? 1 : -1) * GAP;
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.07, 48), chara.makeToon('#c9b8ff'));
+    disc.position.y = -0.04;
+    chara.addOutline(disc);
+    chara.extra.drape = 1;
+    g.add(disc, chara.root);
+    scene.add(g);
+    return { g, disc, size: 1 };
+  });
+
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight, pr = renderer.getPixelRatio();
+    renderer.setSize(w, h, false);
+    dolls.forEach((d) => d.setResolution(w * pr, h * pr));
+    camera.aspect = w / h;
+    // 두 캐릭터가 폭에도 높이에도 들어오는 거리
+    const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const low = h < 520; // 가로로 눕힌 휴대폰: 아래 버튼 자리를 비우려고 더 멀리, 조금 위로
+    const dist = Math.max(1.18 / (half * camera.aspect), (low ? 1.5 : 1.15) / half);
+    const mid = low ? 0.2 : 0.6;
+    camera.position.set(0, mid + dist * 0.14, dist);
+    camera.lookAt(0, mid, 0);
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  let time = 0, picked = 0, pickedAt = 0;
+  function pick(i, greet) {
+    picked = i; pickedAt = greet ? time : -9;
+    buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+    stands.forEach((s, j) => s.disc.material.color.set(i === j ? '#ffd59e' : '#7f74b5'));
+    if (greet) dolls[i].poke(0.8);
+  }
+  pick(Math.max(0, CHARACTERS.findIndex((c) => c.id === remembered())), false);
+
+  let last = null;
+  renderer.setAnimationLoop((ms) => {
+    const dt = last === null ? 0 : Math.min((ms - last) / 1000, 0.05);
+    last = ms; time += dt;
+    dolls.forEach((d, i) => {
+      const s = stands[i];
+      s.size += ((i === picked ? 1.06 : 0.86) - s.size) * (1 - Math.exp(-dt * 9));
+      s.g.scale.setScalar(s.size);
+      d.setState(i === picked && time - pickedAt < 1.6 ? 'wave' : 'idle');
+      d.update(time);
+    });
+    renderer.render(scene, camera);
+  });
+
+  buttons.forEach((b, i) => b.addEventListener('click', () => pick(i, true)));
+  go.disabled = false;
+  go.textContent = '시작하기';
+  await new Promise((done) => go.addEventListener('click', done, { once: true }));
+
+  go.disabled = true;
+  go.textContent = '준비 중…';
+  // 게임을 불러오는 동안 화면이 멈추기 전에 글자가 먼저 바뀌도록 한 장 그리고 넘어감
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  renderer.setAnimationLoop(null);
+  window.removeEventListener('resize', resize);
+  const chosen = CHARACTERS[picked], chara = dolls[picked];
+  remember(chosen.id);
+  scene.remove(...stands.map((s) => s.g));
+  stands.forEach((s, i) => {
+    s.g.remove(dolls[i].root);
+    (i === picked ? s.disc : s.g).traverse((o) => o.isMesh && o.geometry.dispose());
+    if (i !== picked) dolls[i].root.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+  });
+  chara.extra.drape = 0;
+  chara.setState('idle');
+  return { ...chosen, chara };
+}
+
+export function closeSelect() {
+  document.querySelector('#select').hidden = true;
+  document.body.classList.remove('selecting');
+}

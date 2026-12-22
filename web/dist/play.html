@@ -80,17 +80,39 @@
   #items .lvq .n { font-size: 22px; font-weight: 900; line-height: 1; }
   #items .lvq .t { font-size: 10.5px; font-weight: 700; line-height: 1.1; color: #f4eeff; }
   #items .item.on { background: #ffd59e; color: #2a2347; border-color: #fff; }
+  #select { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+  #select[hidden] { display: none; }
+  #select h2 { margin: calc(32px + env(safe-area-inset-top)) 16px 0; font-size: 26px; font-weight: 900; text-shadow: 0 3px 0 #0e0b1c; }
+  #select .pair { flex: 1; align-self: stretch; display: flex; justify-content: center; }
+  #select .pick { pointer-events: auto; flex: 1; max-width: 340px; margin: 0; padding: 0 6px 12px; display: flex; align-items: flex-end; justify-content: center;
+    background: none; border: 0; border-radius: 24px; color: #f4eeff; touch-action: manipulation; }
+  #select .pick span { padding: 8px 18px; font-size: 18px; font-weight: 800; background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 999px; box-shadow: 3px 3px 0 #0e0b1c; }
+  #select .pick[aria-pressed="true"] span { background: #ffd59e; color: #2a2347; border-color: #fff; }
+  #select-go { pointer-events: auto; margin: 10px 0 calc(30px + env(safe-area-inset-bottom)); min-width: 220px; padding: 14px 24px; font-size: 20px; font-weight: 900;
+    background: #ffd59e; color: #2a2347; border: 2px solid #0e0b1c; border-radius: 18px; box-shadow: 4px 4px 0 #0e0b1c; }
+  #select-go:disabled { opacity: .6; }
+  @media (max-height: 520px) { #select h2 { margin-top: 10px; font-size: 20px; } #select .pick { max-width: 170px; padding-bottom: 2px; } #select .pick span { padding: 4px 14px; font-size: 15px; }
+    #select-go { margin: 6px 0 calc(12px + env(safe-area-inset-bottom)); padding: 8px 20px; font-size: 17px; } }
+  body.selecting > :not(canvas):not(#select):not(script) { visibility: hidden; }
 </style>
 </head>
-<body>
+<body class="selecting">
 <canvas id="view" aria-label="의문의 공간에 떨어진 몰랑이"></canvas>
+<div id="select">
+  <h2>누구랑 갈까요?</h2>
+  <div class="pair" role="group" aria-label="캐릭터 고르기">
+    <button class="pick" data-char="mollang" aria-pressed="false"><span>몰랑이</span></button>
+    <button class="pick" data-char="marshmallow" aria-pressed="false"><span>마시멜로</span></button>
+  </div>
+  <button id="select-go" disabled>불러오는 중…</button>
+</div>
 <button id="gear" aria-label="설정 패널 열기" aria-expanded="false" aria-controls="panel" title="설정">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
   </svg>
 </button>
 <div class="hud" id="panel" hidden>
-  <h1>몰랑이</h1>
+  <h1 id="chara-name">몰랑이</h1>
   <div id="level" class="level">공간 1</div>
   <div class="keys">
     바닥을 톡: 그곳으로 걸어가요<br />
@@ -107,7 +129,7 @@
   </div>
   <label><input type="checkbox" id="sound" checked /> 소리 (화면을 한 번 누르면 켜져요)</label>
   <label><input type="checkbox" id="stepped" checked /> 컷 애니메이션 (초당 12장)</label>
-  <button id="again">이 공간 다시</button> <button id="restart">처음 공간부터</button>
+  <button id="again">이 공간 다시</button> <button id="restart">처음 공간부터</button> <button id="rechoose">캐릭터 바꾸기</button>
   <div style="margin-top:8px"><a href="index.html">← 캐릭터 뷰어</a></div>
 </div>
 <div id="banner" aria-live="polite"></div>
@@ -132,6 +154,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261222k"></script>
+<script src="play.js?v=20261223a"></script>
 </body>
 </html>

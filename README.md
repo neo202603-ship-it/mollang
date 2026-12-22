@@ -17,6 +17,7 @@
 
 `web/dist/play.html` 을 더블 클릭하면 열립니다. 위에서 인형뽑기 집게가 몰랑이의 체인을 잡고 대롱대롱 내려오다가 집게를 벌려 놓아 줍니다. 몰랑이는 바닥에 꽈당 넘어졌다가, 스스로 일어나 "여긴… 어디지?" 하며 두리번거립니다. 그다음부터 조작할 수 있어요. 착지한 뒤에는 키링 체인이 머리 뒤로 축 늘어져 걸쳐지고, 걸을 때 흔들립니다.
 
+- 시작할 때 캐릭터를 골라요: 몰랑이 또는 마시멜로 (고른 캐릭터는 기억돼요. 설정 패널의 "캐릭터 바꾸기"로 다시 고를 수 있어요)
 - 휴대폰 터치를 기준으로 만들었어요 (컴퓨터에서는 마우스 클릭으로 똑같이 돼요)
 - 바닥을 톡: 그쪽으로 몸을 돌려 확인하고 걸어가서 "뭐할까?" 같은 말을 해요
 - 물건을 톡: 다가가서 "이게 뭐지?" 하고 물건마다 다른 말을 해요
@@ -64,6 +65,7 @@
 | --- | --- |
 | `blender/mollang.blend` | Blender 원본. 뷰포트를 Rendered(EEVEE)로 두면 툰 재질과 외곽선이 보입니다. |
 | `blender/build_mollang.py` | 모델 전체를 만드는 스크립트. 색, 비율, 바느질 위치를 여기서 바꿉니다. |
+| `blender/build_marshmallow.py` | 두 번째 캐릭터 마시멜로 모델 스크립트 (결과: `blender/marshmallow/`). 관절 이름과 위치가 몰랑이와 같아서 움직임 코드를 함께 씀 |
 | `blender/export_glb.py` | `.blend` → 게임용 `.glb` 내보내기 (외곽선 끄고, 서브디비전 1단계) |
 | `blender/build_jelly.py` | 깊은 바다의 해파리 모델 스크립트 (결과: `blender/jellyfish/`) |
 | `blender/build_props.py` | 공간 소품 18종과 가챠 캡슐·도구 5종(캡슐, 망치, 송곳, 작은 송풍기, 스프링 신발) (선물상자, 보석, 도넛, 피라미드, 행성, 수정, 별, 구름, 선인장, 나무, 버섯, 산호, 사탕, 막대사탕, 눈사람, 전나무, 비치볼, 문) 모델 스크립트 (결과: `blender/props/`, 색 슬롯 Prop_c0~c2는 게임에서 공간 색으로 물듦) |
@@ -71,6 +73,7 @@
 | `blender/mollang.glb` | 게임용 모델 (약 1.4MB, Y-up, 정면 +Z) |
 | `blender/renders/` | 정면, 3/4, 옆, 뒤 렌더 |
 | `web/src/character.js` | 툰 재질(펠트 결, 솜털 가장자리), 외곽선, 스프링 움직임 |
+| `web/src/select.js` | 시작할 때 캐릭터 고르는 화면 |
 | `web/src/main.js` | 뷰어 화면과 버튼 |
 | `web/src/play.js` | 의문의 공간: 집게 → 낙하 → 일어나기 → 두리번 → 터치로 이동·물건과 놀기, 기운 상자 깨기, 문 위 기운 칸, 자동 탐색 |
 | `web/src/sfx.js` | 에너지 효과음 합성 |
@@ -85,6 +88,11 @@ cd blender
 blender -b -P build_mollang.py -- .          # mollang.blend 다시 생성
 blender -b mollang.blend -P export_glb.py -- mollang.glb
 cp mollang.glb ../web/src/
+
+# 마시멜로
+blender -b -P build_marshmallow.py -- marshmallow
+blender -b marshmallow/marshmallow.blend -P export_glb.py -- marshmallow/marshmallow.glb
+cp marshmallow/marshmallow.glb ../web/src/
 
 # 해파리
 blender -b -P build_jelly.py -- jellyfish

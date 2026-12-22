@@ -489,7 +489,7 @@ async function start() {
   const flashEl = document.createElement('div');
   flashEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;background:#fffbe0;opacity:0;mix-blend-mode:screen';
   document.body.appendChild(flashEl);
-  let flash = 0;
+  let flash = 0, lastFlash = -9;
   function zap(kind, at, opts = {}) {
     const tpl = kind === 'bolt' ? boltTpl : arcTpl;
     const m = tpl[Math.floor(Math.random() * tpl.length)].clone(true);
@@ -514,7 +514,7 @@ async function start() {
       z.m.visible = z.life > 0 && (Math.random() < 0.8); // 지직지직 깜박임
       if (z.life <= 0) { scene.remove(z.m); zaps.splice(i, 1); }
     }
-    flash = Math.max(0, flash - dt * 5);
+    flash = Math.max(0, flash - dt * 0.9);
     flashEl.style.opacity = flash.toFixed(3);
   }
   // 번개 기운이 회오리칠 때: 공간 곳곳에 내리치고, 몰랑이와 공 사이로 전기가 뻗침
@@ -528,7 +528,7 @@ async function start() {
       const a = Math.random() * 6.28, d = 1.2 + Math.sqrt(Math.random()) * (R - 1.2);
       const at = new THREE.Vector3(Math.cos(a) * d, 0, Math.sin(a) * d);
       zap('bolt', at);
-      flash = Math.min(0.55, flash + 0.35 * strength);
+      if (clock - lastFlash > 0.7) { flash = Math.min(0.16, flash + 0.12 * strength); lastFlash = clock; }
       sfx.zap(0.6 + Math.random() * 0.4);
       vShake = Math.max(vShake, 0.08 * strength);
       // 맞은 자리 근처 공이 펄쩍

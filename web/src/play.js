@@ -2679,7 +2679,7 @@ async function start() {
           if (d > 2.4 || d < 1e-3 || (dx * fw.x + dz * fw.y) / d < 0.35) continue;
           const sp = 7 + Math.random() * 3; b.vx = dx / d * sp; b.vz = dz / d * sp; b.vy = 3 + Math.random() * 2.5; n++;
         }
-        sfx.bonk(1, 0.12); sfx.thud(0.5); chara.poke(0.8); vShake = 0.14;
+        sfx.bonk(1, 0.12); sfx.thud(0.5); chara.poke(0.8); // 화면은 흔들지 않음
         say(n ? (n > 6 ? `따악!! 홈런! 공 ${n}개가 날아간다~` : `따악! ${n}개 날렸다!`) : '휘익… 헛스윙!');
       }
       if (pt > 1.25) { ex.fwdR = ex.armR = ex.fwdL = ex.armL = 0; ex.tilt = 0; ex.headYaw = 0; phase = 'play'; pt = 0; lastInput = t; useCharge('bat', t); }
@@ -2765,7 +2765,7 @@ async function start() {
         }
         for (const c of env.cubes) {
           if (c.broken || c.float) continue;
-          if (Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z) < 0.6) { dashHit = true; vShake = 0.15; breakCubeNow(c, '쾅!! 헤딩 한 방에 와장창!'); break; }
+          if (Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z) < 0.6) { dashHit = true; breakCubeNow(c, '쾅!! 헤딩 한 방에 와장창!'); break; }
         }
         const rr = Math.hypot(pos.x, pos.z); if (rr > FLOOR_R - 0.6) { pos.x *= (FLOOR_R - 0.6) / rr; pos.z *= (FLOOR_R - 0.6) / rr; dashHit = true; say('끼익— 멈춤!'); }
         if (pushFromProps(pos, 0.3)) { dashHit = true; chara.poke(1); say('쿵! 앗, 부딪혔다'); }
@@ -3166,7 +3166,7 @@ async function start() {
     // 스포츠 공: 송곳이 나오는 단계부터 한두 개. 진짜처럼 생겼고 속에 스페셜 가챠가 숨어 있음 (오뚝이처럼)
     if (stage.tools.includes('awl')) {
       const n = level >= 3 && r() < 0.5 ? 2 : 1;
-      const sports = Object.keys(SPORT).sort(() => r() - 0.5).slice(0, n);
+      const sports = window.__forceSport ? [window.__forceSport] : Object.keys(SPORT).sort(() => r() - 0.5).slice(0, n);
       const pool = env.balls.filter((b) => !b.pour && !b.cap && Math.hypot(b.mesh.position.x - env.door.position.x, b.mesh.position.z - env.door.position.z) > 2.2 && Math.hypot(b.mesh.position.x, b.mesh.position.z) < FLOOR_R - 1.0)
         .filter((b) => env.balls.filter((o) => o.cap).every((o) => o.mesh.position.distanceTo(b.mesh.position) > 2.0)).sort(() => r() - 0.5);
       for (const sp of sports) {
@@ -4402,6 +4402,7 @@ async function start() {
   };
   window.__dbg.brk = (i) => startBreak(env.cubes[i]);
   window.__dbg.pop = (b) => popBall(b);
+  window.__dbg.shake = () => vShake;
   window.__dbg.got = (i) => { const c = env.cubes[i]; c.broken = true; gotCube(c); };
   window.__dbg.pick = () => { const f = floorItems[0]; if (f) { f.dropping = false; pickUp(f); } return !!f; };
   window.__dbg.surp = (k, off = 1.2) => { const c = env.cubes.find((c) => c.empty && c.surprise === k); if (!c) return 'none'; pos.x = c.g.position.x + off; pos.z = c.g.position.z; yaw = -Math.PI / 2; shatter(c); c.broken = true; gotCube(c); return 'ok'; };

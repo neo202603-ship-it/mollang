@@ -13,6 +13,7 @@ export const VOICES = {
   leaf: { wave: 'sine', base: 440.0, scale: 'major', sweep: 900, sparkle: 0.1 },
   diamond: { wave: 'sawtooth', base: 329.63, scale: 'minor', sweep: 1500, sparkle: 0.08 },
   bolt: { wave: 'square', base: 246.94, scale: 'minor', sweep: 3200, sparkle: 0.035 },
+  wind: { wave: 'sine', base: 349.23, scale: 'major', sweep: 1400, sparkle: 0.06, bubbly: true },
 };
 
 export function createSfx() {
@@ -230,6 +231,12 @@ export function createSfx() {
       noise({ dur: 0.25, vol: 0.12, from: 2500, to: 900, q: 0.8, attack: 0.01 });
     },
     // 파티 피리: 뿌우우~ 하고 김빠지게
+    // 바람 기운: 휘이잉 하고 지나가는 바람 소리
+    whoosh(v = 1) {
+      if (!ensure()) return;
+      noise({ dur: 1.1, vol: 0.09 * v, from: 300, to: 1400, q: 0.7, attack: 0.35 });
+      noise({ at: 0.3, dur: 0.9, vol: 0.06 * v, from: 1600, to: 500, q: 1.2, attack: 0.25 });
+    },
     // 구슬공기총: 퐁! 하고 짧게 공기 빠지는 소리
     gun() {
       if (!ensure()) return;

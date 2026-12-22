@@ -790,13 +790,66 @@ async function start() {
     if (k === 'r') drop();
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-  // 화면 버튼: 누르는 동안 멀리 보기
+  // 화면 버튼: X Y Z 축 표시(3D 툴처럼). 누른 채 끌면 회전, 두 손가락 벌리기/오므리기(PC는 휠)로 확대·축소, 떼면 원래 화면으로
   const peekBtn = document.querySelector('#peek');
+  const gz = { on: false, az: 0, el: 0.5, dist: 8, center: new THREE.Vector3(), pts: new Map(), pinch0: 0, dist0: 8, cv: null };
   if (peekBtn) {
-    const on = (e) => { e.preventDefault(); keys.add('z'); sfx.unlock(); peekBtn.classList.add('on'); };
-    const off = () => { keys.delete('z'); peekBtn.classList.remove('on'); };
-    peekBtn.addEventListener('pointerdown', on);
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) peekBtn.addEventListener(ev, off);
+    peekBtn.textContent = '';
+    peekBtn.setAttribute('aria-label', '누른 채 끌면 돌려 보기, 두 손가락으로 확대·축소');
+    Object.assign(peekBtn.style, { padding: '0', width: '76px', height: '76px', borderRadius: '50%' });
+    const cv = document.createElement('canvas'); cv.width = cv.height = 152;
+    Object.assign(cv.style, { width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
+    peekBtn.appendChild(cv); gz.cv = cv;
+    const pinchLen = () => { const a = [...gz.pts.values()]; return a.length < 2 ? 0 : Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
+    const start = (e) => {
+      e.preventDefault(); sfx.unlock();
+      if (!gz.on) {
+        gz.on = true; peekBtn.classList.add('on');
+        gz.center.copy(camLook);
+        const d = camera.position.clone().sub(gz.center); gz.dist = d.length();
+        gz.az = Math.atan2(d.x, d.z); gz.el = Math.asin(THREE.MathUtils.clamp(d.y / gz.dist, -1, 1));
+      }
+      gz.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (gz.pts.size === 2) { gz.pinch0 = pinchLen(); gz.dist0 = gz.dist; }
+    };
+    peekBtn.addEventListener('pointerdown', (e) => { peekBtn.setPointerCapture && peekBtn.setPointerCapture(e.pointerId); start(e); });
+    // 둘러보는 동안 다른 손가락은 화면 이동이 아니라 확대·축소에 씀
+    canvas.addEventListener('pointerdown', (e) => { if (gz.on) { e.stopImmediatePropagation(); start(e); } }, true);
+    window.addEventListener('pointermove', (e) => {
+      const p = gz.pts.get(e.pointerId); if (!p || !gz.on) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+      if (gz.pts.size >= 2) { const l = pinchLen(); if (gz.pinch0 > 0 && l > 0) gz.dist = THREE.MathUtils.clamp(gz.dist0 * gz.pinch0 / l, 2.5, 24); }
+      else { gz.az -= dx * 0.012; gz.el = THREE.MathUtils.clamp(gz.el + dy * 0.008, 0.06, 1.48); }
+    }, true);
+    const end = (e) => {
+      if (!gz.pts.delete(e.pointerId)) return;
+      if (gz.pts.size === 1) { gz.pinch0 = 0; }
+      if (gz.pts.size === 0) { gz.on = false; peekBtn.classList.remove('on'); }
+    };
+    window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true);
+    window.addEventListener('wheel', (e) => { if (!gz.on) return; e.preventDefault(); gz.dist = THREE.MathUtils.clamp(gz.dist * Math.exp(e.deltaY * 0.0015), 2.5, 24); }, { passive: false });
+  }
+  // X Y Z 축 그림: 지금 카메라 방향대로 돌아감
+  const gzAxes = [[new THREE.Vector3(1, 0, 0), '#ff6b7d', 'X'], [new THREE.Vector3(0, 1, 0), '#7ee08a', 'Y'], [new THREE.Vector3(0, 0, 1), '#6fa8ff', 'Z']];
+  const gzQ = new THREE.Quaternion();
+  function drawGizmo() {
+    if (!gz.cv) return;
+    const g = gz.cv.getContext('2d'), W = gz.cv.width, c = W / 2, R = W * 0.33;
+    g.clearRect(0, 0, W, W);
+    gzQ.copy(camera.quaternion).invert();
+    const list = [];
+    for (const [v, col, lab] of gzAxes) {
+      const a = v.clone().applyQuaternion(gzQ), b = a.clone().negate();
+      list.push({ p: a, col, lab, pos: true }, { p: b, col, lab, pos: false });
+    }
+    list.sort((u, v) => u.p.z - v.p.z);
+    for (const it of list) {
+      const x = c + it.p.x * R, y = c - it.p.y * R;
+      if (it.pos) { g.strokeStyle = it.col; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(c, c); g.lineTo(x, y); g.stroke(); }
+      g.fillStyle = it.pos ? it.col : it.col + '66';
+      g.beginPath(); g.arc(x, y, it.pos ? 17 : 11, 0, Math.PI * 2); g.fill();
+      if (it.pos) { g.fillStyle = '#1b1530'; g.font = 'bold 22px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(it.lab, x, y + 1); }
+    }
   }
   // 마우스로 몰랑이 누르기: 꾹 눌리고 → 계속 누르면 밀리다가 → 꽈당 넘어짐
   let pressing = false, knocked = false, pressPart = 'body', hopY = 0, hopV = 0;
@@ -1469,19 +1522,22 @@ async function start() {
           sfx.fallAway(b.r);
         }
       }
-      // 캡슐이 든 공: 가끔 덜컹 들썩이며 속에 뭔가 있다고 알려 줌
-      if (b.cap) {
-        b.rt -= dt;
-        if (b.rt < 0) {
-          b.rt = 4 + Math.random() * 2.5;
-          b.vy = Math.max(b.vy || 0, 1.1);
-          const dd = Math.hypot(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z);
-          if (dd < 3.5) sfx.capRattle(1 - dd / 3.5 * 0.7); // 멀수록 더 작게
-          if (dd < 2.2 && !b.said) { b.said = true; say(inv.includes('awl') ? '덜그럭…? 저 공 안에 뭔가 들었어!' : '덜그럭…? 저 공 안에 뭔가 있는데, 터뜨릴 게 없네'); }
-        }
+      // 캡슐이 든 공: 오뚝이. 밀리면 기우뚱 밀려났다가 흔들흔들 제자리로 돌아옴
+      if (b.cap && !b.falling) {
+        if (!b.home) { b.home = { x: b.mesh.position.x, z: b.mesh.position.z }; b.tx = 0; b.tz = 0; b.tvx = 0; b.tvz = 0; }
+        const ox = b.mesh.position.x - b.home.x, oz = b.mesh.position.z - b.home.z;
+        b.vx -= ox * 24 * dt; b.vz -= oz * 24 * dt;          // 제자리로 끌어당김
+        const dmp = Math.exp(-dt * 2.4); b.vx *= dmp; b.vz *= dmp; // 몇 번 흔들리다 멈춤
+        // 기울기: 밀린 쪽으로 기우뚱 → 스프링처럼 반대로 넘어갔다 돌아옴
+        const wantX = THREE.MathUtils.clamp(oz * 1.4 + b.vz * 0.12, -0.7, 0.7), wantZ = THREE.MathUtils.clamp(-ox * 1.4 - b.vx * 0.12, -0.7, 0.7);
+        b.tvx += ((wantX - b.tx) * 60 - b.tvx * 5) * dt; b.tvz += ((wantZ - b.tz) * 60 - b.tvz * 5) * dt;
+        b.tx += b.tvx * dt; b.tz += b.tvz * dt;
+        b.mesh.rotation.set(b.tx, 0, b.tz);
+        const dd = Math.hypot(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z);
+        if (dd < 2.2 && !b.said && Math.hypot(ox, oz) > 0.15) { b.said = true; say(inv.includes('awl') ? '어? 오뚝이처럼 다시 돌아오네… 속에 뭔가 묵직한 게 들었어!' : '오뚝이처럼 돌아오는 공… 속에 뭔가 있는데, 터뜨릴 게 없네'); }
       }
       // 구르는 회전: 이동 방향에 수직인 축으로 거리/반지름 만큼
-      if (sp > 1e-3) {
+      if (sp > 1e-3 && !b.cap) {
         axis.set(b.vz, 0, -b.vx).normalize();
         qr.setFromAxisAngle(axis, (sp * dt) / b.r);
         b.mesh.quaternion.premultiply(qr);
@@ -2699,7 +2755,7 @@ async function start() {
         if (capBall) {
           equip('awl'); awlSpree = 0;
           setGoal({ kind: 'ball', ball: capBall });
-          say(capBall.said ? '덜그럭거리던 공! 송곳으로 터뜨려 보자' : '저 큰 공… 속에 뭔가 든 것 같아! 송곳으로 콕');
+          say(capBall.said ? '그 오뚝이 공! 송곳으로 터뜨려 보자' : '저 큰 공… 속에 뭔가 든 것 같아! 송곳으로 콕');
           capBall.said = true;
         } else if (autoDemo.length && !goal) {
           // 새로 얻은 도구를 한 번 써 보기
@@ -3425,7 +3481,7 @@ async function start() {
     // 스프링으로 높이 뛰면 시선도 따라 올라감
     if (springModel && hopY > 0.3) { look.y += (hopY - 0.3) * 0.35; }
     // 줌 아웃 중엔 안개를 옅게 해서 멀리서도 또렷하게
-    const fogWant = env.theme.fog * (peek || doorCam ? 0.45 : 0.7);
+    const fogWant = env.theme.fog * (peek || doorCam || gz.on ? 0.45 : 0.7);
     scene.fog.density += (fogWant - scene.fog.density) * (1 - Math.exp(-dt * 3));
     // 카메라와 몰랑이 사이를 가리는 공은 반투명하게
     {
@@ -3481,9 +3537,16 @@ async function start() {
         m.scale.setScalar(m.userData.s0 * Math.max(m.userData.vis, 0.001));
       }
     }
+    if (gz.on) { // 축 버튼으로 둘러보기: 손가락을 따라 바로 돌고, 떼면 아래의 보통 따라가기로 부드럽게 원래 자리로
+      const ce = Math.cos(gz.el);
+      want = gz.center.clone().add(new THREE.Vector3(Math.sin(gz.az) * ce, Math.sin(gz.el), Math.cos(gz.az) * ce).multiplyScalar(gz.dist));
+      camera.position.lerp(want, 1 - Math.exp(-dt * 14)); camLook.copy(gz.center); camSnap = false;
+    } else {
     camera.position.lerp(want, 1 - Math.exp(-dt * (camSnap ? 6 : laserAim ? 3.5 : 2.2))); camSnap = false; // 레이저 땐 조금 빨리, 그래도 부드럽게
     camLook.lerp(look, 1 - Math.exp(-dt * 3.5));
+    }
     camera.lookAt(camLook);
+    drawGizmo();
     if (vShake > 0) { camera.position.x += (Math.random() - 0.5) * vShake; camera.position.y += (Math.random() - 0.5) * vShake; }
   }
 

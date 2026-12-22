@@ -792,7 +792,15 @@ async function start() {
   const sfx = createSfx();
   const unlockAudio = () => sfx.unlock();
   window.addEventListener('pointerdown', unlockAudio);
-  document.querySelector('#sound').addEventListener('change', (e) => { sfx.setMuted(!e.target.checked); sfx.unlock(); });
+  // 소리 켜기/끄기: 설정의 체크 상자와 배속 옆 버튼이 같은 값을 씀 (다음에 열어도 기억)
+  const soundBox = document.querySelector('#sound'), soundQ = document.querySelector('#soundq');
+  function setSound(on) {
+    sfx.setMuted(!on); soundBox.checked = on; localStorage.setItem('mollang-sound', on ? '1' : '0');
+    if (soundQ) { soundQ.textContent = on ? '🔊' : '🔇'; soundQ.setAttribute('aria-pressed', String(on)); soundQ.setAttribute('aria-label', on ? '소리 끄기' : '소리 켜기'); }
+  }
+  soundBox.addEventListener('change', (e) => { setSound(e.target.checked); sfx.unlock(); });
+  if (soundQ) soundQ.addEventListener('click', (e) => { e.currentTarget.blur(); setSound(!soundBox.checked); sfx.unlock(); });
+  setSound(localStorage.getItem('mollang-sound') !== '0');
 
   // ── 입력
   const keys = new Set();
@@ -847,7 +855,7 @@ async function start() {
       if (gz.pts.size === 0) { gz.on = false; peekBtn.classList.remove('on'); }
     };
     window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true);
-    window.addEventListener('wheel', (e) => { if (!gz.on) return; e.preventDefault(); gz.dist = THREE.MathUtils.clamp(gz.dist * Math.exp(e.deltaY * 0.0015), 2.5, 24); }, { passive: false });
+    window.addEventListener('wheel', (e) => { if (!gz.on) return; e.stopImmediatePropagation(); e.preventDefault(); gz.dist = THREE.MathUtils.clamp(gz.dist * Math.exp(e.deltaY * 0.0015), 2.5, 24); }, { passive: false });
   }
   // X Y Z 축 그림: 지금 카메라 방향대로 돌아감
   const gzAxes = [[new THREE.Vector3(1, 0, 0), '#ff6b7d', 'X'], [new THREE.Vector3(0, 1, 0), '#7ee08a', 'Y'], [new THREE.Vector3(0, 0, 1), '#6fa8ff', 'Z']];
@@ -904,6 +912,31 @@ async function start() {
     return true;
   }
   function endPress() { pressing = false; }
+  // ── 확대·축소: 마우스 휠, 트랙패드(두 손가락 스크롤·벌리기), 화면을 두 손가락으로 벌리기/오므리기
+  let userZoom = THREE.MathUtils.clamp(Number(localStorage.getItem("mollang-zoom")) || 1, 0.6, 2.2);
+  const setZoom = (z) => { userZoom = THREE.MathUtils.clamp(z, 0.6, 2.2); localStorage.setItem('mollang-zoom', userZoom.toFixed(3)); };
+  window.__dbg.zoom = (z) => { if (z != null) setZoom(z); return userZoom; };
+  canvas.addEventListener('wheel', (e) => {
+    if (gz.on) return;
+    e.preventDefault();
+    const k = e.ctrlKey ? 0.01 : 0.0015; // 트랙패드 벌리기는 ctrl+휠로 들어옴
+    setZoom(userZoom * Math.exp(e.deltaY * k));
+  }, { passive: false });
+  const touches = new Map(); let pinch0 = 0, zoom0 = 1;
+  const pinchLen2 = () => { const a = [...touches.values()]; return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (gz.on || e.pointerType === 'mouse') return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { pinch0 = pinchLen2(); zoom0 = userZoom; endPress(); e.stopImmediatePropagation(); } // 두 번째 손가락: 톡으로 치지 않음
+  }, true);
+  canvas.addEventListener('pointermove', (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2 && pinch0 > 0) { setZoom(zoom0 * pinch0 / Math.max(20, pinchLen2())); e.stopImmediatePropagation(); }
+  }, true);
+  const tEnd = (e) => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = 0; };
+  canvas.addEventListener('pointerup', tEnd, true); canvas.addEventListener('pointercancel', tEnd, true);
+  canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', (e) => {
     const r = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -3986,6 +4019,8 @@ async function start() {
       want = gz.center.clone().add(new THREE.Vector3(Math.sin(gz.az) * ce, Math.sin(gz.el), Math.cos(gz.az) * ce).multiplyScalar(gz.dist));
       camera.position.lerp(want, 1 - Math.exp(-dt * 14)); camLook.copy(gz.center); camSnap = false;
     } else {
+    // 휠·두 손가락으로 맞춘 확대·축소: 바라보는 곳을 기준으로 거리만 바꿈 (맞춘 크기는 그대로 유지)
+    if (userZoom !== 1) want = look.clone().add(want.clone().sub(look).multiplyScalar(userZoom));
     camera.position.lerp(want, 1 - Math.exp(-dt * (camSnap ? 6 : laserAim ? 3.5 : 2.2))); camSnap = false; // 레이저 땐 조금 빨리, 그래도 부드럽게
     camLook.lerp(look, 1 - Math.exp(-dt * 3.5));
     }

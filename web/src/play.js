@@ -2102,7 +2102,7 @@ async function start() {
       if (best) return { cube: best, left: 1 };
     }
     if (cubesOnly) return null;
-    const b = pickGunTarget(null);
+    const b = pickGunTarget(null, true);
     return b ? { ball: b, left: 1 } : null;
   }
   // 총구에서 과녁까지 사이에 가장 먼저 닿는 것 (광선은 뚫고 지나가지 않음)
@@ -2115,7 +2115,7 @@ async function start() {
       const th = tc - Math.sqrt(r * r - d2);
       if (th > 0.05 && th < bt) { bt = th; best = { obj, pt: from.clone().addScaledVector(dir, th) }; }
     };
-    for (const b of env.balls) if (b !== skip && !b.falling && !b.held && !b.cap) test(b.mesh.position, b.r, b); // 캡슐 든 공은 레이저가 지나감 (송곳으로만 터짐)
+    for (const b of env.balls) if (b !== skip && !b.falling && !b.held) test(b.mesh.position, b.r, b);
     for (const c of env.cubes) if (c !== skip && !c.broken && !c.sky) test(c.g.position, 0.32, c);
     for (const m of solidProps()) { const c = propCol(m); test(new THREE.Vector3(m.position.x, Math.min(c.h * 0.5, 0.7), m.position.z), c.r, { prop: m }); }
     return best;
@@ -2186,11 +2186,11 @@ async function start() {
     aimSprite.material.opacity = Math.min(1, 0.3 + k * 1.2);
     aimSprite.material.rotation = k * 2.2;
   }
-  function pickGunTarget(prev) {
+  function pickGunTarget(prev, laser = false) {
     const fx0 = Math.sin(yaw), fz0 = Math.cos(yaw);
     let best = null, bs = 1e9;
     for (const b of env.balls) {
-      if (b.held || b.falling || b.cap) continue; // 캡슐 든 공은 송곳으로만 터뜨림 (총·레이저로는 안 노림)
+      if (b.held || b.falling || (b.cap && !laser)) continue; // 캡슐 든 공: 구슬총은 안 됨, 레이저는 어떤 공이든 터뜨림
       const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z, d = Math.hypot(dx, dz);
       if (d > 6 || d < b.r + 0.45) continue;
       if (propBetween(pos, b.mesh.position)) continue; // 장식물 뒤에 숨은 공은 못 맞힘
@@ -2649,7 +2649,7 @@ async function start() {
           const b = blk.obj;
           b.mesh.position.x += (Math.random() - 0.5) * 0.02; b.mesh.position.z += (Math.random() - 0.5) * 0.02;
           laserPending = { tp: blk.pt, left: 1, dt };
-          if (!b.cap && damage(b, ATK.laser * dt, true)) { popBall(b, { noKick: true }); if (clock - lastFallSay > 1.5) { lastFallSay = clock; say('앞을 막던 공이 펑!'); } }
+          if (damage(b, ATK.laser * dt, true)) { popBall(b, { noKick: true }); if (clock - lastFallSay > 1.5) { lastFallSay = clock; say('앞을 막던 공이 펑!'); } }
           return;
         }
         laserAcc += ATK.laser * dt;

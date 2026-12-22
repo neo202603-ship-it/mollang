@@ -175,9 +175,9 @@ async function start() {
     group.add(beam);
 
     // 문: 공간마다 다른 자리, 가운데를 바라봄
-    const doorAngle = rand() * Math.PI * 2;
+    // 문: 화면 가운데(정면 안쪽)에 고정
     const door = new THREE.Group();
-    door.position.set(Math.cos(doorAngle) * 4.2, 0, Math.sin(doorAngle) * 4.2);
+    door.position.set(0, 0, -4.3);
     door.lookAt(0, 0, 0);
     door.scale.setScalar(1.6); // 몰랑이 머리가 넉넉히 들어가는 크기
     // Blender로 만든 문(문틀, 문지방, 문짝, 손잡이, 창)을 공간 색으로 물들여 씀
@@ -194,6 +194,24 @@ async function start() {
     const doorBeam = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 3.5), glowMat(th.doorGlow, 0));
     doorBeam.position.set(0, 1.4, 0.3);
     door.add(doorBeam);
+    // 문 위의 기운 칸 5개: 기운을 받을 때마다 하나씩 그 색으로 채워짐
+    const plateMat = chara.makeToon(th.frame);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.34, 0.1), plateMat);
+    plate.position.set(0, 2.0, 0);
+    chara.addOutline(plate);
+    door.add(plate);
+    const sockets = [];
+    for (let i = 0; i < 5; i++) {
+      const hole = new THREE.Mesh(new THREE.SphereGeometry(0.105, 20, 14), new THREE.MeshBasicMaterial({ color: '#1a1426' }));
+      hole.scale.z = 0.5;
+      hole.position.set((i - 2) * 0.25, 2.0, 0.055);
+      door.add(hole);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      glow.scale.setScalar(0.6);
+      glow.position.set((i - 2) * 0.25, 2.0, 0.12);
+      door.add(glow);
+      sockets.push({ hole, glow, pop: 1 });
+    }
     group.add(door);
 
     // 소품
@@ -202,6 +220,7 @@ async function start() {
     for (let i = 0; i < count; i++) {
       const kind = th.shapes[i % th.shapes.length];
       const m = makeProp(kind, th.colors, chara, rand, assets);
+      m.userData.kind = kind;
       let a, r, tries = 0;
       do {
         a = rand() * Math.PI * 2;
@@ -238,23 +257,32 @@ async function start() {
 
     // 바닥에 뒹구는 공 (줄무늬 비치볼)
     const balls = [];
-    const ballCount = 5 + Math.floor(rand() * 3);
-    for (let i = 0; i < ballCount; i++) {
-      const r = 0.16 + rand() * 0.12;
+    // 크기가 제각각인 공이 바닥의 1/3쯤을 덮도록 (그 사이에 기운 상자가 숨어 있음)
+    const AREA_GOAL = (Math.PI * FLOOR_R * FLOOR_R) / 3;
+    let area = 0;
+    for (let i = 0; area < AREA_GOAL && i < 140 && balls.length < 95; i++) {
+      const u = rand();
+      const r = u < 0.45 ? 0.14 + rand() * 0.14 : u < 0.85 ? 0.28 + rand() * 0.16 : 0.44 + rand() * 0.16;
       // Blender 비치볼(반지름 0.25)을 크기에 맞춰 줄이고 공간 색으로 물들임
       const mesh = fromTemplate('ball', [th.colors[i % th.colors.length], th.colors[(i + 1) % th.colors.length]], () => 0);
       mesh.scale.setScalar(r / 0.25);
       mesh.position.y = r;
-      let x, z;
-      do { const a = rand() * Math.PI * 2, d = 1.4 + rand() * 3.6; x = Math.cos(a) * d; z = Math.sin(a) * d; }
-      while (Math.hypot(x - door.position.x, z - door.position.z) < 1.0);
+      let x, z, ok = false;
+      for (let tries = 0; tries < 30 && !ok; tries++) {
+        const a = rand() * Math.PI * 2, d = 1.0 + Math.sqrt(rand()) * (FLOOR_R - 1.0 - r - 0.1);
+        x = Math.cos(a) * d; z = Math.sin(a) * d;
+        ok = Math.hypot(x - door.position.x, z - (door.position.z + 1.0)) > 1.4 + r // 문 앞은 비워 둠
+          && balls.every((o) => Math.hypot(o.mesh.position.x - x, o.mesh.position.z - z) > o.r + r + 0.04);
+      }
+      if (!ok) continue;
+      area += Math.PI * r * r;
       mesh.position.set(x, r, z);
       mesh.quaternion.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
       group.add(mesh);
       balls.push({ mesh, r, vx: 0, vz: 0, y: 0, vy: 0, cool: 0 });
     }
 
-    env = { group, theme: th, ring, door, doorGlow, doorBeam, hinge, floaters, dustGeo, dustMat, open: 0, balls };
+    env = { group, theme: th, ring, door, doorGlow, doorBeam, hinge, floaters, dustGeo, dustMat, open: 0, balls, sockets, cubes: [], shards: [] };
     return th;
   }
 
@@ -351,7 +379,7 @@ async function start() {
   orb.add(orbRing);
   orb.visible = false;
   scene.add(orb);
-  let orbEnergy = null, orbAppear = 0, energyIndex = 0, nextOrbAt = -1;
+  let orbEnergy = null, orbAppear = 0, energyIndex = 0, nextOrbAt = -1, fxPending = null;
 
   function spawnOrb() {
     orbEnergy = order[spawned++ % order.length];
@@ -436,6 +464,8 @@ async function start() {
     renderer.setSize(w, h, false);
     chara.setResolution(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
     camera.aspect = w / h;
+    // 휴대폰 세로 화면에서는 시야를 넓혀서 주변이 보이게
+    camera.fov = camera.aspect < 1 ? Math.min(38 + (1 - camera.aspect) * 34, 62) : 38;
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
@@ -463,6 +493,14 @@ async function start() {
     if (k === 'r') drop();
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  // 화면 버튼: 누르는 동안 멀리 보기
+  const peekBtn = document.querySelector('#peek');
+  if (peekBtn) {
+    const on = (e) => { e.preventDefault(); keys.add('z'); sfx.unlock(); peekBtn.classList.add('on'); };
+    const off = () => { keys.delete('z'); peekBtn.classList.remove('on'); };
+    peekBtn.addEventListener('pointerdown', on);
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) peekBtn.addEventListener(ev, off);
+  }
   // 마우스로 몰랑이 누르기: 꾹 눌리고 → 계속 누르면 밀리다가 → 꽈당 넘어짐
   let pressing = false, knocked = false, pressPart = 'body', hopY = 0, hopV = 0;
   // 누른 부위: 메시 이름으로 구분
@@ -504,8 +542,78 @@ async function start() {
     if (hit && startPress(partOf(hit.object.name))) {
       canvas.setPointerCapture(e.pointerId);
       canvas.style.cursor = 'grabbing';
+      return;
     }
+    if (!hit) tapWorld();
   });
+  // 공간을 톡: 공, 물건, 기운, 문, 바닥 순으로 찾아서 그쪽으로 감
+  function rootOf(o, list) { while (o && !list.includes(o)) o = o.parent; return o; }
+  function tapWorld() {
+    if (phase !== 'play' || !env) return;
+    const ballMeshes = env.balls.map((b) => b.mesh);
+    const cubeGroups = env.cubes.filter((c) => !c.broken).map((c) => c.g);
+    const cands = [...cubeGroups, ...ballMeshes, ...env.floaters, env.door];
+    const h = ray.intersectObjects(cands, true).find((x) => !x.object.userData.isOutline || true);
+    let g = null;
+    if (h) {
+      const r = rootOf(h.object, cands);
+      if (cubeGroups.includes(r)) g = { kind: 'cube', cube: env.cubes.find((c) => c.g === r) };
+      else if (ballMeshes.includes(r)) g = { kind: 'ball', ball: env.balls[ballMeshes.indexOf(r)] };
+      else if (r === env.door) g = { kind: 'door' };
+      else if (r === orb) g = { kind: 'orb' };
+      else if (r) g = { kind: 'prop', obj: r, name: r.userData.kind };
+    }
+    if (!g) {
+      const pt3 = new THREE.Vector3();
+      if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pt3)) return;
+      const rr = Math.hypot(pt3.x, pt3.z), maxR = FLOOR_R - 0.5;
+      if (rr > maxR) pt3.multiplyScalar(maxR / rr);
+      g = { kind: 'floor', x: pt3.x, z: pt3.z };
+    }
+    setGoal(g);
+  }
+  const tapMark = new THREE.Mesh(new THREE.RingGeometry(0.12, 0.18, 32),
+    new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false }));
+  tapMark.rotation.x = -Math.PI / 2;
+  let tapMarkT = 9;
+  let goal = null, ballAct = 0;
+  const PROP_LINE = {
+    box: '선물상자네? 뭐가 들었을까', ico: '반짝반짝 보석이다!', octa: '반짝이는 수정 조각이네', torus: '도넛…? 맛있겠다', pyramid: '계단 모양 피라미드네',
+    sphere: '고리 달린 행성이야!', crystal: '수정이 반짝반짝 빛나…', star: '별이 날 보고 웃고 있어!', cloud: '푹신한 구름이다~',
+    cactus: '선인장! 만지면 따끔하겠지?', tree: '나무다~ 그늘이 시원해', mushroom: '버섯이 날 보고 웃네?', coral: '산호가 살랑살랑',
+    candy: '사탕이다! 달콤해 보여', lolli: '막대사탕! 빙글빙글 무늬', snowman: '눈사람 친구 안녕!', pine: '전나무에 눈이 소복소복',
+    jelly: '해파리가 둥실둥실…',
+  };
+  const FLOOR_LINES = ['뭐할까?', '여긴 뭐가 있으려나…', '도착! 이제 뭐하지?', '흐음… 여기도 신기하다'];
+  function goalPoint() {
+    if (!goal) return null;
+    if (goal.kind === 'floor') return [goal.x, goal.z, 0.08];
+    if (goal.kind === 'ball') return [goal.ball.mesh.position.x, goal.ball.mesh.position.z, goal.ball.r + 0.32];
+    if (goal.kind === 'orb') return [orb.position.x, orb.position.z, 0.0];
+    if (goal.kind === 'cube') return [goal.cube.g.position.x, goal.cube.g.position.z, 0.55];
+    if (goal.kind === 'door') {
+      const dp = env.door.position, n = Math.hypot(dp.x, dp.z);
+      return [dp.x - (dp.x / n) * 1.2, dp.z - (dp.z / n) * 1.2, 0.1];
+    }
+    const o = goal.obj.position;
+    return [o.x, o.z, goal.obj.userData.grounded ? 0.75 : 0.5];
+  }
+  function setGoal(g) {
+    goal = { ...g, stage: 'look', t: 0 };
+    const [x, z] = goalPoint();
+    gaze({ x, z }, 0.7);
+    tapMark.position.set(g.kind === 'floor' ? g.x : x, 0.02, g.kind === 'floor' ? g.z : z);
+    tapMarkT = 0;
+    if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
+    lastInput = clock;
+    if (g.kind === 'floor') say('저기…?');
+    else if (g.kind === 'ball') say('공이다!');
+    else if (g.kind === 'prop') say('어? 저건…');
+    else if (g.kind === 'orb') say(`${orbEnergy.name}이다!`);
+    else if (g.kind === 'cube') say(g.cube.seen ? `${g.cube.e.name} 상자!` : '저 반짝이는 상자는…?');
+    else if (g.kind === 'door') say(env.open >= 1 ? '문이다!' : '문이네…?');
+    chara.poke(0.3);
+  }
   const release = () => { endPress(); canvas.style.cursor = ''; };
   canvas.addEventListener('pointerup', release);
   canvas.addEventListener('pointercancel', release);
@@ -536,12 +644,93 @@ async function start() {
   const bannerEl = document.querySelector('#banner');
   const fadeEl = document.querySelector('#fade');
   function updateHoles() {
-    [...holesEl.children].forEach((h, i) => {
+    if (holesEl) [...holesEl.children].forEach((h, i) => {
       const e = filled[i];
       h.classList.toggle('filled', !!e);
       h.style.setProperty('--c', e ? e.color : 'transparent');
-      h.title = e ? e.name : '빈 홀';
     });
+    env.sockets.forEach((sk, i) => {
+      const e = filled[i];
+      if (e && !sk.e) sk.pop = 0;
+      sk.e = e;
+      sk.hole.material.color.set(e ? new THREE.Color(e.color).lerp(new THREE.Color('#ffffff'), 0.35) : '#1a1426');
+      sk.glow.material.color.set(e ? e.color : '#ffffff');
+    });
+  }
+  // 기운 상자: 5개를 한꺼번에 흩어 둠. 찾아가서 두드려 깨면 기운을 받음
+  const cubeGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+  const crackGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.51, 0.51, 0.51));
+  function placeCubes(r) {
+    const C = env.cubes;
+    for (let i = 0; i < 5; i++) {
+      const e = order[i];
+      const g = new THREE.Group();
+      const glassMat = chara.makeToon(new THREE.Color(e.color).lerp(new THREE.Color('#ffffff'), 0.55));
+      glassMat.transparent = true; glassMat.opacity = 0.5; glassMat.depthWrite = false;
+      const glass = new THREE.Mesh(cubeGeo, glassMat);
+      glass.userData.shared = true; glassMat.userData = {};
+      chara.addOutline(glass);
+      g.add(glass);
+      const rim = new THREE.LineSegments(crackGeo, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.7 }));
+      rim.userData.shared = true;
+      g.add(rim);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(e.color).lerp(new THREE.Color('#ffffff'), 0.5), fog: false }));
+      g.add(core);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: e.color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      halo.scale.setScalar(0.7);
+      g.add(halo);
+      // 바닥에 빛나는 고리 + 위로 솟는 옅은 빛줄기 (멀리서도 찾을 수 있게)
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.44, 40), glowMat(e.color, 0.7));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = -0.21;
+      g.add(ring);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.26, 2.4, 16, 1, true), glowMat(e.color, 0.16));
+      beam.position.y = 1.0;
+      g.add(beam);
+      const bits = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 3), 3)), e.pointMat);
+      bits.userData.shared = true; bits.geometry.userData = {};
+      g.add(bits);
+      // 공 사이 빈자리에 둠
+      let x = 0, z = 0;
+      for (let tries = 0; tries < 60; tries++) {
+        const a = r() * Math.PI * 2, d = 1.6 + Math.sqrt(r()) * (FLOOR_R - 2.2);
+        x = Math.cos(a) * d; z = Math.sin(a) * d;
+        if (Math.hypot(x - env.door.position.x, z - env.door.position.z) < 1.8) continue;
+        if (C.some((c) => Math.hypot(c.g.position.x - x, c.g.position.z - z) < 1.6)) continue;
+        if (env.balls.some((b) => Math.hypot(b.mesh.position.x - x, b.mesh.position.z - z) < b.r + 0.38)) continue;
+        break;
+      }
+      g.position.set(x, 0.25, z);
+      g.rotation.y = r() * Math.PI;
+      env.group.add(g);
+      C.push({ g, glass, rim, core, halo, bits, e, hp: 3, shake: 0, broken: false, seen: false });
+    }
+  }
+  const cubesLeft = () => env.cubes.filter((c) => !c.broken);
+  function nearestCube() {
+    let best = null, bd = 1e9;
+    for (const c of env.cubes) if (!c.broken) { const d = Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z); if (d < bd) { bd = d; best = c; } }
+    return best;
+  }
+  let breaking = null;
+  function startBreak(c) {
+    if (!c || c.broken || phase !== 'play') return;
+    breaking = c; phase = 'breakCube'; pt = 0; goal = null;
+    chara.setState('idle');
+    say(c.seen ? `${c.e.name} 상자다! 깨 볼까?` : `이게 뭐지? 안에 ${c.e.name}이…!`);
+    c.seen = true;
+    qMark.visible = false; exMark.visible = true;
+    if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
+  }
+  function shatter(c) {
+    c.broken = true; c.g.visible = false;
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(c.e.color).lerp(new THREE.Color('#ffffff'), 0.6), transparent: true, opacity: 0.9 });
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(new THREE.TetrahedronGeometry(0.06 + Math.random() * 0.06), mat);
+      m.position.copy(c.g.position).add(new THREE.Vector3((Math.random() - 0.5) * 0.3, (Math.random() - 0.3) * 0.3, (Math.random() - 0.5) * 0.3));
+      const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 1.6;
+      env.group.add(m);
+      env.shards.push({ m, vx: Math.cos(a) * sp, vy: 2 + Math.random() * 2, vz: Math.sin(a) * sp, life: 1.4, spin: Math.random() * 10 });
+    }
   }
   function showBanner(text) {
     bannerEl.textContent = text;
@@ -553,6 +742,7 @@ async function start() {
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     const r = rng(level * 31 + 5);
     order = [...ENERGIES].sort(() => r() - 0.5); // 공간마다 기운 순서가 다름
+    placeCubes(r);
     updateHoles();
     levelEl.textContent = `공간 ${level + 1} · ${th.name}`;
     showBanner(`공간 ${level + 1} · ${th.name}`);
@@ -575,6 +765,7 @@ async function start() {
     const DOLL_R = 0.27;
     for (const b of B) {
       b.cool -= dt;
+      if (b.held) continue;
       // 몰랑이와 부딪힘 (바닥 가까이 있을 때만)
       if (pos.y < 0.35) {
         const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z;
@@ -586,7 +777,7 @@ async function start() {
           const push = Math.max(0, dvx * nx + dvz * nz);
           const rel = (b.vx - dvx) * nx + (b.vz - dvz) * nz;
           if (rel < 0) {
-            const kick = 1.1 + push * 1.6;
+            const kick = (1.1 + push * 1.6) * Math.min(1, (0.25 / b.r) ** 1.3);
             b.vx += nx * kick - rel * nx * 0.5;
             b.vz += nz * kick - rel * nz * 0.5;
             if (push > 0.4) b.vy = 1.2 + push * 0.6; // 통 튀어 오름
@@ -598,6 +789,7 @@ async function start() {
     // 공끼리
     for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
       const a = B[i], c = B[j];
+      if (a.held || c.held) continue;
       const dx = c.mesh.position.x - a.mesh.position.x, dz = c.mesh.position.z - a.mesh.position.z;
       const d = Math.hypot(dx, dz), min = a.r + c.r;
       if (d < min && d > 1e-4) {
@@ -614,6 +806,7 @@ async function start() {
       }
     }
     for (const b of B) {
+      if (b.held) continue;
       // 굴러가며 서서히 멈춤
       const sp = Math.hypot(b.vx, b.vz);
       const fr = Math.max(0, 1 - dt * 0.9);
@@ -626,6 +819,17 @@ async function start() {
         if (b.y < 0) { b.y = 0; b.vy = b.vy < -1 ? -b.vy * 0.45 : 0; }
       }
       b.mesh.position.y = b.r + b.y;
+      // 기운 상자에 부딪히면 튕김
+      for (const c of env.cubes) {
+        if (c.broken) continue;
+        const dx = b.mesh.position.x - c.g.position.x, dz = b.mesh.position.z - c.g.position.z, d = Math.hypot(dx, dz), min = b.r + 0.33;
+        if (d < min && d > 1e-4) {
+          const nx = dx / d, nz = dz / d;
+          b.mesh.position.x = c.g.position.x + nx * min; b.mesh.position.z = c.g.position.z + nz * min;
+          const vn = b.vx * nx + b.vz * nz;
+          if (vn < 0) { b.vx -= 1.6 * vn * nx; b.vz -= 1.6 * vn * nz; }
+        }
+      }
       // 바닥 가장자리에서 튕김
       const r = Math.hypot(b.mesh.position.x, b.mesh.position.z), maxR = FLOOR_R - b.r - 0.05;
       if (r > maxR) {
@@ -672,8 +876,83 @@ async function start() {
     revealUntil = clock + seconds;
   }
 
+  function dropHeld() {
+    const b = goal && goal.held;
+    if (!b) return;
+    b.held = false; b.y = Math.max(0, b.mesh.position.y - b.r); b.vy = 0;
+  }
+  // 도착해서 하는 행동
+  function actGoal(dt, t) {
+    const g = goal, k = g.t;
+    const face = (x, z) => { yaw += wrap(angTo(x, z) - yaw) * (1 - Math.exp(-dt * 8)); };
+    if (g.kind === 'floor') {
+      if (!g.said) { g.said = true; say(FLOOR_LINES[Math.floor(Math.random() * FLOOR_LINES.length)]); ex.headTilt = 0.2; chara.poke(0.5); }
+      if (k > 0.4 && k < 1.6) ex.headYaw = Math.sin((k - 0.4) * 4) * 0.6; // 두리번
+      if (k > 1.6) goal = null;
+    } else if (g.kind === 'prop') {
+      const o = g.obj.position; face(o.x, o.z);
+      if (!g.said) { g.said = true; say('이게 뭐지?'); qMark.visible = true; ex.headTilt = 0.25; }
+      if (k > 1.0 && !g.said2) {
+        g.said2 = true; qMark.visible = false;
+        say(PROP_LINE[g.name] || '신기하게 생겼다!');
+        chara.poke(g.name === 'cactus' ? 1.4 : 0.6);
+        if (g.name === 'cactus') sfx.part('tag'); else sfx.part('cheek');
+        if (g.obj.userData.grounded) ex.armR = 1.6; // 손 뻗어 만져 봄
+        else ex.armL = ex.armR = 2.2; // 손 뻗어 보기
+      }
+      if (k > 2.4) goal = null;
+    } else if (g.kind === 'door') {
+      const dp = env.door.position; face(dp.x, dp.z);
+      if (!g.said) { g.said = true; ex.armR = 1.4; say(filled.length >= 5 ? '곧 열릴 것 같아!' : `문 위 칸을 기운으로 다 채우면 열릴 것 같아 (${filled.length}/5)`); }
+      if (k > 1.8) goal = null;
+    } else if (g.kind === 'orb') {
+      goal = null; // 닿으면 기운 효과가 알아서 시작됨
+    } else if (g.kind === 'cube') {
+      const c = g.cube; goal = null; startBreak(c);
+    } else if (g.kind === 'ball') {
+      const b = g.ball, bp = b.mesh.position;
+      if (!g.mode) { g.mode = ballAct++ % 2 ? 'throw' : 'kick'; if (b.r > 0.42) g.mode = 'kick'; g.big = b.r > 0.42; }
+      const dir = new THREE.Vector3(bp.x - pos.x, 0, bp.z - pos.z);
+      if (dir.lengthSq() < 1e-6) dir.set(Math.sin(yaw), 0, Math.cos(yaw));
+      dir.normalize();
+      if (g.mode === 'kick') {
+        face(bp.x, bp.z);
+        if (!g.said) { g.said = true; say(g.big ? '으읏, 너무 커서 못 들겠다… 차 볼까?' : '차 볼까?'); }
+        if (k > 0.35 && k < 0.55) ex.kickR = -0.6; // 발 뒤로
+        if (k > 0.55 && !g.kicked) {
+          g.kicked = true; ex.kickR = 1.1; // 뻥!
+          const kk = Math.min(1, (0.3 / b.r) ** 1.2);
+          b.vx += dir.x * 3.4 * kk; b.vz += dir.z * 3.4 * kk; b.vy = 1.8 * kk;
+          sfx.bonk(1, b.r); chara.poke(0.8); say('뻥!');
+        }
+        if (k > 1.6) { say('와, 잘 굴러간다~'); goal = null; }
+      } else {
+        // 들어 올려서 → 던지기
+        if (!g.held && !g.thrown) { face(bp.x, bp.z); if (!g.said) { g.said = true; say('영차! 들어 볼까?'); } }
+        if (k > 0.4 && !g.held && !g.thrown) { g.held = b; b.held = true; b.vx = b.vz = b.vy = 0; chara.poke(0.6); }
+        if (g.held) {
+          const up = Math.min((k - 0.4) / 0.5, 1);
+          ex.armL = ex.armR = 2.7 * up;
+          const top = 1.35 + b.r;
+          bp.x += (pos.x - bp.x) * (1 - Math.exp(-dt * 10));
+          bp.z += (pos.z - bp.z) * (1 - Math.exp(-dt * 10));
+          bp.y += (pos.y + b.r + (top - b.r) * up - bp.y) * (1 - Math.exp(-dt * 10));
+          if (k > 1.0 && !g.said2) { g.said2 = true; say('던져 보자~'); }
+          if (k > 1.6) {
+            g.held = null; g.thrown = true; b.held = false;
+            const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+            b.vx = fwd.x * 3.0; b.vz = fwd.z * 3.0; b.vy = 3.2; b.y = bp.y - b.r;
+            bp.addScaledVector(fwd, 0.25);
+            ex.armL = ex.armR = 1.2; chara.poke(1.0); sfx.part('arm'); say('휙!');
+          }
+        }
+        if (g.thrown && k > 2.6) { say('멀리 날아갔다!'); goal = null; }
+      }
+    }
+  }
+
   function drop() {
-    knocked = false; pressing = false; ex.press = 0; pressPart = 'body'; hopY = 0; hopV = 0;
+    knocked = false; pressing = false; ex.press = 0; pressPart = 'body'; hopY = 0; hopV = 0; goal = null;
     startLevel();
     clawY = CLAW_START; clawOpen = 0;
     pos.set(0, clawY - pivotOffset(), 0);
@@ -765,26 +1044,47 @@ async function start() {
       if (pt > 1.1) {
         exMark.visible = false; phase = 'play'; pt = 0;
         document.body.classList.add('can-play');
-        say('W A S D 로 걸어 보세요');
-        nextOrbAt = t + 2.5;
+        say('기운 상자 5개가 흩어져 있어! 찾아보자');
         lastInput = t;
       }
     } else if (phase === 'play') {
       let ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
       let iz = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
-      if (ix || iz) lastInput = t;
+      if (ix || iz) { lastInput = t; if (goal) { if (goal.held) dropHeld(); goal = null; } }
+      // 톡 누른 곳으로: 돌아서서 확인 → 걸어감 → 도착해서 반응
+      if (goal) {
+        lastInput = t;
+        goal.t += dt;
+        if (goal.kind === 'orb' && !orb.visible) goal = null;
+        if (goal && goal.kind === 'cube' && goal.cube.broken) goal = null;
+      }
+      if (goal) {
+        const gp = goalPoint();
+        const [gx, gz, stop] = gp;
+        const dist = Math.hypot(gx - pos.x, gz - pos.z);
+        if (goal.stage === 'look') {
+          if (goal.t > 0.6) { goal.stage = dist <= stop + 0.05 ? 'act' : 'walk'; goal.t = 0; }
+        } else if (goal.stage === 'walk') {
+          ix = gx - pos.x; iz = gz - pos.z;
+          if (dist <= stop + 0.05 || goal.t > 12) { ix = iz = 0; goal.stage = 'act'; goal.t = 0; gaze({ x: gx, z: gz }, 0.4); }
+        } else if (goal.stage === 'act') {
+          actGoal(dt, t);
+        }
+      }
       // 3초 넘게 입력이 없으면 스스로 기운을 찾아감
-      const auto = !ix && !iz && t - lastInput > 3;
+      const auto = !goal && !ix && !iz && t - lastInput > 3;
       if (auto !== autoMode) {
         autoMode = auto;
         document.body.classList.toggle('auto', auto);
-        if (auto) say(orb.visible ? `${orbEnergy.name}을 찾아가 볼까?` : env.open >= 1 ? '열린 문으로 가 보자!' : '두리번… 기운이 어디 있지?');
-        else say('W A S D 로 걸어 보세요');
+        if (auto) { const c = nearestCube(); say(c ? (c.seen ? `${c.e.name} 상자를 깨러 가 볼까?` : '두리번… 기운 상자가 어디 있지?') : env.open >= 1 ? '열린 문으로 가 보자!' : '…'); }
+        else say('바닥이나 상자를 톡 눌러 보세요');
       }
       if (auto) {
-        if (orb.visible) {
-          const dx = orb.position.x - pos.x, dz = orb.position.z - pos.z;
+        const c = nearestCube();
+        if (c) {
+          const dx = c.g.position.x - pos.x, dz = c.g.position.z - pos.z;
           ix = dx; iz = dz; // 정규화는 아래에서
+          if (!c.seen && Math.hypot(dx, dz) < 2.2) { c.seen = true; say(`저기 ${c.e.name} 상자다!`); exMark.visible = true; setTimeout(() => (exMark.visible = false), 900); }
         } else if (env.open >= 1) {
           // 문 정면 앞에 먼저 선 다음 똑바로 들어감
           const dp = env.door.position, toC = new THREE.Vector3(-dp.x, 0, -dp.z).normalize();
@@ -817,7 +1117,7 @@ async function start() {
         d = Math.atan2(Math.sin(d), Math.cos(d));
         yaw += d * (1 - Math.exp(-dt * 10));
         const facing = Math.cos(d) > 0.3 ? 1 : 0.35; // 돌아서는 중엔 천천히
-        const speed = (autoMode && !orb.visible && env.open < 1 ? 0.5 : autoMode ? 0.95 : 1.15) * facing;
+        const speed = (goal ? 1.05 : autoMode ? 0.95 : 1.15) * facing;
         pos.x += (ix / len) * speed * dt;
         pos.z += (iz / len) * speed * dt;
         const r = Math.hypot(pos.x, pos.z), maxR = FLOOR_R - 0.5;
@@ -835,10 +1135,16 @@ async function start() {
         fadeEl.classList.add('on');
         if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
       }
-      // 기운에 닿으면 효과 시작
-      if (orb.visible && orbAppear > 0.6 && Math.hypot(orb.position.x - pos.x, orb.position.z - pos.z) < 0.5) {
-        fx = orbEnergy;
-        orb.visible = false;
+      // 기운 상자에 부딪히면 막히고, 닿은 채로 있으면 깨기 시작
+      for (const c of env.cubes) {
+        if (c.broken) continue;
+        const dx = pos.x - c.g.position.x, dz = pos.z - c.g.position.z, d = Math.hypot(dx, dz), min = 0.52;
+        if (d < min && d > 1e-4) { pos.x = c.g.position.x + (dx / d) * min; pos.z = c.g.position.z + (dz / d) * min; }
+        if (d < min + 0.06 && phase === 'play' && (!goal || goal.kind === 'cube')) startBreak(c);
+      }
+      // 상자를 다 깨서 나온 기운으로 효과 시작
+      if (fxPending) {
+        fx = fxPending; fxPending = null;
         swirlPts.material = fx.pointMat;
         burst.material.color.set(fx.color);
         tornado.material.color.set(fx.color);
@@ -991,6 +1297,25 @@ async function start() {
       if (pt > 0.25) pos.addScaledVector(pushDir, dt * 0.4 * Math.max(0, 1 - pt));
       if (pt > 0.8 && pt - dt <= 0.8) say('…어질어질');
       if (pt > 1.5) { ex.press = 0; phase = 'getup'; pt = 0; chara.setState('idle'); say('영차…'); }
+    } else if (phase === 'breakCube') {
+      const c = breaking, cp = c.g.position;
+      yaw += wrap(angTo(cp.x, cp.z) - yaw) * (1 - Math.exp(-dt * 8));
+      ex.headYaw *= 1 - Math.min(dt * 6, 1);
+      // 톡, 톡, 쨍그랑!
+      const hits = [0.55, 1.05, 1.55];
+      for (let i = 0; i < 3; i++) {
+        if (pt > hits[i] && pt - dt <= hits[i]) {
+          c.hp--; c.shake = 1; ex.armR = 2.0; chara.poke(0.5);
+          if (c.hp > 0) { sfx.bonk(0.7, 0.12); say(c.hp === 2 ? '톡!' : '톡톡!'); c.rim.material.opacity = 0.7 + (3 - c.hp) * 0.15; c.glass.material.opacity = 0.42 + (3 - c.hp) * 0.12; }
+          else { shatter(c); sfx.part('key'); sfx.thud(0.5); say('쨍그랑!'); }
+        }
+        if (pt > hits[i] - 0.25 && pt < hits[i]) ex.armR = 0.4; // 팔을 뒤로
+      }
+      if (pt > 1.95) {
+        fxPending = c.e; breaking = null;
+        phase = 'play'; pt = 0;
+        exMark.visible = false;
+      }
     } else if (phase === 'doorScene') {
       const dp = env.door.position, toC = new THREE.Vector3(-dp.x, 0, -dp.z).normalize();
       ex.headYaw *= 1 - Math.min(dt * 6, 1);
@@ -1058,13 +1383,40 @@ async function start() {
         filled.push(fx);
         updateHoles();
         sfx.fill(filled.length - 1, fx.shape);
-        if (filled.length >= 5) { say('뚝! …홀이 다 찼어!'); openAt = t + 1.0; }
-        else { say(`뚝! 기운 ${filled.length}/5`); nextOrbAt = t + 1.6; }
+        reveal(env.door.position, 1.8); // 문 위 칸이 채워지는 걸 보여 줌
+        if (filled.length >= 5) { say('뚝! …문 위 칸이 다 찼어!'); openAt = t + 1.6; }
+        else say(`뚝! 문 위 기운 칸 ${filled.length}/5`);
       }
     }
 
     // 다음 기운 등장
-    if (phase === 'play' && !orb.visible && nextOrbAt > 0 && t > nextOrbAt && spawned < 5) { nextOrbAt = -1; spawnOrb(); }
+    // 기운 상자와 조각, 문 위 칸 애니메이션
+    for (const c of env.cubes) {
+      if (c.broken) continue;
+      c.shake = Math.max(0, c.shake - dt * 4);
+      c.g.position.y = 0.25 + Math.sin(t * 2 + c.g.position.x) * 0.015;
+      c.g.rotation.z = Math.sin(t * 40) * 0.08 * c.shake;
+      c.halo.scale.setScalar(0.5 + Math.sin(t * 3 + c.g.position.z) * 0.08);
+      const ba = c.bits.geometry.attributes.position.array;
+      for (let i = 0; i < 6; i++) { const a = t * 1.6 + (i / 6) * Math.PI * 2; ba.set([Math.cos(a) * 0.12, Math.sin(t * 2.5 + i) * 0.1, Math.sin(a) * 0.12], i * 3); }
+      c.bits.geometry.attributes.position.needsUpdate = true;
+    }
+    for (let i = env.shards.length - 1; i >= 0; i--) {
+      const sh = env.shards[i];
+      sh.life -= dt; sh.vy -= 9 * dt;
+      sh.m.position.x += sh.vx * dt; sh.m.position.y = Math.max(0.03, sh.m.position.y + sh.vy * dt); sh.m.position.z += sh.vz * dt;
+      if (sh.m.position.y <= 0.03) { sh.vx *= 0.9; sh.vz *= 0.9; sh.vy = Math.abs(sh.vy) * 0.3; }
+      sh.m.rotation.x += sh.spin * dt; sh.m.rotation.y += sh.spin * dt;
+      sh.m.material.opacity = Math.min(0.9, sh.life * 1.5);
+      if (sh.life <= 0) { env.group.remove(sh.m); sh.m.geometry.dispose(); env.shards.splice(i, 1); }
+    }
+    for (const sk of env.sockets) {
+      sk.pop = Math.min(1, sk.pop + dt * 2.5);
+      const sc = sk.e ? easeOutBack(sk.pop) : 1;
+      sk.hole.scale.set(sc, sc, 0.5 * sc);
+      sk.glow.material.opacity = sk.e ? 0.75 + Math.sin(t * 3 + sk.hole.position.x * 5) * 0.2 : 0;
+      sk.glow.scale.setScalar(sk.e ? 0.45 + (1 - sk.pop) * 0.6 : 0.4);
+    }
     if (openAt > 0 && t > openAt && phase === 'play') {
       // 문 열리는 장면: 돌아서기 → 화면 전환 → 문 열림 → 걸어 들어가기 (조작 잠시 멈춤)
       openAt = -1; phase = 'doorScene'; pt = 0; reachedFront = false;
@@ -1136,6 +1488,11 @@ async function start() {
       hopV -= 14 * dt; hopY += hopV * dt;
       if (hopY <= 0) { hopY = 0; hopV = 0; chara.poke(0.7); sfx.thud(0.3); }
     }
+    // 톡 누른 자리 표시
+    tapMarkT += dt;
+    tapMark.material.opacity = Math.max(0, 0.9 - tapMarkT * 1.2);
+    tapMark.scale.setScalar(1 + tapMarkT * 1.5);
+    if (tapMark.parent !== scene) scene.add(tapMark);
     // 문 열림 애니메이션
     env.hinge.rotation.y = 1.9 * ease(env.open); // 안쪽(문 너머)으로 열림
     env.doorGlow.material.opacity = 0.15 + env.open * (0.75 + Math.sin(t * 2.4) * 0.1);
@@ -1182,6 +1539,27 @@ async function start() {
     // 줌 아웃 중엔 안개를 옅게 해서 멀리서도 또렷하게
     const fogWant = env.theme.fog * (t < revealUntil || peek || doorCam ? 0.45 : 1);
     scene.fog.density += (fogWant - scene.fog.density) * (1 - Math.exp(-dt * 3));
+    // 카메라와 몰랑이 사이를 가리는 공은 반투명하게
+    {
+      const head = new THREE.Vector3(pos.x, pos.y + 0.6, pos.z);
+      const seg = new THREE.Line3(camera.position, head), cp = new THREE.Vector3();
+      const camD = camera.position.distanceTo(head);
+      for (const b of env.balls) {
+        seg.closestPointToPoint(b.mesh.position, true, cp);
+        const block = cp.distanceTo(b.mesh.position) < b.r + 0.2 && camera.position.distanceTo(b.mesh.position) < camD - 0.2;
+        const want = block ? 0.28 : 1;
+        b.fade = b.fade ?? 1;
+        if (Math.abs(b.fade - want) < 0.01 && b.fadeSet === want) continue;
+        b.fade += (want - b.fade) * (1 - Math.exp(-dt * 8));
+        if (Math.abs(b.fade - want) < 0.01) b.fade = want;
+        b.fadeSet = b.fade;
+        b.mesh.traverse((o) => {
+          if (!o.isMesh) return;
+          if (o.userData.isOutline) { o.visible = b.fade > 0.9; return; }
+          o.material.transparent = b.fade < 1; o.material.opacity = b.fade; o.material.depthWrite = b.fade >= 1;
+        });
+      }
+    }
     // 문 장면에서는 카메라와 문 사이를 가리는 떠다니는 소품을 살짝 숨김
     {
       const seg = new THREE.Line3(camera.position, camLook), cp = new THREE.Vector3();
@@ -1212,8 +1590,11 @@ async function start() {
   window.addEventListener('keydown', (e) => { if (e.key.toLowerCase() === 'x') setSpeed(speed === 2 ? 1 : 2); });
   setSpeed(speed);
   window.__dbg.setSpeed = setSpeed;
-  window.__dbg.fillAll = () => { filled = order.slice(0, 5); spawned = 5; orb.visible = false; nextOrbAt = -1; updateHoles(); openAt = gameTime + 0.3; };
+  window.__dbg.fillAll = () => { filled = order.slice(0, 5); spawned = 5; env.cubes.forEach((c) => { c.broken = true; c.g.visible = false; }); updateHoles(); openAt = gameTime + 0.3; };
   window.__dbg.phase = () => phase;
+  window.__dbg.tap = (x, y) => { const r = canvas.getBoundingClientRect(); ndc.set((x / r.width) * 2 - 1, -(y / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); tapWorld(); return goal && goal.kind; };
+  window.__dbg.goal = () => goal && (goal.kind + ':' + goal.stage + (goal.mode ? ':' + goal.mode : ''));
+  window.__dbg.camera = camera;
   window.__dbg.press = (on, part) => (on ? startPress(part) : endPress());
 
   drop();

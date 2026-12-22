@@ -997,7 +997,7 @@ async function start() {
     if (goal.kind === 'floor') return [goal.x, goal.z, 0.08];
     if (goal.kind === 'ball') {
       const b = goal.ball, bp = b.mesh.position;
-      if (b.cap && goal.sp && Math.hypot(goal.sp.bx - bp.x, goal.sp.bz - bp.z) < 0.5) return [goal.sp.x, goal.sp.z, 0.3];
+      if (goal.sp && Math.hypot(goal.sp.bx - bp.x, goal.sp.bz - bp.z) < 0.5) return [goal.sp.x, goal.sp.z, goal.sp.rad ?? 0.3];
       if (b.cap) {
         // 캡슐 든 공을 찌를 땐 화면 쪽 비스듬한 자리에 서서 찌름 (공 뒤에 가려 찌르는 모습이 안 보이지 않게)
         let nx = camera.position.x - bp.x, nz = camera.position.z - bp.z; const n = Math.hypot(nx, nz) || 1; nx /= n; nz /= n;
@@ -1792,7 +1792,12 @@ async function start() {
       const it = g.it; goal = null; pickUp(it);
     } else if (g.kind === 'ball') {
       const b = g.ball, bp = b.mesh.position;
-      if (!g.mode && equipped === 'awl') { face(bp.x, bp.z); if (k > 0.25) { goal = null; startUse('awl'); } return; }
+      if (!g.mode && equipped === 'awl') {
+        // 팔이 닿을 만큼 붙지 않았으면 (장식물·가장자리에 밀려 덜 다가간 경우) 공 쪽으로 바로 한 발 더
+        const gap = Math.hypot(bp.x - pos.x, bp.z - pos.z) - b.r;
+        if (gap > 0.45 && (g.tries = (g.tries || 0) + 1) < 4) { const d = gap + b.r; g.sp = { x: bp.x - (bp.x - pos.x) / d * (b.r + 0.25), z: bp.z - (bp.z - pos.z) / d * (b.r + 0.25), bx: bp.x, bz: bp.z, rad: 0.08 }; g.t = 0; return; }
+        face(bp.x, bp.z); if (k > 0.25) { goal = null; awlTarget = b; startUse('awl'); } return;
+      }
       if (!g.mode && equipped === 'fan') { face(bp.x, bp.z); if (k > 0.25) { goal = null; startUse('fan'); } return; }
       if (!g.mode) { g.mode = ballAct++ % 2 ? 'throw' : 'kick'; if (b.r > 0.42) g.mode = 'kick'; g.big = b.r > 0.42; }
       const dir = new THREE.Vector3(bp.x - pos.x, 0, bp.z - pos.z);
@@ -2200,7 +2205,7 @@ async function start() {
     return best;
   }
   let laserInf = false; // 무한 배터리를 끼운 레이저
-  let specialWait = {}, inv = [], equipped = null, held = null, springModel = null, opening = null, useKind = null, autoDemo = [];
+  let awlTarget = null, specialWait = {}, inv = [], equipped = null, held = null, springModel = null, opening = null, useKind = null, autoDemo = [];
   let kbX = 0, kbZ = 0; // 펑 터질 때 뒤로 밀리는 힘
   let sprX = 0, sprV = 0; // 스프링 신발 탄성
   let capAz = null, camSnap = false; // 캡슐 열 때 카메라
@@ -2496,6 +2501,11 @@ async function start() {
       }
       if (pt > AWL_HIT && pt - dt <= AWL_HIT) {
         let b = ballInFront(0.55), hardHit = false;
+        // 노리고 간 공이 팔 닿는 거리면 그 공을 찌름 (조금 옆으로 비껴 있어도)
+        if (!b && awlTarget && env.balls.includes(awlTarget) && Math.hypot(awlTarget.mesh.position.x - pos.x, awlTarget.mesh.position.z - pos.z) - awlTarget.r < 0.9) {
+          b = awlTarget; yaw = Math.atan2(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z);
+        }
+        awlTarget = null;
         if (!b && awlSpree > 0) {
           // 신나게 터뜨리는 중엔 굴러간 공도 팔 닿는 데까지 쫓아가 콕
           let bd = 1e9;

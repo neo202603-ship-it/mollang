@@ -141,13 +141,13 @@ async function start() {
       intro: '기운 3개를 모아 문을 열자', tip: '망치 캡슐을 찾아 상자를 깨 봐' },
     { need: 4, area: 1 / 4, cap: 75, tools: ['hammer', 'awl', 'homi'], junk: 1, floats: 0, empty: 0, storm: false,
       intro: '기운 4개를 모아 문을 열자', tip: '좋은 도구는 공 속에! 송곳으로 펑' },
-    { need: 5, area: 1 / 2.8, cap: 110, tools: ['hammer', 'awl', 'springs', 'gun', 'homi'], junk: 1, floats: 1, empty: 0, storm: false, wind: true,
+    { need: 5, area: 1 / 2.8, cap: 110, tools: ['hammer', 'awl', 'springs', 'gun', 'homi', 'bow'], junk: 1, floats: 1, empty: 0, storm: false, wind: true,
       intro: '기운 5개를 모아 문을 열자', tip: '새 기운: 바람! 새 도전: 공중 상자, 구슬공기총' },
-    { need: 6, laser: true, area: 1 / 2.1, cap: 150, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi'], junk: 2, floats: 1, empty: 0, storm: true, wind: true,
+    { need: 6, laser: true, area: 1 / 2.1, cap: 150, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], junk: 2, floats: 1, empty: 0, storm: true, wind: true,
       intro: '기운 6개를 모아 문을 열자', tip: '새 기운: 번개! 새 도구: 송풍기. 하늘에 반짝이는 공도!' },
-    { need: 7, laser: true, area: 1 / 1.7, cap: 185, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi'], junk: 2, floats: 1, empty: 1, storm: true, wind: true,
+    { need: 7, laser: true, area: 1 / 1.7, cap: 185, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], junk: 2, floats: 1, empty: 1, storm: true, wind: true,
       intro: '기운 7개를 모아 문을 열자', tip: '조심! 꽝 상자가 하나 숨어 있어' },
-    { need: 8, laser: true, area: 1 / 1.4, cap: 218, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi'], junk: 2, floats: 2, empty: 2, storm: true, wind: true,
+    { need: 8, laser: true, area: 1 / 1.4, cap: 218, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], junk: 2, floats: 2, empty: 2, storm: true, wind: true,
       intro: '기운 8개를 모아 문을 열자', tip: '공중 상자 2개, 꽝 상자 2개!' },
   ];
   const stageFor = (lv) => STAGES[Math.min(lv, STAGES.length - 1)];
@@ -1613,7 +1613,7 @@ async function start() {
     if (springModel) { springModel.parent.remove(springModel); springModel = null; }
     for (const k of Object.keys(worn)) unwear(k); hoops.length = 0; balloonY = null; laserInf = false;
     ex.splay = 0; ex.legSwing = 1; junkFly = [];
-    spillQueue.length = 0; rescueCheck = 2; inv = []; equipped = null; autoDemo = []; specialWait = {}; ammo = {}; hornUses = 0; floorItems = []; renderItems();
+    for (const a of arrows) scene.remove(a.m); arrows.length = 0; bowToss = false; spillQueue.length = 0; rescueCheck = 2; inv = []; equipped = null; autoDemo = []; specialWait = {}; ammo = {}; hornUses = 0; floorItems = []; renderItems();
     placeCubes(r);
     placeCapsules(r);
     updateHoles();
@@ -1922,6 +1922,7 @@ async function start() {
     car: { name: '미니 자동차', short: '자동차', icon: '🚗', line: '미니 자동차다! 뒤로 당겼다 놓으면… 부웅?' },
     trumpet: { name: '고무 트럼펫', short: '트럼펫', icon: '🎺', line: '고무 트럼펫! 꾹 누르면 소리가 나겠지?' },
     homi: { name: '호미', short: '호미', icon: '⛏️', line: '호미다! 상자를 콕콕 찍으면 금이 가겠어' },
+    bow: { name: '활과 화살', short: '활', icon: '🏹', line: '활과 화살! 화살은 3발, 맞히기만 하면 뭐든 한 방!' },
     // 스페셜: 스포츠 공 속에만 숨어 있음
     bat: { name: '홈런 방망이', short: '방망이', icon: '🏏', line: '홈런 방망이! 크게 휘두르면 공들이 날아가겠어' },
     balloons: { name: '풍선 다발', short: '풍선', icon: '🎈', line: '풍선 다발! 꼭 쥐면 둥실 떠오르겠다' },
@@ -1935,10 +1936,10 @@ async function start() {
   const SPECIALS = Object.values(SPORT);
   const WEAR = ['springs', 'boots', 'helmet', 'battery']; // 몸에 입는 것: 두 손 제한에 안 들어감
   const USELESS = ['duck', 'umbrella', 'horn', 'car', 'trumpet'];
-  const ITEM_SCALE = { bat: 1.25, balloons: 1.1, hoop: 1.4, boots: 1.0, helmet: 1.0, hammer: 1.15, duck: 1.6, umbrella: 2.3, horn: 2.6, gun: 1.5, laser: 1.5, car: 1.7, trumpet: 1.5, homi: 1.25 };
+  const ITEM_SCALE = { bow: 1.5, bat: 1.25, balloons: 1.1, hoop: 1.4, boots: 1.0, helmet: 1.0, hammer: 1.15, duck: 1.6, umbrella: 2.3, horn: 2.6, gun: 1.5, laser: 1.5, car: 1.7, trumpet: 1.5, homi: 1.25 };
   const chopTool = () => (inv.includes('hammer') ? 'hammer' : inv.includes('homi') ? 'homi' : null); // 상자 깨는 도구: 망치 먼저, 없으면 호미
   // 쓸 수 있는 횟수가 정해진 도구 (다 쓰면 버림)
-  const CHARGES = { gun: 15, fan: 3, laser: 100, bat: 5, balloons: 1, hoop: 1, boots: 5, helmet: 2 }; // 레이저는 % (초당 25%, 상자 하나 1.5초)
+  const CHARGES = { bow: 3, gun: 15, fan: 3, laser: 100, bat: 5, balloons: 1, hoop: 1, boots: 5, helmet: 2 }; // 레이저는 % (초당 25%, 상자 하나 1.5초)
   // 두 손에 두 가지만 들 수 있음 (스프링 신발은 발에 신으니 따로). 나머지는 바닥에 내려놓고, 다시 집을 수 있음
   const handItems = () => inv.filter((k) => !WEAR.includes(k));
   let floorItems = [];
@@ -1964,6 +1965,7 @@ async function start() {
     if (k === 'awl') return hiddenCaps().length ? 7 : 2;
     if (k === 'homi') return inv.includes('hammer') ? 2 : env.cubes.some((c) => !c.broken) && filled.length < stage.need ? 8.5 : 1;
     if (k === 'laser') return 8;
+    if (k === 'bow') return (ammo.bow ?? 0) > 0 ? 7 : 0;
     if (SPECIALS.includes(k)) return (ammo[k] ?? 0) > 0 ? 20 : 0; // 스페셜은 다 쓸 때까지 가장 먼저 손에 듦
     if (k === 'fan') return (ammo.fan ?? 0) > 0 ? 6.5 : 0; // 쓸 수 있는 송풍기는 쉽게 내려놓지 않음
     return 3 + (ammo[k] || 0) * 0.01;
@@ -2257,6 +2259,69 @@ async function start() {
     aimSprite.material.opacity = Math.min(1, 0.3 + k * 1.2);
     aimSprite.material.rotation = k * 2.2;
   }
+  const BOW_DRAW = 1.1; let bowT = null; const arrows = [];
+  function pickBowTarget() {
+    // 기운이 덜 모였으면 기운 상자(공중 상자 포함), 아니면 앞쪽 공 (캡슐 든 공도)
+    if (filled.length < stage.need) {
+      let best = null, bd = 1e9;
+      for (const c of env.cubes) {
+        if (c.broken || c.sky) continue;
+        const d = Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z);
+        const sc = d + blockersOn(c.g.position, c) * 1.6;
+        if (d < 7.5 && d > 1.2 && sc < bd) { bd = sc; best = c; }
+      }
+      if (best) return { cube: best };
+    }
+    const b = pickGunTarget(null, true);
+    return b ? { ball: b } : null;
+  }
+  function fireArrow(bowM, T) {
+    bowM.updateWorldMatrix(true, true);
+    const from = new THREE.Vector3(); bowM.userData.bow.arrow.getWorldPosition(from);
+    const to = (T.cube ? T.cube.g.position : T.ball.mesh.position).clone();
+    const G = 9, flat = Math.hypot(to.x - from.x, to.z - from.z), Tm = Math.max(0.3, flat / 7.5); // 공 무더기 위로 살짝 포물선
+    const vel = new THREE.Vector3((to.x - from.x) / Tm, (to.y - from.y + 0.5 * G * Tm * Tm) / Tm, (to.z - from.z) / Tm);
+    // 바람: 바람 부는 단계에선 옆으로 미는 힘이 화살마다 달라서 빗나갈 수 있음
+    let side = 0;
+    if (stage.wind) { side = (Math.random() * 2 - 1) * 6.5; if (Math.abs(side) < 1.2) side = Math.sign(side || 1) * 1.2; }
+    const sx = -(to.z - from.z) / (flat || 1), sz = (to.x - from.x) / (flat || 1);
+    const m = itemModel('arrow'); m.scale.setScalar(ITEM_SCALE.bow); m.position.copy(from); scene.add(m);
+    arrows.push({ m, vel, G, wind: new THREE.Vector3(sx * side, 0, sz * side), life: 3, stuck: false, T, said: false });
+  }
+  function updateArrows(dt) {
+    for (let i = arrows.length - 1; i >= 0; i--) {
+      const a = arrows[i]; a.life -= dt;
+      if (!a.stuck) {
+        a.vel.y -= a.G * dt; a.vel.addScaledVector(a.wind, dt);
+        a.m.position.addScaledVector(a.vel, dt);
+        a.m.lookAt(a.m.position.clone().add(a.vel)); // 화살촉이 날아가는 쪽 (+Z)
+        const p = a.m.position;
+        let hit = null;
+        for (const c of env.cubes) { if (c.broken || c.sky) continue; const q = c.g.position; if (Math.abs(p.x - q.x) < 0.34 && Math.abs(p.z - q.z) < 0.34 && Math.abs(p.y - q.y) < 0.34) { hit = { cube: c }; break; } }
+        if (!hit) for (const b of env.balls) { if (b.held || b.falling) continue; if (p.distanceTo(b.mesh.position) < b.r + 0.03) { hit = { ball: b }; break; } }
+        if (hit) {
+          a.stuck = true; a.life = 0;
+          window.__arrowLog && window.__arrowLog.push(hit.cube ? (hit.cube === a.T.cube ? 'target' : 'otherCube') : (hit.ball === a.T.ball ? 'target' : 'ball'));
+          if (hit.cube) {
+            const c = hit.cube; c.hp = 0; c.hpNow = 0;
+            shatter(c); c.halo.visible = true; if (c.g.userData.shadow) c.g.userData.shadow.visible = false;
+            sfx.part('key'); sfx.thud(0.8); say(a.T.cube === c ? '퍽! 한 방에 명중!' : '퍽! 다른 상자에 명중!');
+            if (phase === 'useItem' && useKind === 'bow') { ex.fwdR = ex.fwdL = ex.armR = ex.armL = 0; ex.headTilt = 0; phase = 'play'; pt = 0; lastInput = clock; }
+            if ((ammo.bow ?? 0) <= 0 && inv.includes('bow')) bowToss = true;
+            gotCube(c);
+          } else {
+            popBall(hit.ball, { noKick: true }); say('퍽! 펑!');
+          }
+        } else if (pushFromProps(p, 0.03, p.y) || p.y < 0.03) {
+          a.stuck = true; a.life = 1.6; p.y = Math.max(p.y, 0.03); window.__arrowLog && window.__arrowLog.push('miss');
+          if (!a.said && clock - lastFallSay > 1) { a.said = true; lastFallSay = clock; say(stage.wind ? '앗, 바람에 휘었다!' : '아깝다, 빗나갔어!'); }
+        } else if (Math.hypot(p.x, p.z) > FLOOR_R + 1 || p.y < -2) { a.life = 0; if (!a.said) { a.said = true; say(stage.wind ? '앗, 바람에 날아갔다!' : '아깝다, 빗나갔어!'); } }
+      }
+      if (a.life <= 0) { scene.remove(a.m); arrows.splice(i, 1); }
+    }
+    if (bowToss && phase === 'play') { bowToss = false; if (inv.includes('bow')) tossJunk('bow', clock, '화살을 다 쐈다… 활은 휙!'); }
+  }
+  let bowToss = false;
   function pickGunTarget(prev, laser = false) {
     const fx0 = Math.sin(yaw), fz0 = Math.cos(yaw);
     let best = null, bs = 1e9;
@@ -2271,7 +2336,7 @@ async function start() {
     return best;
   }
   let laserInf = false; // 무한 배터리를 끼운 레이저
-  let awlTarget = null, specialWait = {}, inv = [], equipped = null, held = null, springModel = null, opening = null, useKind = null, autoDemo = [];
+  let awlNearT = 0, awlTarget = null, specialWait = {}, inv = [], equipped = null, held = null, springModel = null, opening = null, useKind = null, autoDemo = [];
   let kbX = 0, kbZ = 0; // 펑 터질 때 뒤로 밀리는 힘
   let sprX = 0, sprV = 0; // 스프링 신발 탄성
   let capAz = null, camSnap = false; // 캡슐 열 때 카메라
@@ -2330,9 +2395,31 @@ async function start() {
     if (k === 'car') { m.rotation.x = -Math.PI / 2; m.position.set(0, -0.03, 0.2); }
     if (k === 'balloons') { m.rotation.x = -Math.PI / 2; }
     if (k === 'hoop') { m.rotation.x = -Math.PI / 2; m.position.set(0, -0.05, 0.12); m.scale.setScalar(0.7); }
+    if (k === 'bow') {
+      // 시위(두 줄)와 걸어 둔 화살은 여기서 붙임. 당기면 시위 가운데(nock)가 뒤로
+      const up = m.getObjectByName('bow_tip_up'), dn = m.getObjectByName('bow_tip_dn'), nk = m.getObjectByName('bow_nock');
+      const strMat = new THREE.MeshBasicMaterial({ color: '#fff7e6' });
+      const s1 = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 1, 5), strMat), s2 = s1.clone();
+      m.add(s1, s2);
+      const arrow = itemModel('arrow'); arrow.name = 'bow_arrow_n'; m.add(arrow);
+      m.userData.bow = { up: up.position.clone(), dn: dn.position.clone(), nk: nk.position.clone(), s1, s2, arrow, pull: 0 };
+      setBowPull(m, 0);
+    }
     if (k === 'horn') { m.rotation.x = Math.PI / 2; const cl = m.getObjectByName('horn_curl'); if (cl) cl.scale.set(1, 1, 1); }
     m.userData.k = k;
     return m;
+  }
+  // 활 시위 당김 (0~1): 시위 두 줄을 끝과 가운데 사이에 다시 놓고, 걸린 화살도 같이 뒤로
+  function setBowPull(m, pull) {
+    const B = m.userData.bow; if (!B) return; B.pull = pull;
+    const nk = B.nk.clone(); nk.z -= 0.11 * pull; // 모델 안에서 뒤쪽은 -Z
+    for (const [seg, tip] of [[B.s1, B.up], [B.s2, B.dn]]) {
+      const mid = tip.clone().add(nk).multiplyScalar(0.5), d = nk.clone().sub(tip), L = d.length() || 1e-3;
+      seg.position.copy(mid); seg.scale.set(1, L, 1);
+      seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(L));
+    }
+    B.arrow.position.set(nk.x, nk.y, nk.z + 0.17); // 화살 꼬리가 시위에
+    B.arrow.visible = (ammo.bow ?? 0) > 0;
   }
   function takeRest(k) {
     for (const side of ['R', 'L']) {
@@ -2572,6 +2659,12 @@ async function start() {
           b = awlTarget; yaw = Math.atan2(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z);
         }
         awlTarget = null;
+        if (!b) {
+          // 앞에 없으면 팔 닿는 데 있는 가장 가까운 공을 찌름 (오뚝이 공이든 빈 공이든)
+          let bd = 0.8;
+          for (const o of env.balls) { if (o.held || o.falling) continue; const d = Math.hypot(o.mesh.position.x - pos.x, o.mesh.position.z - pos.z) - o.r; if (d < bd) { bd = d; b = o; } }
+          if (b) yaw = Math.atan2(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z);
+        }
         if (!b && awlSpree > 0) {
           // 신나게 터뜨리는 중엔 굴러간 공도 팔 닿는 데까지 쫓아가 콕
           let bd = 1e9;
@@ -2685,6 +2778,33 @@ async function start() {
         ex.fwdR = 0; ex.armR = 0; ex.fwdL = 0; ex.headTilt = 0; gunHold = false; aimMark(null);
         if ((ammo.gun ?? 0) <= 0) tossJunk('gun', t, '구슬을 다 쐈다… 빈 총은 휙!');
         else { if (gunShots > 2) say(`후~ 구슬 ${ammo.gun}발 남았다`); phase = 'play'; pt = 0; lastInput = t; }
+      }
+    } else if (k === 'bow') {
+      // 활: 과녁을 겨눠 시위를 끝까지 당겼다가 슝! 맞으면 상자든 공이든 한 방. 바람 부는 단계에선 휘어서 빗나가기도
+      if (pt - dt <= 0) {
+        bowT = pickBowTarget();
+        if (!bowT) { say('쏠 게 없네…'); phase = 'play'; pt = 0; lastInput = t; return; }
+        say(bowT.cube ? `${eul(bowT.cube.label)} 겨누는 중…` : '저 공을 겨누는 중…');
+      }
+      const tp = bowT ? (bowT.cube ? bowT.cube.g.position : bowT.ball.mesh.position) : null;
+      if (tp) yaw += wrap(angTo(tp.x, tp.z) - yaw) * (1 - Math.exp(-dt * 10));
+      const up = Math.min(pt / 0.35, 1), draw = THREE.MathUtils.clamp((pt - 0.35) / 0.75, 0, 1);
+      const shot = pt >= BOW_DRAW;
+      ex.fwdR = 1.5 * up; ex.armR = -0.1; ex.headTilt = -0.08 * up;
+      ex.fwdL = (1.4 - (shot ? 0 : draw * 0.55)) * up; ex.armL = -0.35 - (shot ? 0 : draw * 0.25);
+      if (held && held.userData.bow) setBowPull(held, shot ? Math.max(0, 1 - (pt - BOW_DRAW) * 12) : draw);
+      if (!shot) aimMark(tp, draw);
+      if (shot && pt - dt < BOW_DRAW) {
+        aimMark(null);
+        if (held && held.userData.bow) fireArrow(held, bowT);
+        ammo.bow = Math.max(0, (ammo.bow ?? 1) - 1); renderItems();
+        if (held && held.userData.bow) held.userData.bow.arrow.visible = false;
+        sfx.spring(0.5); chara.poke(0.25); say('슝—!');
+      }
+      if (pt > BOW_DRAW + 0.55) {
+        ex.fwdR = ex.fwdL = ex.armR = ex.armL = 0; ex.headTilt = 0;
+        if ((ammo.bow ?? 0) <= 0) tossJunk('bow', t, '화살을 다 쐈다… 활은 휙!');
+        else { if (held && held.userData.bow) setBowPull(held, 0); phase = 'play'; pt = 0; lastInput = t; }
       }
     } else if (k === 'laser') {
       // 두 손으로 겨눠서 지이이잉! 맞은 것은 흔들리며 내구력이 줄고, 다 닳으면 펑
@@ -3466,6 +3586,7 @@ async function start() {
         if (CHARGES[c.kind] != null && ammo[c.kind] == null) ammo[c.kind] = CHARGES[c.kind];
         if (c.kind === 'awl') { awlSpree = 4 + (Math.random() < 0.5 ? 1 : 0); spreeN = 0; spreeAt = t + 0.6; } // 송곳: 공 연달아 터뜨리기
         else if (c.kind === 'gun') autoDemo.push('gun', 'gun', 'gun', 'gun');
+        else if (c.kind === 'bow') autoDemo.push('bow', 'bow', 'bow');
         else if (c.kind === 'horn') autoDemo.push('horn', 'horn', 'horn');
         else if (c.kind === 'fan') autoDemo.push('fan', 'fan', 'fan'); // 남은 횟수를 빈 공 쪽에 다 쓰고 버림
         else if (c.kind === 'trumpet') autoDemo.push('trumpet');
@@ -3628,7 +3749,12 @@ async function start() {
         const capBall = !needTool && !cap && wantBalls.length && inv.includes('awl') && !goal
           ? wantBalls.map((h) => h.inBall).sort((a, b2) => a.mesh.position.distanceTo(pos) - b2.mesh.position.distanceTo(pos))[0] : null;
         const c = cap || capBall ? null : nearestCube();
-        if (capBall) {
+        const nearPop = !capBall && !goal && inv.includes('awl') && t > awlNearT ? env.balls.filter((o) => !o.held && !o.falling && !o.pour)
+          .map((o) => ({ o, d: Math.hypot(o.mesh.position.x - pos.x, o.mesh.position.z - pos.z) - o.r })).filter((x) => x.d < 0.6).sort((a, b2) => a.d - b2.d)[0]?.o : null;
+        if (nearPop) {
+          // 송곳을 들고 있으면 오뚝이 공만이 아니라 가까이 있는 공은 다 콕 (가는 길도 트임)
+          awlNearT = t + 2.5; equip('awl'); awlTarget = nearPop; startUse('awl');
+        } else if (capBall) {
           equip('awl'); awlSpree = 0;
           setGoal({ kind: 'ball', ball: capBall });
           say(capBall.said ? '그 오뚝이 공! 송곳으로 터뜨려 보자' : '저 큰 공… 속에 뭔가 든 것 같아! 송곳으로 콕');
@@ -3647,6 +3773,8 @@ async function start() {
           } else startUse(k);
         } else if (!goal && inv.includes('laser') && (ammo.laser ?? 0) > 0 && filled.length < stage.need && pickLaserTarget(true)) {
           startUse('laser');
+        } else if (!goal && inv.includes('bow') && (ammo.bow ?? 0) > 0 && filled.length < stage.need && pickBowTarget()?.cube) {
+          startUse('bow');
         } else if (cap) {
           ix = cap.g.position.x - pos.x; iz = cap.g.position.z - pos.z;
           // 가는 길에 있는 상자는 옆으로 비켜 감
@@ -4208,7 +4336,7 @@ async function start() {
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
     { const bm = env.group.userData.beam; if (bm) { const on = phase === 'descend' || phase === 'release' || phase === 'fall'; bm.material.opacity += ((on ? 0.07 : 0) - bm.material.opacity) * (1 - Math.exp(-dt * 3)); bm.visible = bm.material.opacity > 0.003; } }
-    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateSurprises(dt); updateHp(dt); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateGusts(dt);
+    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateSurprises(dt); updateHp(dt); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];
       sh.life -= dt; sh.vy -= 9 * dt;
@@ -4534,7 +4662,7 @@ async function start() {
     }
     camera.lookAt(camLook);
     drawGizmo();
-    if (phase !== 'useItem' || (useKind !== 'gun' && useKind !== 'laser')) aimSprite.visible = false;
+    if (phase !== 'useItem' || (useKind !== 'gun' && useKind !== 'laser' && useKind !== 'bow')) aimSprite.visible = false;
     // 화면 흔들림 안전장치: 세기는 최대 0.15, 저절로 빠르게 잦아들고, 이어서 흔들리는 시간도 4초를 넘지 못함
     if (vShake > 0.001) {
       vShake = Math.min(vShake, SHAKE_MAX); shakeT += dt;

@@ -190,9 +190,20 @@ export function createPlushCharacter(model, options = {}) {
   root.add(hanger); hanger.add(squash); squash.add(posed); posed.add(holder); holder.add(doll);
   // 바깥(게임 코드)에서 덧붙이는 포즈 값
   const extra = { tilt: 0, lift: 0, headYaw: 0, headTilt: 0, eyes: 1, drape: 0, press: 0,
-    armL: 0, armR: 0, fwdL: 0, fwdR: 0, splay: 0, legSwing: 1, kickL: 0, kickR: 0, blush: 0, headPress: 0, smile: 0 };
+    armL: 0, armR: 0, fwdL: 0, fwdR: 0, splay: 0, legSwing: 1, kickL: 0, kickR: 0, blush: 0, headPress: 0, smile: 0, puff: 0 };
   const blushes = [];
-  doll.traverse((o) => { if (/^blush_/.test(o.name)) { o.userData.s0 = o.scale.clone(); blushes.push(o); } });
+  doll.traverse((o) => { if (/^blush_/.test(o.name)) { o.userData.s0 = o.scale.clone(); o.userData.p0 = o.position.clone(); blushes.push(o); } });
+  // 볼 빵빵: 얼굴과 같은 천으로 된 볼록이를 볼 자리에 숨겨 두었다가 부풀림
+  const cheeks = [];
+  { const face = doll.getObjectByName('face'), headJ = doll.getObjectByName('head');
+    const mouthM = doll.getObjectByName('mouth');
+    if (mouthM) { mouthM.userData.s0 = mouthM.scale.clone(); mouthM.userData.p0 = mouthM.position.clone(); }
+    if (face && headJ) for (const sx of [1, -1]) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.1, 24, 16), face.material);
+      m.position.set(0.15 * sx, 0.17, 0.205);
+      m.scale.setScalar(0.001); m.visible = false;
+      headJ.add(m); cheeks.push(m);
+    } }
 
   // 가방끈 (매달기 모드)
   const strap = new THREE.Group(); strap.name = 'bagStrap';
@@ -276,7 +287,12 @@ export function createPlushCharacter(model, options = {}) {
 
     // 머리 쓰다듬기: 머리가 살짝 납작, 볼은 빨갛게 커짐
     head.scale.set(1 + extra.headPress * 0.07, 1 - extra.headPress * 0.13, 1 + extra.headPress * 0.07);
-    for (const b of blushes) b.scale.copy(b.userData.s0).multiplyScalar(1 + extra.blush * 0.8);
+    for (const b of blushes) {
+      b.scale.copy(b.userData.s0).multiplyScalar(1 + extra.blush * 0.8 + extra.puff * 0.5);
+      b.position.copy(b.userData.p0); b.position.z += extra.puff * 0.07; b.position.x *= 1 - extra.puff * 0.05; b.position.y -= extra.puff * 0.01;
+    }
+    for (const c of cheeks) { c.visible = extra.puff > 0.02; c.scale.set(1.3, 1.15, 1.05).multiplyScalar(Math.max(0.001, extra.puff)); }
+    { const mm = doll.getObjectByName('mouth'); if (mm && mm.userData.s0) { mm.scale.copy(mm.userData.s0); mm.scale.x *= 1 - extra.puff * 0.6; mm.position.copy(mm.userData.p0); mm.position.z += extra.puff * 0.02; } }
     // 체인: drape=0이면 곧게 위로, 1이면 머리 뒤로 걸쳐 늘어짐 (걸을 때 흔들흔들)
     const jig = walk * Math.sin(ph + 1.2) * 0.12 + headW.x * 0.6;
     hinges.forEach((h, i) => {

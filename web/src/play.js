@@ -243,11 +243,10 @@ async function start() {
       Prop_panel2: '#' + new THREE.Color(th.panel).multiplyScalar(0.82).getHexString(),
     });
     door.add(doorModel);
-    // 문짝 위 다이아몬드 창과 무늬 판이 문짝 면과 겹쳐 깜박이지 않게 살짝 앞으로 띄우고 먼저 그려지게
+    // 문짝 위 다이아몬드 창이 아래 무늬 판과 같은 깊이로 겹쳐 깜박이지 않게 (무늬 판도 문짝 면에서 띄움) 살짝 앞으로 띄우고 먼저 그려지게
     doorModel.traverse((o) => {
-      if (!/^door_(window|inset)/.test(o.name)) return;
-      o.position.z += 0.015;
-      o.traverse((m) => { if (m.isMesh && m.material && !m.userData.isOutline) { m.material = m.material.clone(); m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2; m.material.polygonOffsetUnits = -2; } });
+      if (!/^door_(window|inset)/.test(o.name) || /outline/.test(o.name)) return; // 테두리는 부모(판)를 따라 움직이므로 따로 옮기지 않음
+      o.position.z += /window/.test(o.name) ? 0.03 : 0.012; // 다이아몬드 창은 무늬 판(같은 깊이)보다 더 앞으로
     });
     const doorGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 1.64), glowMat(th.doorGlow, 0.15));
     doorGlow.position.set(0, 0.83, -0.02);
@@ -1165,7 +1164,7 @@ async function start() {
     const e = ENERGIES.find((x) => x.shape === 'star');
     const g = new THREE.Group();
     const glassMat = chara.makeToon('#ffe066');
-    glassMat.transparent = true; glassMat.opacity = 0.7; glassMat.depthWrite = false;
+    glassMat.transparent = true; glassMat.opacity = 0.9; glassMat.depthWrite = false;
     glassMat.emissive = new THREE.Color('#ffb300'); glassMat.emissiveIntensity = 0.5;
     const glass = new THREE.Mesh(new THREE.SphereGeometry(0.42, 28, 20), glassMat);
     chara.addOutline(glass);
@@ -1177,6 +1176,7 @@ async function start() {
     ringB.rotation.x = Math.PI / 2 + 0.5; ringB.rotation.y = 0.6; g.add(ringB);
     const rim = new THREE.Group(); rim.material = { opacity: 1 }; // 망치 코드와 맞추려고 둔 자리
     const core = itemModel('laser'); core.scale.setScalar(1.7); core.position.y = -0.18; core.rotation.x = Math.PI / 2; g.add(core);
+    core.visible = false; // 속에 든 레이저 총은 터지기 전엔 보이지 않게 (터지면 바닥으로 떨어짐)
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffd84d', transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     halo.scale.setScalar(1.8); g.add(halo);
     const bits = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 3), 3)), new THREE.PointsMaterial({ color: '#fff6c0', size: 0.14, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -1797,11 +1797,12 @@ async function start() {
   }
   let sitT = null; // 엉덩방아 진행 시간
   const AWL_HIT = 0.48; // 송곳이 닿는 순간
+  const SIT_HOLD = () => (awlSpree > 0 ? 0.7 : 1.5); // 엉덩방아 후 얼떨떨한 시간
   let ammo = {}, hornUses = 0, hornPushed = 0, dizzyStars = [];
   const pellets = []; // 날아가는 구슬
   // ── HP: 상자와 공마다 체력이 있고, 도구마다 공격력만큼 깎임. 맞은 것 위에만 HP 막대와 깎인 숫자가 뜸
   // 상자 30 (망치 두 번), 공중 상자도 30 (뛰어서 내려치면 두 배), 빈 공 10 (송곳 한 번), 캡슐 든 공 20 (송곳 두 번), 반짝 공 10
-  const ATK = { hammer: 15, hammerJump: 30, awl: 10, gun: 4, gunHard: 2, laser: 20, bolt: 10, hand: 0 };
+  const ATK = { hammer: 10, hammerJump: 10, awl: 10, gun: 4, gunHard: 2, laser: 20, bolt: 10, hand: 0 };
   const hpMax = (o) => (o.hpMax ??= o.mesh ? (o.heavy ? 20 : 10) : o.sky ? 10 : 30);
   const hpOf = (o) => (o.hpNow ??= hpMax(o));
   const hpBars = new Map();
@@ -1888,8 +1889,36 @@ async function start() {
     }
     held.updateWorldMatrix(false, true);
   }
+  // ── 레이저 충전 막대: 쥔 레이저 총 옆에 떠 있음 (숫자 없이 막대만)
+  const chargeBar = (() => {
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 28;
+    const tex = new THREE.CanvasTexture(cv);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false }));
+    sp.renderOrder = 21; sp.scale.set(0.56, 0.12, 1); sp.visible = false; scene.add(sp);
+    return { sp, cv, tex, v: -1 };
+  })();
+  function drawCharge(v) {
+    const { cv, tex } = chargeBar, g = cv.getContext('2d'), W = cv.width, H = cv.height, r = H / 2;
+    g.clearRect(0, 0, W, H);
+    const pill = (x, y, w, h) => { const rr = Math.min(h / 2, w / 2); g.beginPath(); g.moveTo(x + rr, y); g.arcTo(x + w, y, x + w, y + h, rr); g.arcTo(x + w, y + h, x, y + h, rr); g.arcTo(x, y + h, x, y, rr); g.arcTo(x, y, x + w, y, rr); g.closePath(); };
+    g.fillStyle = '#1b1530'; pill(0, 0, W, H); g.fill();
+    if (v > 0.005) { g.fillStyle = v > 0.5 ? '#ffd84d' : v > 0.25 ? '#ffa45c' : '#ff4f6b'; pill(4, 4, Math.max(H - 8, (W - 8) * v), H - 8); g.fill(); }
+    g.strokeStyle = '#f4eeff'; g.lineWidth = 3; pill(1.5, 1.5, W - 3, H - 3); g.stroke();
+    tex.needsUpdate = true; void r;
+  }
+  function updateChargeBar() {
+    const m = held && held.userData.k === 'laser' ? held : restR && restR.k === 'laser' ? restR.m : restL && restL.k === 'laser' ? restL.m : null;
+    const show = !!m && m.visible !== false && inv.includes('laser') && phase !== 'doorScene' && phase !== 'enter';
+    chargeBar.sp.visible = show;
+    if (!show) return;
+    const v = THREE.MathUtils.clamp((ammo.laser ?? 0) / CHARGES.laser, 0, 1);
+    if (Math.abs(v - chargeBar.v) > 0.004) { chargeBar.v = v; drawCharge(v); }
+    const wp = new THREE.Vector3(); m.getWorldPosition(wp);
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    chargeBar.sp.position.copy(wp).addScaledVector(right, 0.42).add(new THREE.Vector3(0, 0.12, 0));
+  }
   function afterPose(dt) {
-    aimHeld(); aimAt = null;
+    aimHeld(); aimAt = null; updateChargeBar();
     if (laserPending) {
       if (laserFx && laserFx.on) {
         const from = muzzleOf('laser'); let to = laserPending.tp;
@@ -2287,15 +2316,26 @@ async function start() {
         if (sitT !== null) {
           // 엉덩방아: 뒤로 휘청(0.18초) → 쿵 주저앉음 → 잠깐 멍 → 벌떡
           sitT += dt;
-          const hold = awlSpree > 0 ? 0.3 : 0.55, a = Math.min(sitT / 0.18, 1);
-          const up = sitT > 0.18 + hold ? Math.min((sitT - 0.18 - hold) / 0.2, 1) : 0, k = a * (1 - up);
+          // 주저앉은 채 얼떨떨: 고개가 갸웃갸웃, 눈은 가늘게, 머리 위로 별이 빙글
+          const hold = SIT_HOLD(), a = Math.min(sitT / 0.18, 1);
+          const up = sitT > 0.18 + hold ? Math.min((sitT - 0.18 - hold) / 0.3, 1) : 0, k = a * (1 - up);
           ex.tilt = -0.45 * k; ex.lift = -0.2 * k; ex.kickL = ex.kickR = 1.35 * k; ex.splay = 0.25 * k;
           ex.armL = ex.armR = 0.9 * k; ex.fwdR = Math.max(ex.fwdR * (1 - a), 0);
+          if (sitT > 0.18 && up < 1) {
+            const u = sitT - 0.18, w = Math.min(u / 0.2, 1) * (1 - up);
+            ex.headYaw = Math.sin(u * 5.5) * 0.3 * w; ex.headTilt = (Math.sin(u * 3.7) * 0.22 + 0.08) * w; ex.eyes = 1 - 0.75 * w;
+            if (!dizzyStars.length) dizzyStars = [0, 1, 2].map(() => { const b = bubble('★'); b.scale.setScalar(0.22); b.visible = true; b.material.color.set('#ffe066'); return b; });
+            const hp = chara.joints.head.localToWorld(new THREE.Vector3(0, 0.62, 0));
+            dizzyStars.forEach((st, i) => { const an = u * 5 + i * 2.09; st.position.set(hp.x + Math.cos(an) * 0.3, hp.y + Math.sin(u * 3 + i) * 0.04, hp.z + Math.sin(an) * 0.3); });
+            if (u > hold * 0.55 && u - dt <= hold * 0.55 && awlSpree <= 0) say(['어… 어? 뭐였지…', '어질어질… 방금 뭐가 터진 거야?', '…어라?'][Math.floor(Math.random() * 3)]);
+          }
+          if (up > 0 && dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
           if (sitT - dt < 0.18 && sitT >= 0.18) { sfx.thud(0.7); chara.poke(0.9); if (awlSpree <= 0) say(['아야! 엉덩방아…', '쿵! 엉덩이 아파…', '으앗, 털썩!'][Math.floor(Math.random() * 3)]); }
-          if (up >= 1) { sitT = null; ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; hopV = Math.max(hopV, 1.6); }
+          if (up >= 1) { sitT = null; ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1; hopV = Math.max(hopV, 1.6); if (awlSpree <= 0) say('…영차! 괜찮아!'); }
         } else if (Math.hypot(kbX, kbZ) > 1.2) ex.tilt = -0.35; else ex.tilt *= 1 - Math.min(dt * 5, 1);
       }
-      if (pt > (awlSpree > 0 ? 1.1 : 1.65) + (sitT !== null ? 0.6 : 0)) {
+      if (pt > (awlSpree > 0 ? 1.1 : 1.65) + (sitT !== null ? 3 : 0)) {
+        if (dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
         sitT = null; ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0;
         ex.tilt = 0; ex.eyes = 1; kbX = kbZ = 0; phase = 'play'; pt = 0; lastInput = t; spreeAt = t + 0.5;
         if (awlSpree > 0) { hopV = Math.max(hopV, 2.2); } // 신나서 폴짝
@@ -3201,21 +3241,22 @@ async function start() {
       // 망치가 상자 위에 떨어지도록 반 걸음 물러섬
       { const dx = pos.x - cp.x, dz = pos.z - cp.z, d = Math.hypot(dx, dz) || 1;
         if (d < 0.6) { const m = Math.min(0.6 - d, dt * 1.5); pos.x += dx / d * m; pos.z += dz / d * m; } }
-      // 망치를 번쩍 들었다가 쾅! 두 번이면 쨍그랑
-      const hits = [0.75, 1.6];
-      for (let i = 0; i < 2; i++) {
+      // 망치를 번쩍 들었다가 쾅! 세 번 때려야 쨍그랑 (레이저보다 확실히 힘들게)
+      const hits = [0.75, 1.55, 2.35];
+      for (let i = 0; i < hits.length; i++) {
         hammerPose(dt, pt, hits[i]);
         if (pt > hits[i] && pt - dt <= hits[i] && !c.broken) {
           c.hp = damage(c, ATK.hammer) ? 0 : 1; c.shake = 1; chara.poke(0.5);
-          if (c.hp > 0) { sfx.bonk(1, 0.1); sfx.thud(0.4); say('쾅!'); c.rim.material.opacity = 1; c.glass.material.opacity = 0.8; }
+          if (c.hp > 0) { sfx.bonk(1, 0.1); sfx.thud(0.4); say(i === 0 ? '쾅!' : '쾅!! 금이 갔다… 한 번 더!'); c.rim.material.opacity = 1; c.glass.material.opacity = 0.8; }
           else { shatter(c); c.halo.visible = true; sfx.part('key'); sfx.thud(0.7); say('쨍그랑!'); }
         }
       }
-      if (pt > 2.3) {
+      if (c.broken && c.brokeAt == null) c.brokeAt = pt;
+      if (pt > 3.05 || (c.broken && pt > c.brokeAt + 0.7)) { // 다 깨지면 바로 다음으로
         ex.tilt = 0; ex.fwdL = ex.fwdR = 0;
         breaking = null; phase = 'play'; pt = 0;
         exMark.visible = false;
-        gotCube(c);
+        if (c.broken) gotCube(c);
       }
     } else if (phase === 'spill') {
       if (spill) spillStep(dt, t); else phase = 'play';
@@ -3270,8 +3311,13 @@ async function start() {
           ex.armR = 0.2; ex.fwdL = 0.6; ex.armL = 0.3; ex.headTilt = -0.5;
         }
       } else hammerPose(dt, pt, J + 0.48);
-      if (pt > J + 0.48 && pt - dt <= J + 0.48) {
-        damage(c, c.sky ? ATK.awl : ATK.hammerJump);
+      if (pt > J + 0.48 && pt - dt <= J + 0.48 && !c.sky && !damage(c, ATK.hammerJump)) {
+        // 공중 상자도 망치로 세 번: 아직이면 쾅! 하고 내려와서 다시 뛰어오름
+        c.shake = 1; sfx.bonk(1, 0.1); sfx.thud(0.4); chara.poke(0.5);
+        say(hpOf(c) > hpMax(c) * 0.5 ? '쾅! 한 번 더 뛰자!' : '쾅!! 금이 갔다… 마지막 한 번!');
+        c.jumpHit = true;
+      } else if (pt > J + 0.48 && pt - dt <= J + 0.48) {
+        if (c.sky) damage(c, ATK.awl);
         c.hp = 0; c.shake = 1;
         shatter(c); c.halo.visible = true; if (c.g.userData.shadow) c.g.userData.shadow.visible = false;
         if (c.sky) { sfx.pop(0.45); sfx.part('key'); say('콕! 펑!'); }
@@ -3282,6 +3328,7 @@ async function start() {
         ex.tilt = 0; ex.fwdL = ex.fwdR = 0; ex.headTilt = 0;
         breaking = null;
         phase = 'play'; pt = 0; exMark.visible = false;
+        if (!c.broken && c.jumpHit) { c.jumpHit = false; return; } // 아직 안 깨짐: 다시 뛰어오를 차례
         gotCube(c);
       }
     } else if (phase === 'denied') {

@@ -3246,8 +3246,9 @@ async function start() {
         b.rt = 1 + r() * 2;
       }
     }
-    // 스포츠 공: 송곳이 나오는 단계부터 한두 개. 진짜처럼 생겼고 속에 스페셜 가챠가 숨어 있음 (오뚝이처럼)
-    if (stage.tools.includes('awl')) {
+    // 스포츠 공과 그 속 스페셜 가챠는 뺐음 (Neo, 2026-12-22: 특별할 게 없다). 다시 켜려면 SPORTS_ON = true
+    const SPORTS_ON = false;
+    if (SPORTS_ON && stage.tools.includes('awl')) {
       const n = level >= 3 && r() < 0.5 ? 2 : 1;
       const sports = window.__forceSport ? [window.__forceSport] : Object.keys(SPORT).sort(() => r() - 0.5).slice(0, n);
       const pool = env.balls.filter((b) => !b.pour && !b.cap && Math.hypot(b.mesh.position.x - env.door.position.x, b.mesh.position.z - env.door.position.z) > 2.2 && Math.hypot(b.mesh.position.x, b.mesh.position.z) < FLOOR_R - 1.0)

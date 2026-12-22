@@ -1689,6 +1689,7 @@ async function start() {
       b.mesh.position.z += b.vz * dt;
       // 통통 튀기 (바닥 밖으로 나간 공은 받쳐 줄 바닥이 없어 그대로 떨어짐)
       const offFloor = b.falling && Math.hypot(b.mesh.position.x, b.mesh.position.z) > FLOOR_R + b.r * 0.2;
+      if (b.cap && !b.falling && !b.held) { b.y = 0; b.vy = 0; } // 오뚝이 공은 늘 바닥에 붙어서 기우뚱 (뜨거나 다른 공 위에 얹히지 않음)
       if (b.y > 0 || b.vy > 0 || offFloor) {
         b.vy -= 9 * dt; b.y += b.vy * dt;
         if (!offFloor && b.y < 0) { b.y = 0; b.vy = b.vy < -1 ? -b.vy * 0.45 : 0; }

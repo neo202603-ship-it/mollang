@@ -2028,7 +2028,7 @@ async function start() {
   }
   function updateBack(dt) {
     if (!back) {
-      if (!backQueue.length) return;
+      if (!backQueue.length || heroOut) return; // 주인공이 돌아오는 중이면 빛을 양보
       back = { o: backQueue.shift(), t: 0, y: 8, vy: 0, landed: -1 };
       sfx.part('tag');
       if (phase === 'play' && !goal) gaze({ x: 0, z: 0 }, 1.6);
@@ -2126,6 +2126,58 @@ async function start() {
     if (h.y === 0 && h.n > 0 && Math.hypot(h.vx, h.vz) < 0.12) { // 다 굴렀으면 평소처럼 돌려 놓음
       if (o.mesh) { o.held = false; o.y = 0; o.vx = o.vz = o.vy = 0; o.home = { x, z }; o.tx = o.tz = 0; o.tvx = h.vx * 6 + 1.2; o.tvz = h.vz * 6 + 0.8; } else o.away = false;
       bk.hop = null;
+    }
+  }
+  // ── 주인공이 바닥 끝 밖으로 떨어짐 (Neo): 방어력이 잠시 줄고, 가운데 빛기둥에서 툭 떨어져 아래 물체를 밀어내며 철푸덕 자빠짐
+  let heroOut = null;
+  function edgeOut(vx, vz) {
+    const r = Math.hypot(pos.x, pos.z);
+    if (r < FLOOR_R - 0.52 || (vx * pos.x + vz * pos.z) / (r || 1) < 0.3) return false; // 끝에서 바깥쪽으로 밀릴 때만
+    if (heroOut || env.open >= 1 || doorOpening || ['fall', 'descend', 'land', 'enter', 'doorScene', 'drop', 'release'].includes(phase)) {
+      const m = (FLOOR_R - 0.5) / r; pos.x *= m; pos.z *= m; return false;
+    }
+    const nx = pos.x / r, nz = pos.z / r, out = Math.max(1.2, vx * nx + vz * nz);
+    dropHeld(); goal = null; sitT = null; standUp(); kbX = kbZ = 0; awlSpree = 0; scare = null; ex.press = 0; ex.tilt = 0;
+    if (dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
+    heroOut = { st: 'off', vx: nx * out, vz: nz * out, vy: 1.6, y: 0, lt: 0, land: 0 };
+    phase = 'heroOut'; pt = 0; chara.setState('fall'); hopV = 0;
+    defDrop = 1; tire(TIRE.knock * 0.6);
+    sfx.part('arm'); say(['으아아— 떨어진다!', '앗, 발이 허공에—!', '히익, 바닥이 없어!'][Math.floor(Math.random() * 3)]);
+    return true;
+  }
+  function heroOutStep(dt, t) {
+    const h = heroOut; if (!h) { phase = 'play'; return; }
+    if (h.st === 'off') { // 바닥 밖으로 휙 떨어짐
+      h.vy -= 14 * dt; h.y += h.vy * dt; pos.x += h.vx * dt; pos.z += h.vz * dt; pos.y = h.y;
+      ex.armL = ex.armR = 2.6; ex.kickL = ex.kickR = 0.4 + Math.sin(pt * 18) * 0.3; ex.eyes = 0.2;
+      if (pt > 1.0) { h.st = 'wait'; chara.root.visible = false; pos.set(0, 9, 0); ex.armL = ex.armR = ex.kickL = ex.kickR = 0; say('방어력이 줄었다… 어디로 떨어지려나?'); }
+      return;
+    }
+    if (h.st === 'wait') { if (back) return; h.st = 'light'; h.lt = 0; sfx.part('tag'); }
+    if (h.st === 'light') { // 가운데에 빛기둥이 열림
+      h.lt += dt; lightOpen(ease(Math.min(h.lt / 0.6, 1)));
+      if (h.lt > 0.6) { h.st = 'drop'; h.y = 8; h.vy = 0; chara.root.visible = true; yaw = Math.random() * Math.PI * 2; }
+      return;
+    }
+    if (h.st === 'drop') {
+      h.vy -= 14 * dt; h.y = Math.max(0, h.y + h.vy * dt); pos.set(0, h.y, 0);
+      ex.armL = ex.armR = 2.2; ex.eyes = 0.2;
+      if (h.y > 0) return;
+      // 철푸덕! 아래 공은 튕겨 나가고, 상자·캡슐·장식물에 걸리면 옆으로 밀려나 자빠짐
+      shockwave(1.6); sfx.thud(1.1); chara.poke(1.4); pos.y = 0;
+      for (const c of env.cubes) if (!c.broken && !c.float) { const dx = pos.x - c.g.position.x, dz = pos.z - c.g.position.z, d = Math.hypot(dx, dz); if (d < 0.75) { const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0; pos.x = c.g.position.x + nx * 0.75; pos.z = c.g.position.z + nz * 0.75; c.shake = 1; } }
+      for (const c of env.capsules) if (!c.opened && !c.away && !c.inBall && c.g.visible) { const dx = c.g.position.x - pos.x, dz = c.g.position.z - pos.z, d = Math.hypot(dx, dz); if (d < 0.7) { const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0; c.g.position.x = pos.x + nx * 0.7; c.g.position.z = pos.z + nz * 0.7; } }
+      pushFromProps(pos, 0.3);
+      chara.setState('idle'); h.st = 'flat'; h.land = 0;
+      say(['철푸덕!', '쿵! 아이고…', '털썩—!'][Math.floor(Math.random() * 3)]);
+      return;
+    }
+    if (h.st === 'flat') { // 바로 철푸덕 누움 → 별이 빙글 → 영차
+      h.land += dt; const hold = 1.6;
+      const a = Math.min(h.land / 0.12, 1), up = h.land > 0.12 + hold ? Math.min((h.land - 0.12 - hold) / 0.3, 1) : 0;
+      lieFlat(a * (1 - up), h.land > 0.12 && up < 1 ? 1 - up : 0);
+      lightOpen(1 - ease(THREE.MathUtils.clamp((h.land - 0.3) / 0.6, 0, 1)));
+      if (up >= 1) { standUp(); lightOpen(0); heroOut = null; phase = 'play'; pt = 0; lastInput = t; hopV = Math.max(hopV, 1.4); say('휴… 다시 돌아왔다!'); }
     }
   }
   function shockwave(strength) {
@@ -2359,7 +2411,7 @@ async function start() {
   let downSaid = false, restUp = 0;
   let sitT = null; // 엉덩방아 진행 시간
   const FLAT_TILT = 1.45, FLAT_LIFT = 0.0; // 뒤로 자빠질 때 기울기·높이
-  let flatLift = 0.2;
+  let flatLift = 0.2, flatFix = 0; // flatFix: 누운 높이를 맞춘 횟수 (몇 번만 맞추고 고정해야 덜덜 떨지 않음)
   // 누운 인형(옷·모자 포함)의 가장 낮은 점 높이 (바닥 = 0). 꼭짓점을 듬성듬성만 봄
   const _lv = new THREE.Vector3();
   function dollLowest() {
@@ -2455,18 +2507,18 @@ async function start() {
   function gain(k) { energy = Math.min(1, energy + k); if (energy >= 0.5) down = false; }
   // 뒤로 벌렁 누운 자세 (k: 0 서 있음 ~ 1 누움). 머리 위로 별이 빙글
   function lieFlat(k, w) {
-    if (k > 0.9) { const lo = dollLowest(); if (lo != null) flatLift = THREE.MathUtils.clamp(flatLift - lo * 0.5, 0, 0.6); } // 머리·모자·가방까지 바닥에 딱 닿게 (파묻히지도 뜨지도 않게)
+    if (k >= 1 && flatFix < 4) { const lo = dollLowest(); if (lo != null) flatLift = THREE.MathUtils.clamp(flatLift - lo, 0, 0.6); flatFix++; } // 다 누운 뒤 몇 번만 맞추고 고정: 머리·모자·가방까지 바닥에 딱 닿게
     ex.tilt = -FLAT_TILT * k; ex.lift = (FLAT_LIFT + flatLift) * k; ex.kickL = ex.kickR = 0.25 * k; ex.splay = 0.3 * k;
     ex.armL = ex.armR = 1.2 * k;
     if (w <= 0) return;
-    ex.headYaw = Math.sin(clock * 3.2) * 0.18 * w; ex.headTilt = -0.12 * w; ex.eyes = 1 - 0.75 * w; // 고개는 들지 않고 바닥에 누운 채 좌우로만 살짝
+    ex.headYaw = 0; ex.headTilt = -0.12 * w; ex.eyes = 1 - 0.75 * w; // 철푸덕 누운 채 가만히 (고개도 흔들지 않음)
     if (!dizzyStars.length) dizzyStars = [0, 1, 2].map(() => { const b = bubble('★'); b.scale.setScalar(0.22); b.visible = true; b.material.color.set('#ffe066'); return b; });
     const hp = chara.joints.head.localToWorld(new THREE.Vector3(0, 0.62, 0));
     dizzyStars.forEach((st, i) => { const an = clock * 5 + i * 2.09; st.position.set(hp.x + Math.cos(an) * 0.3, hp.y + Math.sin(clock * 3 + i) * 0.04, hp.z + Math.sin(an) * 0.3); });
   }
   function standUp() {
     if (dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
-    flatLift = 0.2; ex.tilt = ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1;
+    flatLift = 0.2; flatFix = 0; ex.tilt = ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1;
   }
   // 화면 왼쪽 위 게이지: 체력은 지금 남은 만큼, 공격력과 방어력은 가장 좋은 차림에 견준 만큼
   const gaugeEl = Object.fromEntries(['hp', 'atk', 'def'].map((k) => [k, document.querySelector(`#gauges .${k}`)]));
@@ -2476,9 +2528,11 @@ async function start() {
   const SURGE_T = 1.2, BOOST_HOLD = 10, BOOST_FADE = 20, gaugesEl = document.querySelector('#gauges');
   const STAT_NAME = { hp: '체력', atk: '공격력', def: '방어력' };
   const boost = { atk: 0, def: 0 }, boostHold = { atk: 0, def: 0 }; // 0~1, 남은 유지 시간(초)
+  let defDrop = 0; // 0~1, 떨어진 뒤 줄어든 방어력 (25초에 걸쳐 돌아옴, 방어력 기운을 받으면 바로 회복)
   function heroStats() {
     const st = closet.stats();
     for (const k of ['atk', 'def']) if (boost[k] > 0) st[k] += Math.max(BEST[k] - st[k], st[k] * 0.3) * boost[k]; // 이미 가장 좋은 차림이어도 30%는 강해짐
+    if (defDrop > 0) st.def *= 1 - 0.35 * defDrop; // 바닥 밖으로 떨어지면 방어력이 잠시 줄었다가 돌아옴
     return st;
   }
   let surge = null; // { e, t, from }
@@ -2490,12 +2544,13 @@ async function start() {
     const from = surge.from ?? { hp: energy, atk: boost.atk, def: boost.def, mana }, at = (i) => done || surgeAt(i);
     surge.e.fill.forEach((k, i) => {
       const v = from[k] + (1 - from[k]) * at(i);
-      if (k === 'hp') { energy = Math.max(energy, v); if (energy >= 0.5) down = false; } else { boost[k] = v; boostHold[k] = BOOST_HOLD; }
+      if (k === 'hp') { energy = Math.max(energy, v); if (energy >= 0.5) down = false; } else { boost[k] = v; boostHold[k] = BOOST_HOLD; if (k === 'def') defDrop = 0; }
     });
     mana = Math.max(mana, from.mana + (MANA.max - from.mana) * at(2)); showMana();
   }
   function updateSurge(dt) {
     // 기운 연출을 보는 동안에는 줄지 않음
+    if (defDrop > 0 && phase !== 'heroOut') defDrop = Math.max(0, defDrop - dt / 25);
     if (!surge && !['spill', 'energy', 'drop'].includes(phase)) for (const k in boost) { if (boostHold[k] > 0) boostHold[k] -= dt; else boost[k] = Math.max(0, boost[k] - dt / BOOST_FADE); }
     if (!surge) return;
     surge.t += dt;
@@ -3168,8 +3223,7 @@ async function start() {
         // 터진 바람에 뒤로 밀려남
         pos.x += kbX * dt; pos.z += kbZ * dt;
         kbX *= Math.exp(-dt * 3.5); kbZ *= Math.exp(-dt * 3.5);
-        const r = Math.hypot(pos.x, pos.z), maxR = FLOOR_R - 0.5;
-        if (r > maxR) { pos.x *= maxR / r; pos.z *= maxR / r; }
+        if (edgeOut(kbX, kbZ)) return; // 바닥 끝까지 밀리면 밖으로 떨어짐
         pushFromProps(pos, 0.3); // 장식물에 끼지 않게
         if (sitT !== null) {
           // 엉덩방아: 뒤로 휘청(0.18초) → 쿵 주저앉음 → 잠깐 멍 → 벌떡
@@ -3180,7 +3234,7 @@ async function start() {
             sitT -= dt; pt -= dt; gain(0.5 * dt / REST_T);
           } else if (!down) downSaid = false;
           // 주저앉은 채 얼떨떨: 고개가 갸웃갸웃, 눈은 가늘게, 머리 위로 별이 빙글
-          const hold = SIT_HOLD(), a = Math.min(sitT / 0.18, 1);
+          const hold = SIT_HOLD(), a = Math.min(sitT / 0.18, 1) ** 2; // 처음엔 천천히, 바닥에 가까울수록 빨라져 철푸덕
           const up = sitT > 0.18 + hold ? Math.min((sitT - 0.18 - hold) / 0.3, 1) : 0, k = a * (1 - up);
           // 앉지 않고 그대로 뒤로 벌렁 자빠짐 (머리도 바닥에 툭 닿은 채)
           lieFlat(k, sitT > 0.18 && up < 1 ? Math.min((sitT - 0.18) / 0.2, 1) * (1 - up) : 0);
@@ -3191,7 +3245,7 @@ async function start() {
           }
           if (up > 0 && dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
           if (sitT - dt < 0.18 && sitT >= 0.18) { sfx.thud(0.7); chara.poke(0.9); if (awlSpree <= 0) say(['아야! 엉덩방아…', '쿵! 엉덩이 아파…', '으앗, 털썩!'][Math.floor(Math.random() * 3)]); }
-          if (up >= 1) { flatLift = 0.2; sitT = null; ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1; hopV = Math.max(hopV, 1.6); if (awlSpree <= 0) say('…영차! 괜찮아!'); }
+          if (up >= 1) { flatLift = 0.2; flatFix = 0; sitT = null; ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1; hopV = Math.max(hopV, 1.6); if (awlSpree <= 0) say('…영차! 괜찮아!'); }
         } else if (Math.hypot(kbX, kbZ) > 1.2) ex.tilt = -0.35; else ex.tilt *= 1 - Math.min(dt * 5, 1);
       }
       if (pt > (awlSpree > 0 ? 1.1 : 1.65) + (sitT !== null ? 3 : 0)) {
@@ -4450,7 +4504,9 @@ async function start() {
   function step(dt, t) {
     clock = t;
     pt += dt;
-    if (phase === 'descend') {
+    if (phase === 'heroOut') {
+      heroOutStep(dt, t);
+    } else if (phase === 'descend') {
       // 집게가 체인을 잡고 천천히 내려옴 (인형은 대롱대롱)
       const k = Math.min(pt / 3.4, 1);
       clawY = CLAW_START + (CLAW_STOP - CLAW_START) * (1 - Math.pow(1 - k, 3));
@@ -4704,6 +4760,7 @@ async function start() {
         pos.x += (ix / len) * speed * dt;
         pos.z += (iz / len) * speed * dt;
         const r = Math.hypot(pos.x, pos.z), maxR = FLOOR_R - 0.5;
+        if (r > maxR && !(autoMode || goal) && edgeOut(ix / len * speed, iz / len * speed)) return; // 직접 걸어서 끝을 넘으면 떨어짐 (자동 진행은 끝에서 멈춤)
         if (r > maxR) { pos.x *= maxR / r; pos.z *= maxR / r; }
         if (chara.state.name !== 'walk') chara.setState('walk');
       } else { flail *= 1 - Math.min(dt * 6, 1); if (chara.state.name !== 'idle') chara.setState('idle'); }
@@ -4929,8 +4986,7 @@ async function start() {
         if (pt > 0.55) {
           const k = Math.min((pt - 0.55) / 0.9, 1);
           pos.addScaledVector(pushDir, (0.35 + k * 0.9) * dt);
-          const r = Math.hypot(pos.x, pos.z), maxR = FLOOR_R - 0.5;
-          if (r > maxR) { pos.x *= maxR / r; pos.z *= maxR / r; }
+          if (edgeOut(pushDir.x, pushDir.z)) return;
           ex.tilt = -0.32 * k + Math.sin(pt * 22) * 0.02 * k; // 뒤로 기우뚱 버팀
           if (pt - dt <= 0.55) say('으으… 밀린다!');
         }
@@ -5030,7 +5086,7 @@ async function start() {
       if (pt < 0.55) {
         const sp = (snake ? 3.2 : 1.4) * (1 - pt / 0.55);
         pos.x += dx / d * sp * dt; pos.z += dz / d * sp * dt;
-        const rr = Math.hypot(pos.x, pos.z); if (rr > FLOOR_R - 0.6) { pos.x *= (FLOOR_R - 0.6) / rr; pos.z *= (FLOOR_R - 0.6) / rr; }
+        if (edgeOut(dx / d * sp, dz / d * sp)) return;
       }
       if (snake) {
         const k = pt < 1.4 ? 1 : Math.max(0, 1 - (pt - 1.4) / 0.5);
@@ -5249,7 +5305,7 @@ async function start() {
     }
 
     // 어떤 동작(발차기, 풍선, 밀려남, 헬멧 돌진 등)으로도 바닥 밖으로 나가지 않게 마지막에 한 번 더 막음
-    if (!['fall', 'descend', 'land', 'enter', 'doorScene'].includes(phase)) {
+    if (!['fall', 'descend', 'land', 'enter', 'doorScene', 'heroOut'].includes(phase)) {
       const rr = Math.hypot(pos.x, pos.z), maxR = FLOOR_R - 0.5;
       if (rr > maxR) { pos.x *= maxR / rr; pos.z *= maxR / rr; if (balloonPull) { const k = Math.min(1, maxR / Math.hypot(balloonPull.x, balloonPull.z)); balloonPull.x *= k; balloonPull.z *= k; } }
     }
@@ -5581,7 +5637,7 @@ async function start() {
   window.__dbg.open = (i) => startOpen(env.capsules[i]);
   window.__dbg.pt = () => pt;
   window.__dbg.stats = () => ({ ...heroStats(), energy, drag: dragSum, power: power() });
-  window.__dbg.tire = tire; window.__dbg.gain = gain;
+  window.__dbg.heroOut = () => heroOut; window.__dbg.defDrop = () => defDrop; window.__dbg.edgeOut = edgeOut; window.__dbg.tire = tire; window.__dbg.gain = gain;
   window.__dbg.back = () => (back ? { t: back.t, y: back.y, landed: back.landed } : null);
   window.__dbg.walk = (x, z) => { pos.x = x; pos.z = z; };
   window.__dbg.worn = () => worn;

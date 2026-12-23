@@ -1134,7 +1134,6 @@ async function start() {
   window.__dbg.env = () => env;
   window.__dbg.setLevel = (n) => { level = n; drop(); };
   let vy = 0, yaw = 0, phase = 'fall', pt = 0, autoMode = false;
-  let stuckX = 0, stuckZ = 0, stuckT = 0, unstickUntil = -1, unstickSide = 1;
   // 진행: 공간 번호(저장됨), 채운 기운, 문
   const SAVE_KEY = 'mollang-level';
   let level = Number(localStorage.getItem(SAVE_KEY) || 0) || 0;
@@ -3897,22 +3896,11 @@ async function start() {
           const rx = m.position.x - pos.x, rz = m.position.z - pos.z;
           const along = rx * ux + rz * uz, side = rx * -uz + rz * ux;
           if (along > -0.1 && along < Math.min(L + cr, 1.8) && Math.abs(side) < cr) {
-            let dir = side >= 0 ? -1 : 1, near = Math.abs(side);
-            // 그쪽으로 돌면 바닥 끝에 막히는 장식물은 반대쪽(안쪽)으로 크게 돌아감
-            if (Math.hypot(m.position.x - uz * dir * cr, m.position.z + ux * dir * cr) > FLOOR_R - 0.5) { dir = -dir; near = -near; }
-            const k = (cr - near) / cr * 1.6 * dir;
+            const k = (cr - Math.abs(side)) / cr * 1.6 * (side >= 0 ? -1 : 1);
             ix += -uz * k * L; iz += ux * k * L;
           }
         }
       }
-      // 걷는데도 2초 동안 제자리면 끼인 것: 잠깐 가운데 쪽으로 비스듬히 빠져나옴 (막힐 때마다 방향을 번갈아)
-      if (Math.hypot(ix, iz) > 0.05 && (goal || autoMode)) {
-        if (t < unstickUntil) {
-          const a = Math.atan2(-pos.x, -pos.z) + unstickSide * 0.7;
-          ix = Math.sin(a); iz = Math.cos(a);
-        } else if (Math.hypot(pos.x - stuckX, pos.z - stuckZ) > 0.3) { stuckX = pos.x; stuckZ = pos.z; stuckT = 0; }
-        else if ((stuckT += dt) > 2) { stuckT = 0; unstickSide = -unstickSide; unstickUntil = t + 1.2; }
-      } else stuckT = 0;
       const moving = Math.hypot(ix, iz) > 0.05;
       const gazing = t < gazeUntil;
       if (gazing && !moving) {

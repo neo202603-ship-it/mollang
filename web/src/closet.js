@@ -398,17 +398,19 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
   const sun = new THREE.DirectionalLight('#fff3fb', 2.1); sun.position.set(2, 5, 4);
   scene.add(sun, new THREE.AmbientLight('#efe6fb', 1.15));
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.07, 48), chara.makeToon('#ffd59e')); disc.position.y = -0.04;
-  chara.addOutline(disc); scene.add(disc);
+  chara.addOutline(disc);
+  const stand = new THREE.Group(); stand.add(disc); scene.add(stand); // 인형이 서는 자리
   const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
   let open = false, tab = 'all', pick = null, keep = null, time = 0, spin = 0, drag = null, waveUntil = 0;
 
   function resize() {
-    if (tab === 'all') fitSlots();
+    if (tab === 'all') layoutAll(); else el.querySelector('.sheet').style.top = '';
     const w = canvas.clientWidth, h = canvas.clientHeight, side = w > h;
     // 도감이 덮지 않는 자리의 가운데에 인형이 오게
     const sheet = el.querySelector('.sheet').getBoundingClientRect();
     if (side && sheet.left < 80) return; // 전체 보기가 화면을 다 덮어서 인형이 안 보임
     const vw = side ? sheet.left : w, vh = side ? h : sheet.top;
+    stand.visible = side || vh > 120; // 칸이 화면을 다 쓰면 머리 끝만 삐죽 보이지 않게
     camera.aspect = w / h;
     const half = Math.tan(THREE.MathUtils.degToRad(13));
     const top = 64, need = Math.max(2.2 * h / Math.max(vh - top, 80), 1.25 * h / vw);
@@ -536,18 +538,35 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       const wait = document.createElement('div'); wait.className = 'slots-all wait'; wait.append(...save.held.map((id) => slot(id, true)));
       gridEl.append(small('waiting', `못 들어가서 가게에 맡긴 것 ${save.held.length}개`), wait);
     }
+    layoutAll();
+  }
+  // 세로 화면의 전체 보기: 모든 칸이 스크롤 없이 들어오면 위쪽을 비워 인형을 보여 줌.
+  // 칸 이름이 보이는 크기(74px)로 되면 인형을 되도록 크게, 안 되면 칸을 줄여서라도 조금은 보이게, 그래도 안 되면 칸이 화면을 다 씀
+  function layoutAll() {
+    const sheet = el.querySelector('.sheet'), h = canvas.clientHeight;
+    sheet.style.top = '';
+    if (canvas.clientWidth > h) { fitSlots(); return; }
+    for (const [room, least] of [[0.44, 74], [0.38, 74], [0.32, 74], [0.32, 46], [0.28, 46]]) {
+      if (h * room < 200) continue; // 제목 줄 아래로 인형이 보일 만큼은 있어야 함
+      sheet.style.top = `${Math.round(h * room)}px`;
+      const { size, fits } = fitSlots();
+      if (fits && size >= least) return;
+    }
+    sheet.style.top = '';
     fitSlots();
   }
   // 모든 칸이 스크롤 없이 들어오는 가장 큰 칸 크기를 고름 (너무 작아지면 멈추고 스크롤)
   function fitSlots() {
-    const all = [...gridEl.querySelectorAll('.slots-all')]; if (!all.length) return;
+    const all = [...gridEl.querySelectorAll('.slots-all')]; if (!all.length) return { size: 0, fits: false };
     const css = getComputedStyle(gridEl), gap = 6, w = gridEl.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
     const h = gridEl.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - (all.length > 1 ? 40 : 0);
     const size = (cols) => Math.floor((w - gap * (cols - 1)) / cols);
     let cols = Math.max(3, Math.ceil(w / 112));
-    while (size(cols + 1) >= 46 && all.reduce((sum, b) => sum + Math.ceil(b.children.length / cols) * (size(cols) + gap), 0) > h) cols++;
+    const fits = () => all.reduce((sum, b) => sum + Math.ceil(b.children.length / cols) * (size(cols) + gap), 0) <= h;
+    while (size(cols + 1) >= 46 && !fits()) cols++;
     gridEl.style.setProperty('--cols', cols); gridEl.style.setProperty('--slot', `${size(cols)}px`);
     gridEl.classList.toggle('tiny', size(cols) < 74);
+    return { size: size(cols), fits: fits() };
   }
   const TABS = [{ id: 'all', name: '전체' }, ...SLOTS, { id: 'magic', name: '마법' }, { id: 'bag', name: '가게' }];
   // 마법 조각 모음: 조각을 누르면 무슨 마법인지 알려 줌
@@ -637,7 +656,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     for (const k of Object.keys(extra)) extra[k] = 0;
     Object.assign(extra, { eyes: 1, legSwing: 1, drape: 1 });
     root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); chara.shadow.position.y = 0.003;
-    scene.add(root);
+    stand.add(root);
     chara.settle('idle');
     el.hidden = false; document.body.classList.add('closet-open');
     draw(); tell(); resize();

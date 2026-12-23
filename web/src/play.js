@@ -4099,14 +4099,14 @@ async function start() {
   }
   // 마법의 힘 (Neo): 체력이 많을수록 닿는 범위가 넓고, 공격력이 높을수록 세고 치명타도 잦고 강함. 쓰는 순간 남은 체력의 절반이 깎임
   //  범위는 깎이기 전 체력으로 정함
-  //  범위는 만렙이면 공간 바닥 넓이의 체력 %만큼 (Neo: 체력 100% = 공간 영역 100%). 최대 체력이 얼마든 %로만 셈
+  //  만렙에 체력 100%면 공간 전체 (Neo). 최대 체력이 얼마든 %로만 셈
   //  마법 레벨 (Neo): 지금 단계가 곧 레벨이고 MAGIC_MAX 단계가 만렙. 만렙 숫자만 바꾸면 아래가 모두 따라감
-  //  넓이는 만렙일 때의 레벨/만렙, 위력과 치명타 확률은 40%에서 시작해 만렙에서 100%
+  //  닿는 지름은 체력 %에 그대로 비례 (체력 반이면 지름도 반). 레벨은 넓이로 레벨/만렙, 위력과 치명타 확률은 40%에서 시작해 만렙에서 100%
   const magicLv = () => Math.min(level + 1, MAGIC_MAX);
   function magicForce() {
     const a = THREE.MathUtils.clamp((heroStats().atk - BASE.atk) / (BEST.atk - BASE.atk), 0, 1), lv = magicLv();
     const pow = MAGIC_MAX > 1 ? 0.4 + 0.6 * (lv - 1) / (MAGIC_MAX - 1) : 1;
-    return { reach: Math.sqrt(energy * lv / MAGIC_MAX), pow, crit: (0.15 + 0.45 * a) * pow, mult: 2 + a };
+    return { reach: Math.max(0.1, Math.sqrt(lv / MAGIC_MAX) * energy), pow, crit: (0.15 + 0.45 * a) * pow, mult: 2 + a };
   }
   // 닿는 자리: 공간 바닥(반지름 FLOOR_R)을 마법 건 곳 쪽으로 reach 배 줄인 원. 1이면 바닥 전체와 꼭 같고, 언제나 바닥 안에 있음
   const zone = (reach, x, z) => ({ x: x * (1 - reach), z: z * (1 - reach), r: FLOOR_R * reach });
@@ -4145,20 +4145,34 @@ async function start() {
     if (phase !== 'play' || chant || !canCast(T)) return;
     if (!hasMana()) { if (byHand) lowMana(); return; }
     const ready = magicReady; equip(k); magicReady = ready;
-    const F = magicForce(), lost = energy / 2; energy -= lost; // 남은 체력의 절반. 0이 되지는 않으니 이걸로 쓰러지지는 않음
+    const F = magicForce();
     mana = 0; showMana();
     goal = null; useKind = k; phase = 'useItem'; pt = 0; castPose.end = undefined; chara.setState('idle');
     const ring = new THREE.Mesh(flatDisc, new THREE.MeshBasicMaterial({ map: circleTex, color: MAGIC_INK[k], transparent: true, opacity: 0, depthWrite: false, fog: false }));
     ring.userData.shared = true; ring.position.set(pos.x, 0.028, pos.z); env.group.add(ring);
-    const area = new THREE.Mesh(ringFlat, new THREE.MeshBasicMaterial({ color: MAGIC_INK[k], transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false })); area.userData.shared = true; env.group.add(area); // 닿는 범위
-    chant = { k, T, F, lost, t: 0, acc: 0, ring, area };
+    const area = zoneMark(MAGIC_INK[k]); // 닿는 범위
+    chant = { k, T, F, t: 0, acc: 0, ring, area };
     sfx.magic(0.5); say({ lift: '수리수리… 둥실둥실…', squash: '수리수리… 쪼글쪼글…', gust: '휘이이… 바람아 모여라…' }[k]);
     if (k === 'gust') sfx.whoosh(0.9);
   }
+  // 닿는 범위 표시: 바닥을 옅게 칠한 원 + 테두리 + 공 위로도 보이는 빛 울타리. 마법이 나간 뒤에도 잠깐 남음
+  const marks = [], markDisc = new THREE.CircleGeometry(1, 72).rotateX(-Math.PI / 2), markWall = new THREE.CylinderGeometry(1, 1, 1, 72, 1, true).translate(0, 0.5, 0);
+  const wallTex = (() => { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 64; const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, '#ffffff00'); gr.addColorStop(1, '#ffffffff'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64); return new THREE.CanvasTexture(cv); })();
+  function zoneMark(color) {
+    const G = new THREE.Group(), add = (geo, op, map) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, map, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false })); m.userData = { shared: true, op }; G.add(m); };
+    add(markDisc, 0.16); add(ringFlat, 0.8); add(markWall, 0.6, wallTex); env.group.add(G); return G;
+  }
+  const markGlow = (G, k) => G.children.forEach((m) => { m.material.opacity = m.userData.op * k; });
+  const dropMark = (G) => { G.parent && G.parent.remove(G); G.children.forEach((m) => m.material.dispose()); };
+  const MARK_T = 2.6;
+  function updateMarks(dt) {
+    for (const a of [...marks]) { a.t += dt; if (a.t > MARK_T || a.room !== env.group) { dropMark(a.m); marks.splice(marks.indexOf(a), 1); } else markGlow(a.m, Math.min(1, (MARK_T - a.t) / 0.8)); }
+  }
   function endChant(refund) {
     if (!chant) return;
-    const c = chant; chant = null; c.ring.parent && c.ring.parent.remove(c.ring); c.ring.material.dispose(); c.area.parent && c.area.parent.remove(c.area); c.area.material.dispose();
-    if (refund) { energy = Math.min(1, energy + c.lost); mana = MANA.max; showMana(); ex.press = 0; ex.eyes = 1; }
+    const c = chant; chant = null; c.ring.parent && c.ring.parent.remove(c.ring); c.ring.material.dispose(); 
+    if (refund) { dropMark(c.area); mana = MANA.max; showMana(); ex.press = 0; ex.eyes = 1; }
+    else { energy /= 2; marks.push({ m: c.area, t: 0, room: env.group }); } // 마법이 나가는 순간 남은 체력의 절반을 씀 (0이 되지는 않으니 이걸로 쓰러지지는 않음)
   }
   // 준비 동작: 발밑에 마법진이 돌고 둘레의 빛이 몸으로 모여듦
   function chantStep(dt) {
@@ -4166,7 +4180,7 @@ async function start() {
     const T_ = CHANT_T[c.k], u = c.t / T_, col = MAGIC_INK[c.k];
     if (c.k === 'gust') gatherAir(c, u, dt);
     c.ring.position.set(pos.x, 0.028, pos.z); c.ring.scale.setScalar(1.75 * easeOutBack(Math.min(1, c.t / 0.4))); c.ring.rotation.y -= dt * (1.5 + u * 6); c.ring.material.opacity = Math.min(0.95, c.t * 4);
-    { const p = magObj(c.T).position; const Z = zone(c.F.reach * ease(Math.min(1, c.t / 0.6)), p.x, p.z); c.area.position.set(Z.x, 0.03, Z.z); c.area.scale.setScalar(Math.max(0.01, Z.r)); c.area.material.opacity = Math.min(0.6, c.t * 2) * (0.75 + 0.25 * Math.sin(c.t * 14)); }
+    { const p = magObj(c.T).position; const Z = zone(c.F.reach * ease(Math.min(1, c.t / 0.6)), p.x, p.z); c.area.position.set(Z.x, 0.03, Z.z); c.area.scale.set(Math.max(0.01, Z.r), 1, Math.max(0.01, Z.r)); markGlow(c.area, Math.min(1, c.t * 3) * (0.85 + 0.15 * Math.sin(c.t * 14))); }
     while (c.acc > 1) { c.acc--; const a = Math.random() * 6.28, rr = 0.75 + Math.random() * 0.3; sparkle(new THREE.Vector3(pos.x + Math.cos(a) * rr, pos.y + 0.1 + Math.random() * 0.3, pos.z + Math.sin(a) * rr), Math.random() < 0.3 ? '#ffd84d' : col, -Math.cos(a) * rr * 1.2, 0.9, -Math.sin(a) * rr * 1.2, 0.1 + u * 0.1); }
     if (c.t < T_) return;
     const { k, T, F } = c, ok = canCast(T); endChant(!ok);
@@ -4252,7 +4266,8 @@ async function start() {
         B.hurt++; b.said = true; b.vx += h.nx * 2.6 * h.f * heft(); b.vz += h.nz * 2.6 * h.f * heft(); b.squashT = 0; b.s0 ??= b.mesh.scale.x; sfx.bonk(0.6, b.r);
         if (magicHit(b, ATK.gustHard * h.f, B.F)) { B.broke++; popBall(b, { noKick: true }); }
       } else {
-        const v = Math.min(8, 5 * h.f * Math.min(1.5, (0.25 / b.r) ** 0.9)) * (0.75 + 0.25 * heft()) * (0.4 + 0.6 * B.F.pow); B.blown++; // 작고 가벼울수록 멀리
+        const v = Math.min(8, 5 * h.f * Math.min(1.5, (0.25 / b.r) ** 0.9)) * (0.75 + 0.25 * heft()) * (0.4 + 0.6 * B.F.pow) * (0.45 + 0.55 * B.F.reach); B.blown++; // 범위가 좁으면 덜 날려서 바깥 공까지 우르르 밀지 않게
+        // 작고 가벼울수록 멀리
         b.vx += h.nx * v; b.vz += h.nz * v; b.vy = Math.max(b.vy || 0, v * 0.42); b.y = Math.max(b.y, 0.001);
       }
     }
@@ -4329,7 +4344,7 @@ async function start() {
     if (S.T.kind === 'prop') o.userData.mag = false;
     const i = spells.indexOf(S); if (i >= 0) spells.splice(i, 1);
   }
-  function clearMagic() { endChant(true); clearBlast();
+  function clearMagic() { endChant(true); clearBlast(); for (const a of marks) dropMark(a.m); marks.length = 0;
     for (const S of [...spells]) endSpell(S);
     magicBits.length = 0; magicReady = false; magicTurn = 0; if (pageM) { pageM.parent && pageM.parent.remove(pageM); pageM = null; }
   }
@@ -4379,7 +4394,7 @@ async function start() {
     manaOn ||= phase === 'play'; // 떨어져 내려와 걸을 수 있게 된 때부터 차기 시작
     if (manaOn && mana < MANA.max) { mana = Math.min(MANA.max, mana + MANA.perSec * dt); showMana(); }
     if (chant) { if (phase === 'useItem' && useKind === chant.k) chantStep(dt); else endChant(true); } // 도중에 놀라거나 넘어지면 마나를 돌려받음
-    updateBlast(dt);
+    updateBlast(dt); updateMarks(dt);
     // 상자가 깨지며 마법 몸짓이 먼저 끝난 경우에도 자세와 조각을 정리
     { const on = phase === 'useItem' && MAGIC.includes(useKind); if (updateMagic.was && !on) { ex.press = 0; ex.eyes = 1; ex.tilt = 0; magicSpent(updateMagic.was); } updateMagic.was = on ? useKind : null; }
     for (const S of [...spells]) {

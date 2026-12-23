@@ -177,6 +177,11 @@ cp closet/closet.glb ../web/src/
 blender -b -P build_magic.py -- magic
 blender -b magic/magic.blend -P export_glb.py -- magic/magic.glb 'prop_*'
 cp magic/magic.glb ../web/src/
+
+# 방해꾼 (밤송이, 먹구름, 유성)
+blender -b -P build_pests.py -- pests
+blender -b pests/pests.blend -P export_glb.py -- pests/pests.glb 'prop_*'
+cp pests/pests.glb ../web/src/
 ```
 
 ## 뷰어 다시 빌드하기
@@ -311,6 +316,22 @@ doll.update(elapsedSeconds);
 | 태양, 달빛 | 공격력, 방어력 |
 
 음료 캔은 `blender/build_drink.py`로 만들어요.
+
+### 방해꾼
+
+주인공의 체력을 깎는 것들이에요. 방어력이 먼저 깎이고, 0이 되면 체력이 빠져요. 모두 때리기 전에 티를 내고, 한 번에 하나씩만 덤벼요. 한 번 맞으면 2.2초 동안은 다시 맞지 않아요.
+
+| 방해꾼 | 데미지 | 하는 일 | 피하거나 막는 법 | 나오는 단계 |
+|---|---|---|---|---|
+| 유성 | 22 | 빨간 동그라미가 뜨고 1.7초 뒤 그 자리에 떨어짐 | 동그라미 밖으로 | 1 (40초마다) ~ 12 (16초마다) |
+| 해파리 | 14 | 다가와서 분홍 동그라미를 띄우고 1.4초 뒤 촉수로 찰싹 | 동그라미 밖으로, 톡 눌러 쫓기, 바람 | 3 (1마리), 9 (2마리) |
+| 선인장 | 8 | 닿으면 따끔 | 돌아서 가기 | 사막은 늘, 다른 공간은 4 (1개), 8 (2개) |
+| 가시 밤송이 | 10 | 굴러다니다 닿으면 따끔 | 톡 눌러 도구로 깨기 (맨손이면 발로 차기), 바람 | 2 (1개), 4, 7, 11 (4개) |
+| 심술 먹구름 | 14 | 머리 위로 따라와 노란 동그라미를 띄우고 1.4초 뒤 번개 | 동그라미 밖으로, 우산 들기, 바람(휘휘 쏴아, 송풍기)으로 날리면 그 공간에는 다시 안 옴 | 5 (1개), 16 (2개) |
+
+데미지는 단계마다 2%씩 커지고 1.5배에서 멈춰요. 수치와 나오는 단계는 `web/src/pests.js` 위쪽의 `PEST_DMG`, `pestPlan`, `WARN`, `REACH` 에 있어요. 문이 열리는 장면부터는 모두 얌전해져요. 자동 진행은 동그라미에서 빠져나오고, 밤송이는 돌아가거나 망치로 깨요. 시험: `__dbg.pests.callMeteor(x, z)`, `__dbg.pests.list()`, `__dbg.pests.count()`(이번 단계에 맞은 횟수).
+
+모델: 해파리와 선인장은 있던 소품이고, 밤송이, 먹구름, 유성은 `blender/build_pests.py` 로 만들어요.
 
 ### 금화와 메는 가방
 

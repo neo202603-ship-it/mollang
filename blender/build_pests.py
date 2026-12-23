@@ -1,4 +1,4 @@
-"""방해꾼 모델: prop_bur (가시 밤송이), prop_storm (심술 먹구름).
+"""방해꾼 모델: prop_bur (가시 밤송이), prop_storm (심술 먹구름), prop_meteor (유성).
 실행: blender -b -P build_pests.py -- pests
       blender -b pests/pests.blend -P export_glb.py -- pests/pests.glb 'prop_*'
 원점은 몸 한가운데, 얼굴은 -Y (게임에서는 +Z)."""
@@ -12,7 +12,8 @@ os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 COLORS = {'burspike': (0.62, 0.72, 0.30), 'burtip': (0.93, 0.90, 0.55), 'burface': (0.80, 0.55, 0.36), 'eyewhite': (1.0, 0.99, 0.95),
-          'eye': (0.18, 0.13, 0.15), 'brow': (0.24, 0.17, 0.20), 'storm': (0.47, 0.46, 0.62), 'blush': (1.0, 0.55, 0.55)}
+          'eye': (0.18, 0.13, 0.15), 'brow': (0.24, 0.17, 0.20), 'storm': (0.47, 0.46, 0.62), 'blush': (1.0, 0.55, 0.55),
+          'rock': (0.50, 0.33, 0.36), 'lava': (1.0, 0.62, 0.20)}
 MATS = {}
 def mat(key):
     if key not in MATS: MATS[key] = toon_material(f'Prop_{key}', COLORS[key], fuzz=0.2, grain=0.3)
@@ -77,5 +78,16 @@ face(st, 0.30, 0.072, 0.115, 0.0, 'storm', -0.03)
 bm = bmesh.new()
 for s_ in (-1, 1): ball(bm, (s_ * 0.24, -0.225, -0.09), 0.045, (1, 0.4, 0.6))
 add(st, 'storm_blush', bm, 'blush', False)
+
+# ── 유성: 울퉁불퉁한 돌덩이(반지름 약 0.3)에 달아오른 구덩이
+mt = root('prop_meteor'); bm = bmesh.new(); ball(bm, (0, 0, 0), 0.3)
+for v in bm.verts:
+    d = v.co.normalized(); v.co *= 1 + 0.10 * math.sin(d.x * 5 + 1) * math.sin(d.y * 6) + 0.07 * math.sin(d.z * 7 + d.x * 4)
+add(mt, 'meteor_rock', bm, 'rock')
+bm = bmesh.new()
+for i in range(9):
+    z = 1 - 2 * (i + 0.5) / 9; a = i * 2.4; q = math.sqrt(1 - z * z); d = Vector((q * math.cos(a), q * math.sin(a), z)); r = 0.05 + 0.035 * ((i * 5) % 3) / 2
+    k = 1 + 0.10 * math.sin(d.x * 5 + 1) * math.sin(d.y * 6) + 0.07 * math.sin(d.z * 7 + d.x * 4); ball(bm, d * 0.3 * k, r, sub=2)
+add(mt, 'meteor_lava', bm, 'lava', False)
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'pests.blend'))

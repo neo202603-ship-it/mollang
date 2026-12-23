@@ -10,9 +10,11 @@ import boltBytes from './bolt.glb';
 import windBytes from './wind.glb';
 import magicBytes from './magic.glb';
 import drinkBytes from './drink.glb';
+import pestBytes from './pests.glb';
 import { createSfx } from './sfx.js';
 import { createBgm } from './bgm.js';
 import { themeFor, rng, makeProp } from './worlds.js';
+import { createPests } from './pests.js';
 import { ENERGIES, SHAPES, createCluster, createNature, CLUSTER_READY } from './energies.js';
 
 // 의문의 공간: 몰랑이가 떨어지고 → 일어나 두리번거리고 → WASD로 걷는다
@@ -105,7 +107,8 @@ async function start() {
   const propsGltf = await new GLTFLoader().parseAsync(propsBytes.buffer.slice(propsBytes.byteOffset, propsBytes.byteOffset + propsBytes.byteLength), '');
   const magicGltf = await new GLTFLoader().parseAsync(magicBytes.buffer.slice(magicBytes.byteOffset, magicBytes.byteOffset + magicBytes.byteLength), ''); // 마법서 조각
   const drinkGltf = await new GLTFLoader().parseAsync(drinkBytes.buffer.slice(drinkBytes.byteOffset, drinkBytes.byteOffset + drinkBytes.byteLength), ''); // 에너지 음료
-  const propTpl = (kind) => propsGltf.scene.getObjectByName(`prop_${kind}`) || magicGltf.scene.getObjectByName(`prop_${kind}`) || drinkGltf.scene.getObjectByName(`prop_${kind}`);
+  const pestGltf = await new GLTFLoader().parseAsync(pestBytes.buffer.slice(pestBytes.byteOffset, pestBytes.byteOffset + pestBytes.byteLength), ''); // 방해꾼
+  const propTpl = (kind) => propsGltf.scene.getObjectByName(`prop_${kind}`) || magicGltf.scene.getObjectByName(`prop_${kind}`) || drinkGltf.scene.getObjectByName(`prop_${kind}`) || pestGltf.scene.getObjectByName(`prop_${kind}`);
   function fromTemplate(kind, colors, rand, override = {}) {
     const g = propTpl(kind).clone(true);
     g.position.set(0, 0, 0);
@@ -847,6 +850,34 @@ async function start() {
     heal: (k) => { if (phase === 'play' && !down) gain(k); },
     nextCube: () => cubesLeft().filter((c) => !c.empty && !c.sky).sort((a, b) => a.g.position.distanceTo(pos) - b.g.position.distanceTo(pos))[0] || null,
   });
+  // 체력을 깎는 방해꾼: 규칙과 수치는 pests.js
+  let pestKx = 0, pestKz = 0, pestEyes = 0;
+  const pests = createPests({
+    sfx, floorR: FLOOR_R, env: () => env, get pos() { return pos; }, hopY: () => hopY,
+    say: (l) => say(l), tell: (l) => tell(l), hurt: (n) => hurt(n), damage: (o, d) => damage(o, d),
+    free: () => phase === 'play' && !down && env.open < 1,
+    hittable: () => !down && (['play', 'breakCube', 'jumpBreak', 'openCapsule'].includes(phase) || phase === 'useItem' && sitT === null),
+    calm: () => ['doorScene', 'enter', 'timeUp'].includes(phase) || filled.length >= stage.need,
+    umbrella: () => equipped === 'umbrella',
+    ouch: (from) => { // 폴짝 놀라며 두어 걸음 밀려남
+      const dx = pos.x - from.x, dz = pos.z - from.z, d = Math.hypot(dx, dz) || 1;
+      pestKx = dx / d * 1.8; pestKz = dz / d * 1.8; pestEyes = 0.7; chara.poke(1.4); if (phase === 'play') hopV = Math.max(hopV, 2); sfx.bonk(0.9, 0.2);
+    },
+    quake: (x, z, r) => { for (const b of env.balls) { if (b.held || b.falling) continue; const dx = b.mesh.position.x - x, dz = b.mesh.position.z - z, d = Math.hypot(dx, dz); if (d < r && d > 1e-3) { const k = (r - d) * 1.6 * heft(); b.vx += dx / d * k; b.vz += dz / d * k; b.vy = Math.max(b.vy || 0, k * 0.8); } } },
+    ring: (...a) => impactRing(...a), shards: (...a) => shardsAt(...a), sparkle: (...a) => sparkle(...a), coins: (p) => dropCoins(p, COINS.ball),
+    bolt: (p) => zap('bolt', p), arc: (a, b) => zap('arc', a, { to: b }),
+    model: (k) => { const g = fromTemplate(k, ['#ffffff'], () => 0); g.userData.kind = k; return g; },
+    addProp: (kind, x, y, z, s) => {
+      const m = makeProp(kind, kind === 'cactus' ? ['#7fb069', '#ff9bb0', '#f6d186'] : env.theme.colors, chara, Math.random, assets), u = m.userData;
+      m.position.set(x, y, z); u.kind = kind; u.base = y; u.vis = 1; u.phase = Math.random() * 6; u.spin = new THREE.Vector3(); m.scale.setScalar(s * (kind === 'jelly' ? 1.1 : 1)); u.s0 = m.scale.x;
+      if (u.grounded) clearBalls(x, z, propCol(m).r + 0.05);
+      env.group.add(m); env.floaters.push(m); return m;
+    },
+    findSpot: (...a) => findSpot(...a), clearBalls: (...a) => clearBalls(...a), pushFromProps: (...a) => pushFromProps(...a), propR: (m) => propCol(m).r,
+  });
+  window.__dbg.pests = pests;
+  // 손에 든 도구로 방해꾼을 때림 (맨손이면 발로 뻥)
+  const pestTool = () => (['hammer', 'homi', 'awl', 'bat'].includes(equipped) ? equipped : chopTool() || (inv.includes('awl') ? 'awl' : null));
   let fx = null; // 진행 중인 기운
   let fxSound = 0;
   window.__dbg.orb = orb;
@@ -1078,12 +1109,14 @@ async function start() {
     const cubeGroups = env.cubes.filter((c) => !c.broken).map((c) => c.g);
     const capGroups = env.capsules.filter((c) => !c.opened && !c.inBall && !c.away && !c.falling).map((c) => c.g);
     const itemGroups = floorItems.map((f) => f.m);
-    const cands = [...itemGroups, ...capGroups, ...cubeGroups, ...ballMeshes, ...env.floaters, env.door];
+    const pestGroups = pests.groups();
+    const cands = [...pestGroups, ...itemGroups, ...capGroups, ...cubeGroups, ...ballMeshes, ...env.floaters, env.door];
     const h = ray.intersectObjects(cands, true).find((x) => !x.object.userData.isOutline || true);
     let g = null;
     if (h) {
       const r = rootOf(h.object, cands);
-      if (itemGroups.includes(r)) g = { kind: 'item', it: floorItems.find((f) => f.m === r) };
+      if (pestGroups.includes(r) || r.userData.pest) g = { kind: 'pest', pest: pests.pestOf(r) };
+      else if (itemGroups.includes(r)) g = { kind: 'item', it: floorItems.find((f) => f.m === r) };
       else if (capGroups.includes(r)) g = { kind: 'capsule', cap: env.capsules.find((c) => c.g === r) };
       else if (cubeGroups.includes(r)) g = { kind: 'cube', cube: env.cubes.find((c) => c.g === r) };
       else if (ballMeshes.includes(r)) g = { kind: 'ball', ball: env.balls[ballMeshes.indexOf(r)] };
@@ -1131,6 +1164,7 @@ async function start() {
       }
       return [bp.x, bp.z, b.r + 0.32];
     }
+    if (goal.kind === 'pest') { const o = goal.pest, p = (o.mesh || o.m).position; return [p.x, p.z, o.kind === 'storm' ? 1.2 : o.kind === 'jelly' ? 0.95 : 0.78]; }
     if (goal.kind === 'orb') return [orb.position.x, orb.position.z, 0.0];
     if (goal.kind === 'cube') return [goal.cube.g.position.x, goal.cube.g.position.z, goal.cube.float ? 0.3 : 0.55];
     if (goal.kind === 'capsule') return [goal.cap.g.position.x, goal.cap.g.position.z, 0.45];
@@ -1152,6 +1186,7 @@ async function start() {
     lastInput = clock; byHand = true;
     if (g.kind === 'floor') say('저기…?');
     else if (g.kind === 'ball') say('공이다!');
+    else if (g.kind === 'pest') say(g.pest.kind === 'storm' ? '저 심술쟁이 구름!' : g.pest.kind === 'jelly' ? '저리 가, 해파리!' : '밤송이 녀석!');
     else if (g.kind === 'prop') say('어? 저건…');
     else if (g.kind === 'orb') say(`${orbEnergy.name}이다!`);
     else if (g.kind === 'cube') say(g.cube.seen ? `${g.cube.label}!` : '저 무늬 상자는…?');
@@ -1876,7 +1911,7 @@ async function start() {
   }
   function startLevel() {
     stage = stageFor(level);
-    const th = buildWorld(level);
+    pests.clear(); const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
     closet.bags.reach(level + 1); drawPurse();
     handCount = 0; gift = null; energy = START_HP; guard = 1; guardWait = 0; guardSay = false; down = false; clearBoost(); clearBack(); drawStars();
@@ -1906,6 +1941,7 @@ async function start() {
     placeCubes(r);
     placeCapsules(r);
     placeMagic(r);
+    pests.spawn(level); pestKx = pestKz = pestEyes = 0;
     updateHoles();
     levelEl.textContent = `${level + 1}단계 · ${th.name} · 기운 ${stage.need}개`; renderItems();
     showBanner(`${level + 1}단계 · ${th.name}\n${LIMIT_MIN}분 안에 ${stage.intro}\n${env.capsules.some((c) => MAGIC.includes(c.kind)) ? '반짝이는 캡슐에 마법서 조각이 들어 있어!' : stage.tip}`);
@@ -2339,6 +2375,22 @@ async function start() {
         else ex.armL = ex.armR = 2.2; // 손 뻗어 보기
       }
       if (k > 2.4) goal = null;
+    } else if (g.kind === 'pest') {
+      const o = g.pest, p = (o.mesh || o.m).position; face(p.x, p.z);
+      if (o.kind === 'storm') { // 너무 높음: 바람이 있으면 바람으로
+        if (inv.includes('fan') && (ammo.fan ?? 0) > 0) { yaw = angTo(p.x, p.z); goal = null; equip('fan'); startUse('fan'); return; }
+        if (inv.includes('gust') && hasMana()) { goal = null; startUse('gust'); return; }
+        if (!g.said) { g.said = true; ex.armR = 2.4; say('너무 높아! 바람으로 날려 버리면 좋겠는데…'); }
+        if (k > 1.4) goal = null;
+        return;
+      }
+      if (!g.said) { g.said = true; g.tool = pestTool(); if (g.tool) equip(g.tool); }
+      if (g.tool) hammerPose(dt, k, 0.5); else ex.kickR = k < 0.32 ? -0.6 : k < 0.7 ? 1.1 : 0;
+      if (k > 0.5 && !g.hit) {
+        g.hit = true; const d = Math.hypot(p.x - pos.x, p.z - pos.z) || 1;
+        if (pests.strike(pos.x + (p.x - pos.x) / d * 0.6, pos.z + (p.z - pos.z) / d * 0.6, 0.45, g.tool ? ATK.hammer : 0)) { if (g.tool) tire(TIRE.awl); say(g.tool ? '에잇! 저리 가!' : '뻥! 저리 가!'); } else say('앗, 도망갔다!');
+      }
+      if (k > 1.15) { ex.tilt = 0; ex.kickR = 0; goal = null; }
     } else if (g.kind === 'door') {
       const dp = env.door.position; face(dp.x, dp.z);
       if (!g.said) { g.said = true; ex.armR = 1.4; if (filled.length >= stage.need) say('곧 열릴 것 같아!'); else { say('문 위 칸을 기운으로 다 채우면 열릴 것 같아'); tell(`문 위 기운 칸 ${filled.length}/${stage.need}`); } }
@@ -2777,7 +2829,7 @@ async function start() {
     updateLife(dt);
     for (const [o, e] of hpBars) {
       // 한 번 맞은 상자와 공은 부서지거나 사라질 때까지 막대를 계속 보여 줌 (Neo)
-      const gone = o.mesh ? !env.balls.includes(o) : (o.broken || !env.cubes.includes(o));
+      const gone = o.pest ? !pests.alive(o) : o.mesh ? !env.balls.includes(o) : (o.broken || !env.cubes.includes(o));
       e.sp.material.opacity = gone ? 0 : 1;
       if (!gone) e.sp.position.copy(hpAnchor(o));
       if (gone) { scene.remove(e.sp); e.tex.dispose(); e.sp.material.dispose(); hpBars.delete(o); }
@@ -3045,6 +3097,7 @@ async function start() {
   }
   let laserInf = false; // 무한 배터리를 끼운 레이저
   let awlNearT = 0, awlTarget = null, specialWait = {}, inv = [], equipped = null, held = null, springModel = null, opening = null, useKind = null, autoDemo = [];
+  let selfGoal = null, pestHitAt = 0; // 혼자 정한 목표, 다음에 밤송이를 깰 수 있는 때
   let kbX = 0, kbZ = 0; // 펑 터질 때 뒤로 밀리는 힘
   let sprX = 0, sprV = 0, sprWalk = 0; // 스프링 신발 탄성, 걸음(앞뒤 엇갈림) 정도
   let capAz = null, camSnap = false; // 캡슐 열 때 카메라
@@ -3360,7 +3413,7 @@ async function start() {
         else if (pt < 0.55) { const k = (pt - 0.38) / 0.17; ex.fwdR = 1.1 + 0.4 * k; ex.armR = 1.3 - 2.1 * k; ex.headYaw = -0.25 + 0.5 * k; ex.tilt = 0.12; }
         else { const k = Math.min((pt - 0.55) / 0.5, 1); ex.fwdR = 1.5 * (1 - k); ex.armR = -0.8 * (1 - k); ex.headYaw = 0.25 * (1 - k); ex.tilt = 0.12 * (1 - k); }
         if (pt > 0.47 && pt - dt <= 0.47) {
-          const b = ballInFront(1.0);
+          const b = ballInFront(1.0); pests.strike(pos.x + Math.sin(yaw) * 0.6, pos.z + Math.cos(yaw) * 0.6, 0.5, ATK.hammer);
           if (b) { const sx = Math.sin(yaw) * 0.8 - Math.cos(yaw) * 0.6, sz = Math.cos(yaw) * 0.8 + Math.sin(yaw) * 0.6; b.vx += sx * 6 * Math.min(1.5, 0.3 / b.r); b.vz += sz * 6 * Math.min(1.5, 0.3 / b.r); b.vy = 1.6; sfx.bonk(1, b.r); chara.poke(0.4); say('딱! 날아간다~'); }
           else say('휙! …헛스윙');
         }
@@ -3372,8 +3425,10 @@ async function start() {
         chara.poke(0.5); sfx.thud(0.6);
         const c = env.cubes.find((c) => !c.broken && Math.hypot(c.g.position.x - pos.x, c.g.position.z - pos.z) < 1.0);
         const b = ballInFront(0.6);
+        const zapped = pests.strike(pos.x + Math.sin(yaw) * 0.6, pos.z + Math.cos(yaw) * 0.6, 0.5, ATK.hammer);
         if (c) { phase = 'play'; startBreak(c); return; }
-        if (b) { b.vx += Math.sin(yaw) * 2.5; b.vz += Math.cos(yaw) * 2.5; b.vy = 2.2; sfx.bonk(1, b.r); say('뿅!'); }
+        if (zapped) say('에잇! 저리 가!');
+        else if (b) { b.vx += Math.sin(yaw) * 2.5; b.vz += Math.cos(yaw) * 2.5; b.vy = 2.2; sfx.bonk(1, b.r); say('뿅!'); }
         else say('쾅! …허공을 쳤다');
       }
       if (pt > 1.25) { ex.tilt = 0; ex.fwdL = ex.fwdR = 0; phase = 'play'; pt = 0; lastInput = t; }
@@ -3486,6 +3541,7 @@ async function start() {
         b.vx += (dx / d * 0.5 + fx_ * 0.5) * f * dt; b.vz += (dz / d * 0.5 + fz_ * 0.5) * f * dt;
         if (Math.random() < dt * 2) b.vy = Math.max(b.vy, 1 + Math.random()); // 바람에 붕 뜸
       }
+      if (pt > 0.3) pests.blow((p) => { const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz); return d < 0.7 || d < 6 && (dx * fx_ + dz * fz_) / d > 0.6; }, 0.8);
       if (pt > 1.5 && pt - dt <= 1.5) say('공들이 다 날아간다~!');
       if (pt > 3.0) {
         ammo.fan = (ammo.fan ?? 1) - 1; renderItems();
@@ -3692,6 +3748,7 @@ async function start() {
           if (d > 2.4 || d < 1e-3 || (dx * fw.x + dz * fw.y) / d < 0.35) continue;
           const sp = 7 + Math.random() * 3; b.vx = dx / d * sp; b.vz = dz / d * sp; b.vy = 3 + Math.random() * 2.5; n++;
         }
+        pests.strike(pos.x + fw.x, pos.z + fw.y, 1.2, ATK.kick);
         sfx.bonk(1, 0.12); sfx.thud(0.5); chara.poke(0.8); // 화면은 흔들지 않음
         say(n ? (n > 6 ? `따악!! 홈런! 공 ${n}개가 날아간다~` : `따악! ${n}개 날렸다!`) : '휘익… 헛스윙!');
       }
@@ -4300,6 +4357,7 @@ async function start() {
   }
   // 바람 앞자락이 막 닿은 것들. 가벼우면 날아가고, 무거우면 충격을 받아 막대가 깎임
   function sweepAir(B) {
+    pests.blow((p) => !B.hit.has(p) && inZone(B.now, p, 0.2) && !!B.hit.add(p), 0.5 + 0.5 * B.F.pow);
     const reach = (o, p, pad = 0) => {
       if (B.hit.has(o)) return null;
       const dx = p.x - B.x, dz = p.z - B.z, d = Math.hypot(dx, dz) || 1e-3; if (!inZone(B.now, p, pad + 0.1)) return null;
@@ -5058,6 +5116,7 @@ async function start() {
         if (goal.kind === 'orb' && !orb.visible) goal = null;
         if (goal && goal.kind === 'cube' && goal.cube.broken) goal = null;
         if (goal && goal.kind === 'capsule' && goal.cap.opened) goal = null;
+        if (goal && goal.kind === 'pest' && !pests.alive(goal.pest)) goal = null;
       }
       if (goal) {
         const gp = goalPoint();
@@ -5159,6 +5218,14 @@ async function start() {
           ix = Math.sin(t * 0.37) * 0.4; iz = Math.cos(t * 0.29) * 0.4;
           if (Math.hypot(pos.x, pos.z) > 3) { ix = -pos.x; iz = -pos.z; }
         }
+      }
+      // 혼자 다닐 때는 방해꾼을 피함: 밤송이는 돌아가거나 도구로 깨고, 위험한 동그라미에서는 먼저 빠져나옴
+      if (auto && goal) selfGoal = goal;
+      const alone = auto || (goal && goal === selfGoal && goal.stage === 'walk');
+      if (alone) {
+        const near = auto && !goal && t > pestHitAt && chopTool() && phase === 'play' ? pests.burs().find((o) => Math.hypot(o.mesh.position.x - pos.x, o.mesh.position.z - pos.z) < 1.1) : null;
+        if (near) { pestHitAt = t + 8; setGoal({ kind: 'pest', pest: near }); goal.stage = 'walk'; selfGoal = goal; ix = iz = 0; }
+        else if (phase === 'play') { [ix, iz] = pests.steer(ix, iz); const out = pests.dodge(); if (out) [ix, iz] = out; }
       }
       // 앞길에 장식물이 있으면 미리 옆으로 비켜 돌아감 (부딪혀 멈추지 않게)
       if (Math.hypot(ix, iz) > 0.05 && pos.y < 1) {
@@ -5708,7 +5775,7 @@ async function start() {
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
     { const bm = env.group.userData.beam; if (bm) { const on = phase === 'descend' || phase === 'release' || phase === 'fall'; bm.material.opacity += ((on ? 0.07 : 0) - bm.material.opacity) * (1 - Math.exp(-dt * 3)); bm.visible = bm.material.opacity > 0.003; } }
-    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt); nature.update(dt, t); updateClusters(dt, t);
+    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); pests.update(dt, t); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt); nature.update(dt, t); updateClusters(dt, t);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];
       sh.life -= dt; sh.vy -= 9 * dt;
@@ -5748,6 +5815,7 @@ async function start() {
       orbBits.geometry.attributes.position.needsUpdate = true;
     }
 
+    if (pestEyes > 0) { pestEyes -= dt; ex.eyes = pestEyes > 0 ? 0.14 : 1; if (phase === 'play') { pos.x += pestKx * dt; pos.z += pestKz * dt; pushFromProps(pos, 0.3); } pestKx *= Math.exp(-dt * 5); pestKz *= Math.exp(-dt * 5); }
     // 어떤 동작(발차기, 풍선, 밀려남, 헬멧 돌진 등)으로도 바닥 밖으로 나가지 않게 마지막에 한 번 더 막음
     if (!['fall', 'descend', 'land', 'enter', 'doorScene', 'heroOut'].includes(phase)) {
       const rr = Math.hypot(pos.x, pos.z), maxR = FLOOR_R - 0.5;
@@ -6026,7 +6094,7 @@ async function start() {
       const seg = new THREE.Line3(camera.position, camLook), cp = new THREE.Vector3();
       const seg2 = new THREE.Line3(camera.position, new THREE.Vector3(pos.x, pos.y + 0.6, pos.z)), cp2 = new THREE.Vector3();
       for (const m of env.floaters) {
-        if (m.userData.grounded || m.userData.mag) continue;
+        if (m.userData.grounded || m.userData.mag || m.userData.pest) continue;
         seg.closestPointToPoint(m.position, true, cp);
         // 문 장면이 아니어도 몰랑이를 가리면 숨김
         seg2.closestPointToPoint(m.position, true, cp2);

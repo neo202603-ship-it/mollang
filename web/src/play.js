@@ -1190,7 +1190,7 @@ async function start() {
       spawnConfetti(gift.to.x, gift.to.z); sfx.fill(4, 'star'); sfx.pop(0.3);
       closet.refresh(); chara.poke(1.2); chara.setState('wave');
       const it = gift.item;
-      say(!it ? '꾸미기를 전부 모았어!' : it.auto ? `${eul(it.name)} 입었다! 어때?` : `우와, ${it.name}!`);
+      say(!it ? '꾸미기를 전부 모았어!' : it.held ? '가방이 꽉 찼네… 가게에 맡겨 두자!' : it.auto ? `${eul(it.name)} 입었다! 어때?` : `우와, ${it.name}!`);
       showGiftCard(it);
     }
   }
@@ -1200,19 +1200,22 @@ async function start() {
     if (it) { pic.append(closet.picture(it.id, renderer, chara)); giftCard.dataset.id = it.id; } else pic.textContent = '🎉';
     name.textContent = it ? it.name : '전부 모았어요!';
     sub.textContent = it ? `${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · 체력 +${it.hp} 공격력 +${it.atk} · ${closet.save.owned.length}/${closet.list.length}` : '옷장에서 마음껏 골라 입어요';
-    btn.hidden = !it || closet.wearing(it.id);
+    if (it?.held) sub.textContent = '가방이 꽉 차서 가게에 맡겨 두었어요. 더 큰 가방을 사면 들어와요';
+    giftCard.querySelector('.go').textContent = it?.held ? '가방 가게' : '옷장';
+    btn.hidden = !it || it.held || closet.wearing(it.id);
+    giftCard.dataset.shop = it?.held ? '1' : '';
     bannerEl.classList.remove('show'); // 글자가 카드와 겹치지 않게
     giftCard.hidden = false; cardUntil = performance.now() + 7000;
   }
   giftCard.querySelector('.wear').addEventListener('click', () => { closet.wear(giftCard.dataset.id); chara.poke(0.8); sfx.part('tummy'); giftCard.hidden = true; });
-  giftCard.querySelector('.go').addEventListener('click', () => { const id = giftCard.dataset.id; giftCard.hidden = true; closetScreen.show(clock, closet.list.find((it) => it.id === id)?.slot); });
+  giftCard.querySelector('.go').addEventListener('click', () => { const id = giftCard.dataset.id; giftCard.hidden = true; closetScreen.show(clock, giftCard.dataset.shop ? 'bag' : closet.list.find((it) => it.id === id)?.slot); });
   // ── 금화: 공이 터지거나 상자가 깨지면 튀어나와 몰랑이에게 날아감. 지갑에는 바로 들어가고, 날아가는 모습은 보여 주기만 함
   const purse = document.querySelector('#purse'), purseN = purse.querySelector('b');
   const coinGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.022, 20).rotateX(Math.PI / 2);
   const coinMat = new THREE.MeshToonMaterial({ color: '#ffcf4d', emissive: '#7a5200' }), coinEdge = new THREE.MeshBasicMaterial({ color: '#3a2a2e', side: THREE.BackSide });
   const coinsFlying = [];
   let coinDing = 0;
-  const drawPurse = () => { const n = closet.bags.coins; purseN.textContent = n.toLocaleString('ko-KR'); purse.setAttribute('aria-label', `금화 ${n}개, 가방 가게 열기`); };
+  const drawPurse = () => { const n = closet.bags.coins; purseN.textContent = n.toLocaleString('ko-KR'); purse.setAttribute('aria-label', `금화 ${n}개, 가방 가게 열기`); purse.classList.toggle('fresh', closet.bags.canGrow); purse.dataset.n = '!'; };
   function dropCoins(at, n) {
     closet.bags.earn(n); drawPurse();
     const show = Math.min(5, Math.ceil(n / 2), 40 - coinsFlying.length);
@@ -1238,7 +1241,7 @@ async function start() {
       }
     }
   }
-  closet.onChange(drawPurse); drawPurse();
+  closet.onChange(drawPurse);
   // 옷장 버튼의 동그라미: 아직 안 본 새 꾸미기 수. 새로 생기면 통통 튀고, 옷장에서 보면 사라짐
   const drawFresh = () => {
     const n = closet.save.fresh.length, before = Number(closetBtn.dataset.n || 0);
@@ -1247,7 +1250,9 @@ async function start() {
     if (n > before) { closetBtn.classList.remove('hop'); void closetBtn.offsetWidth; closetBtn.classList.add('hop'); }
   };
   closet.onChange(drawFresh); drawFresh();
-  const closetScreen = createClosetScreen({ closet, chara, renderer, canvas, name: charaName, onClose: () => { lastInput = clock; keys.clear(); } });
+  const closetScreen = createClosetScreen({ closet, chara, renderer, canvas, name: charaName, onClose: () => { lastInput = clock; keys.clear(); },
+    onBuy: () => { sfx.fill(3, 'star'); drawPurse(); } });
+  purse.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); endPress(); giftCard.hidden = true; closetScreen.show(clock, 'bag'); });
   closetBtn.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); endPress(); giftCard.hidden = true; closetScreen.show(clock); });
 
   const levelEl = document.querySelector('#level');
@@ -1720,6 +1725,7 @@ async function start() {
     stage = stageFor(level);
     const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
+    closet.bags.reach(level + 1); drawPurse();
     handCount = 0; gift = null; energy = 1; clearBack(); drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     const r = rng(level * 31 + 5);

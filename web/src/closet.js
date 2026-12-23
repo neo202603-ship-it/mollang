@@ -73,18 +73,20 @@ const FIT = {
 };
 
 // ───────────────────────── 저장: 캐릭터마다 가진 것, 입은 것, 아직 안 본 새것을 따로 둠
-const SAVE_KEY = 'mollang-closet-2'; // { 캐릭터: { owned, wear, fresh } }
+const SAVE_KEY = 'mollang-closet-2'; // { 캐릭터: { owned, wear, fresh, held } }
 const OLD_KEY = 'mollang-closet'; // 두 캐릭터가 함께 쓰던 예전 저장 (지우지 않고 읽기만 함)
 function read(key) {
   try { const s = JSON.parse(localStorage.getItem(key)); return s && typeof s === 'object' ? s : null; } catch (e) { return null; }
 }
 function clean(s) {
-  if (!s || typeof s !== 'object') return { owned: ['ribbon'], wear: {}, fresh: ['ribbon'] }; // 첫 선물
+  if (!s || typeof s !== 'object') return { owned: ['ribbon'], wear: {}, fresh: ['ribbon'], held: [] }; // 첫 선물
   const known = (a) => (Array.isArray(a) ? a.filter((id) => COSMETICS[id]) : []);
   const wear = {};
   // wear[칸]: 이름이면 입은 것, null이면 직접 벗은 것, 없으면 아직 고른 적 없음
   for (const { id } of SLOTS) if (s.wear && id in s.wear) wear[id] = COSMETICS[s.wear[id]]?.slot === id ? s.wear[id] : null;
-  return { owned: [...new Set(known(s.owned))], wear, fresh: known(s.fresh) };
+  const owned = [...new Set(known(s.owned))];
+  // held: 가방이 꽉 차서 가게에 맡겨 둔 꾸미기. 칸이 생기면 가방으로 들어옴
+  return { owned, wear, fresh: known(s.fresh), held: [...new Set(known(s.held))].filter((id) => !owned.includes(id)) };
 }
 function loadSaves(kinds, main) {
   const now = read(SAVE_KEY), old = read(OLD_KEY);
@@ -108,6 +110,14 @@ export async function createCloset(kinds, main) {
   let save = saves[main]; // 지금 노는 캐릭터의 옷장
   const bags = createBags(kinds, main, (k) => saves[k].owned.length);
   const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(saves)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
+  let trying = null; // 가게에서 메어 보는 가방
+  const used = () => save.owned.length;
+  // 맡겨 둔 것을 빈칸만큼 가방에 넣음
+  function unpack() {
+    const out = save.held.splice(0, Math.max(0, bags.capacity() - used()));
+    save.owned.push(...out); save.fresh.push(...out);
+    return out;
+  }
   const dolls = []; // { chara, fit, parts: {칸: [Object3D]} }
   const listeners = new Set();
   const changed = () => { store(); dolls.forEach(dress); listeners.forEach((f) => f()); };
@@ -159,7 +169,7 @@ export async function createCloset(kinds, main) {
   }
   // 메는 가방: 소풍 가방 꾸미기를 입으면 그것이 대신 보이고, 망토를 입으면 망토 위로 조금 물러나서 멤
   function dressBag(d) {
-    const body = saves[d.kind].wear.body, id = body === 'backpack' ? null : bags.worn(d.kind);
+    const body = saves[d.kind].wear.body, id = trying || (body === 'backpack' ? null : bags.worn(d.kind));
     if (d.on.bag !== id) { strip(d, 'bag'); d.on.bag = id; if (id) mount(d, 'bag', `bag_${id}`); }
     for (const g of d.parts.bag || []) if (g.name.endsWith('__pack')) g.position.z = body === 'cape' ? -0.085 : 0;
   }
@@ -180,10 +190,8 @@ export async function createCloset(kinds, main) {
   // ── 아이콘: 게임 속 모양 그대로 작게 찍음
   const icons = new Map();
   let iconKit = null;
-  function icon(id, renderer, chara) {
-    const it = COSMETICS[id];
-    if (it.slot === 'color') return null;
-    if (icons.has(id)) return icons.get(id);
+  function icon(name, turn, renderer, chara) {
+    if (icons.has(name)) return icons.get(name);
     if (!iconKit) {
       const N = 144, rt = new THREE.WebGLRenderTarget(N, N, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace;
       const scene = new THREE.Scene(), sun = new THREE.DirectionalLight('#fff3fb', 2.1); sun.position.set(2, 5, 4);
@@ -191,8 +199,8 @@ export async function createCloset(kinds, main) {
       iconKit = { N, rt, scene, cam: new THREE.PerspectiveCamera(22, 1, 0.01, 20) };
     }
     const { N, rt, scene, cam } = iconKit;
-    const g = paint(tpl.getObjectByName(`cos_${id}`).clone(true), chara);
-    g.rotation.y = id === 'backpack' ? Math.PI - 0.5 : it.slot === 'hat' || it.slot === 'body' ? -0.35 : 0;
+    const g = paint(tpl.getObjectByName(name).clone(true), chara);
+    g.rotation.y = turn;
     scene.add(g); g.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
     const dist = Math.max(s.x, s.y) * 0.56 / Math.tan(THREE.MathUtils.degToRad(11)) + s.z / 2;
@@ -210,13 +218,15 @@ export async function createCloset(kinds, main) {
     for (let y = 0; y < N; y++) im.data.set(px.subarray((N - 1 - y) * N * 4, (N - y) * N * 4), y * N * 4);
     x.putImageData(im, 0, 0);
     const url = cv.toDataURL('image/png');
-    icons.set(id, url);
+    icons.set(name, url);
     return url;
   }
   /** 아이템 그림 요소 (색은 동그란 물감) */
+  const image = (url) => Object.assign(document.createElement('img'), { src: url, alt: '', draggable: false });
+  const bagPicture = (id, renderer, chara) => image(icon(`bag_${id}`, Math.PI - 0.4, renderer, chara));
   function picture(id, renderer, chara) {
-    const it = COSMETICS[id], url = icon(id, renderer, chara);
-    if (url) return Object.assign(document.createElement('img'), { src: url, alt: '', draggable: false });
+    const it = COSMETICS[id];
+    if (it.slot !== 'color') return image(icon(`cos_${id}`, id === 'backpack' ? Math.PI - 0.5 : it.slot === 'hat' || it.slot === 'body' ? -0.35 : 0, renderer, chara));
     const el = document.createElement('span'); el.className = 'swatch';
     el.style.background = it.tint.length > 1 ? `linear-gradient(${it.tint[1]}, ${it.tint[0]})` : it.tint[0];
     if (it.stars) el.textContent = '✦';
@@ -227,6 +237,13 @@ export async function createCloset(kinds, main) {
   return {
     get save() { return save; },
     bags,
+    /** 가방에 든 것의 수 */
+    get used() { return used(); },
+    /** 가방을 사고 맡겨 둔 것을 넣음. 못 사면 null, 샀으면 들어온 꾸미기 이름들 */
+    buyBag(id) { if (!bags.buy(id)) return null; trying = null; const out = unpack(); changed(); return out; },
+    wearBag(id) { trying = null; bags.wear(id); changed(); },
+    tryBag(id) { if (trying === id) return; trying = id; dolls.forEach(dress); },
+    bagPicture,
     /** 고른 캐릭터의 옷장으로 바꿈 */
     use(kind) { save = saves[kind]; bags.use(kind); listeners.forEach((f) => f()); },
     onChange: (f) => listeners.add(f),
@@ -246,10 +263,10 @@ export async function createCloset(kinds, main) {
     seen(ids) { const n = save.fresh.length; save.fresh = save.fresh.filter((id) => !ids.includes(id)); if (save.fresh.length !== n) changed(); },
     /**
      * 공간을 깬 선물 하나. stars(1~3)는 직접 깬 정도: 별이 많을수록 귀한 것이 잘 나오고, 별 3개면 보통은 안 나옴.
-     * 이미 가진 것은 나오지 않음. 다 모았으면 null
+     * 이미 가진 것은 나오지 않음. 다 모았으면 null. 가방이 꽉 찼으면 가게에 맡겨 둠(held)
      */
     award(stars, rand = Math.random) {
-      const left = [0, 1, 2].map((r) => LIST.filter((it) => it.rare === r && !save.owned.includes(it.id)));
+      const left = [0, 1, 2].map((r) => LIST.filter((it) => it.rare === r && !save.owned.includes(it.id) && !save.held.includes(it.id)));
       if (!left.some((l) => l.length)) return null;
       const odds = [[0.8, 0.18, 0.02], [0.4, 0.48, 0.12], [0, 0.7, 0.3]][stars - 1];
       let x = rand(), r = 0;
@@ -258,6 +275,7 @@ export async function createCloset(kinds, main) {
       const order = [r, ...(stars > 1 ? [r + 1, r + 2, r - 1, r - 2] : [r - 1, r + 1, r - 2, r + 2])];
       const pool = left[order.find((k) => left[k]?.length)];
       const it = pool[Math.floor(rand() * pool.length)];
+      if (used() >= bags.capacity()) { save.held.push(it.id); store(); return { ...it, held: true }; }
       save.owned.push(it.id); save.fresh.push(it.id);
       const slot = it.slot;
       const auto = !(slot in save.wear); // 아직 고른 적 없는 칸이면 바로 입어 봄
@@ -282,9 +300,9 @@ export async function createCloset(kinds, main) {
 }
 
 // ───────────────────────── 옷장 화면: 위에는 인형, 아래에는 도감. 여는 동안 게임은 멈춤
-export function createClosetScreen({ closet, chara, renderer, canvas, name, onClose }) {
+export function createClosetScreen({ closet, chara, renderer, canvas, name, onClose, onBuy }) {
   const el = document.querySelector('#closet');
-  const tabs = el.querySelector('.tabs'), gridEl = el.querySelector('.grid'), info = el.querySelector('.info'), count = el.querySelector('.count'), stats = el.querySelector('.stats');
+  const tabs = el.querySelector('.tabs'), gridEl = el.querySelector('.grid'), info = el.querySelector('.info'), count = el.querySelector('.count'), stats = el.querySelector('.stats'), coins = el.querySelector('.coins b');
   el.querySelector('h2').textContent = `${name} 옷장`;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#3b3166');
   const sun = new THREE.DirectionalLight('#fff3fb', 2.1); sun.position.set(2, 5, 4);
@@ -292,7 +310,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.07, 48), chara.makeToon('#ffd59e')); disc.position.y = -0.04;
   chara.addOutline(disc); scene.add(disc);
   const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
-  let open = false, tab = 'hat', keep = null, time = 0, spin = 0, drag = null, waveUntil = 0;
+  let open = false, tab = 'hat', pick = null, keep = null, time = 0, spin = 0, drag = null, waveUntil = 0;
 
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight, side = w > h;
@@ -310,28 +328,70 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
   window.addEventListener('resize', () => open && resize());
 
   function tell(id, locked) {
+    if (tab === 'bag') { tellBag(id); return; }
     info.replaceChildren();
     if (!id) { info.textContent = '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
     const it = COSMETICS[id], b = document.createElement('b');
     b.textContent = locked ? '???' : it.name;
     info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''} · 체력 +${it.hp}, 공격력 +${it.atk}`);
   }
+  // ── 가방 가게: 톡 하면 메어 보고, 아래 버튼으로 삼
+  const coinText = (n) => `금화 ${n.toLocaleString('ko-KR')}개`;
+  function tellBag(id) {
+    const { bags, save } = closet, wait = save.held.length;
+    info.replaceChildren();
+    if (!id) { info.textContent = wait ? `가방이 꽉 차서 꾸미기 ${wait}개를 가게에 맡겨 두었어요. 더 큰 가방을 사면 바로 들어와요.` : '공을 터트리고 상자를 깨면 금화가 모여요. 단계가 오르면 더 큰 가방이 나와요.'; return; }
+    const it = bags.list.find((x) => x.id === id), st = bags.status(id), b = document.createElement('b');
+    b.textContent = it.name;
+    info.append(b, ` ${it.slots}칸 · ${{ have: bags.worn() === id ? '메고 있어요' : '가지고 있어요', level: `${it.level}단계에 가면 살 수 있어요`, coins: `금화가 ${(it.price - bags.coins).toLocaleString('ko-KR')}개 더 필요해요`, ok: '' }[st]}`);
+    if (st !== 'ok') return;
+    const buy = document.createElement('button'); buy.className = 'buy'; buy.textContent = `${coinText(it.price)}로 사기`;
+    buy.addEventListener('click', () => {
+      const out = closet.buyBag(id); if (!out) return;
+      chara.poke(1); onBuy?.(); draw();
+      info.replaceChildren(Object.assign(document.createElement('b'), { textContent: `${it.name}, 이제 내 거!` }), out.length ? ` 맡겨 둔 꾸미기 ${out.length}개도 들어왔어요.` : ` ${it.slots}칸까지 넣을 수 있어요.`);
+    });
+    info.append(buy);
+  }
+  function bagCells() {
+    const { bags } = closet;
+    return bags.list.map((it) => {
+      const st = bags.status(it.id), b = document.createElement('button');
+      b.className = `cell bag ${st}${pick === it.id ? ' pick' : ''}`; b.dataset.id = it.id;
+      b.setAttribute('aria-pressed', String(bags.worn() === it.id));
+      const n = document.createElement('span'); n.className = 'nm'; n.textContent = it.name;
+      const s = document.createElement('span'); s.className = 'slots'; s.textContent = `${it.slots}칸`;
+      const p = document.createElement('span'); p.className = 'price';
+      p.textContent = st === 'have' ? (bags.worn() === it.id ? '메는 중' : '가짐') : st === 'level' ? `${it.level}단계부터` : coinText(it.price);
+      b.append(closet.bagPicture(it.id, renderer, chara), n, s, p);
+      b.addEventListener('click', () => {
+        pick = it.id;
+        if (st === 'have') closet.wearBag(it.id); else closet.tryBag(it.id);
+        chara.poke(0.7); draw(); tellBag(it.id);
+      });
+      return b;
+    });
+  }
   function draw() {
-    const { save, list } = closet;
-    count.textContent = `${save.owned.length} / ${list.length}`;
+    const { save, list, bags } = closet;
+    count.textContent = `${closet.used} / ${bags.capacity()}칸`; count.classList.toggle('full', closet.used >= bags.capacity());
+    coins.textContent = bags.coins.toLocaleString('ko-KR');
+    el.classList.toggle('shop', tab === 'bag');
     const st = closet.stats();
     for (const k of ['hp', 'atk']) {
       stats.querySelector(`.${k} b`).textContent = st[k];
       stats.querySelector(`.${k} small`).textContent = st[k] > BASE[k] ? `+${st[k] - BASE[k]}` : '';
     }
-    tabs.replaceChildren(...SLOTS.map((s) => {
+    tabs.replaceChildren(...[...SLOTS, { id: 'bag', name: '가게' }].map((s) => {
       const b = document.createElement('button'); b.textContent = s.name; b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(s.id === tab));
       const n = save.fresh.filter((id) => COSMETICS[id].slot === s.id).length;
       if (s.id !== tab && n) { b.classList.add('fresh'); b.dataset.n = n; b.setAttribute('aria-label', `${s.name}, 새 꾸미기 ${n}개`); }
+      if (s.id === 'bag' && tab !== 'bag' && bags.canGrow) { b.classList.add('fresh'); b.dataset.n = '!'; b.setAttribute('aria-label', '가게, 살 수 있는 가방이 있어요'); }
       b.addEventListener('click', () => { leaveTab(); tab = s.id; draw(); tell(); gridEl.scrollTop = 0; });
       return b;
     }));
+    if (tab === 'bag') { gridEl.replaceChildren(...bagCells()); return; }
     const none = document.createElement('button'); none.className = 'cell'; none.setAttribute('aria-pressed', String(!save.wear[tab]));
     { const x = document.createElement('span'); x.className = 'none'; const n = document.createElement('span'); n.className = 'nm'; n.textContent = tab === 'color' ? '원래 색' : '없음'; none.append(x, n); }
     none.addEventListener('click', () => { closet.takeOff(tab); chara.poke(0.4); draw(); tell(); });
@@ -352,7 +412,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       return b;
     }));
   }
-  const leaveTab = () => closet.seen(closet.list.filter((it) => it.slot === tab).map((it) => it.id));
+  const leaveTab = () => (tab === 'bag' ? (pick = null, closet.tryBag(null)) : closet.seen(closet.list.filter((it) => it.slot === tab).map((it) => it.id)));
 
   canvas.addEventListener('pointerdown', (e) => { if (!open) return; e.stopImmediatePropagation(); drag = { id: e.pointerId, x: e.clientX }; }, true);
   window.addEventListener('pointermove', (e) => { if (drag && drag.id === e.pointerId) { spin += (e.clientX - drag.x) * 0.012; drag.x = e.clientX; } });
@@ -397,7 +457,8 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     frame(dt) {
       time += dt;
       chara.state.name = time < waveUntil ? 'wave' : 'idle';
-      if (!drag) spin -= spin * (1 - Math.exp(-dt * 0.9)) * (time < waveUntil ? 0.2 : 1);
+      const rest = tab === 'bag' ? 2.6 : 0; // 가게에서는 등을 보여 줌
+      if (!drag) spin -= (spin - rest) * (1 - Math.exp(-dt * (tab === 'bag' ? 4 : 0.9))) * (time < waveUntil ? 0.2 : 1);
       chara.root.rotation.y = spin;
       closet.update(dt, time);
       chara.update(time);

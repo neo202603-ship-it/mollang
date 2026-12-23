@@ -170,8 +170,8 @@ async function start() {
       intro: '기운 8개를 모아 문을 열자', tip: '공중 상자 2개, 꽝 상자 2개!' },
   ];
   const stageFor = (lv) => STAGES[Math.min(lv, STAGES.length - 1)];
-  // 상자가 단단해진 16단계부터는 3분 더
-  const minutesFor = (lv) => stageFor(lv).minutes + (lv >= 15 ? 3 : 0);
+  // 상자가 단단해진 16단계부터는 6분 더 (가장 오래 걸리는 26단계가 맨몸 자동 진행으로 14분쯤)
+  const minutesFor = (lv) => stageFor(lv).minutes + (lv >= 15 ? 6 : 0);
   let stage = STAGES[0];
   // ── 문 위의 시계 모양: 기운 칸 위에 다리 두 개로 선 전광판. 숫자와 줄어드는 막대
   const CLOCK = { w: 0.86, h: 0.36, y: 2.43 };

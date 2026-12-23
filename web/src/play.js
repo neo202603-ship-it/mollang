@@ -833,6 +833,7 @@ async function start() {
   let fxSound = 0;
   window.__dbg.orb = orb;
   window.__dbg.hpBars = () => hpBars; window.__dbg.hit = (o, d) => damage(o, d);
+  window.__dbg.sendBack = (o) => sendBack(o); window.__dbg.back = () => back;
 
   // ── 말풍선 (? 와 !)
   const bubble = (text) => {
@@ -1998,7 +1999,11 @@ async function start() {
     const o = back.o, m = o.mesh || o.g, base = o.mesh ? o.r : 0;
     back.t += dt;
     lightOpen(back.landed < 0 ? ease(Math.min(back.t / 0.6, 1)) : 1 - ease(THREE.MathUtils.clamp((back.t - back.landed - 0.35) / 0.6, 0, 1)));
-    if (back.landed >= 0) { if (back.t > back.landed + 0.95) { back = null; lightOpen(0); } return; }
+    if (back.landed >= 0) {
+      if (back.hop) hopAway(back, o, m, base, dt);
+      if (back.t > back.landed + 0.95 && !back.hop) { back = null; lightOpen(0); }
+      return;
+    }
     if (o.mesh ? !env.balls.includes(o) : o.opened) { back.landed = back.t; return; } // 오는 길에 터졌으면 빛만 닫음
     if (back.t < 0.6) return;
     m.visible = true; m.rotation.set(0, m.rotation.y, 0);
@@ -2006,15 +2011,50 @@ async function start() {
     m.position.set(0, base + back.y, 0);
     if (back.y > 0) return;
     back.landed = back.t;
-    if (o.mesh) { o.held = false; o.y = 0; o.home = { x: 0, z: 0 }; o.tx = o.tz = 0; o.tvx = 1.5; o.tvz = 1; } else o.away = false;
-    // 가운데 있던 빈 공은 옆으로 비켜남
-    for (const b of env.balls) {
-      if (b.heavy || b.held || b.falling) continue;
-      const d = Math.hypot(b.mesh.position.x, b.mesh.position.z);
-      if (d < 1.2 && d > 1e-3) { const k = (1.2 - d) * 2.5; b.vx += b.mesh.position.x / d * k; b.vz += b.mesh.position.z / d * k; }
+    // 가운데 딱 멈추지 않고 통통 튀며 빈 쪽으로 굴러감 (Neo). 바닥 안쪽에서만, 상자·몰랑이는 피함
+    let best = 0, bs = -1e9;
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2 + Math.random() * 0.4, ex = Math.sin(a) * 2, ez = Math.cos(a) * 2;
+      let sc = Math.random() * 0.6 - 1.5 / (0.3 + Math.hypot(ex - pos.x, ez - pos.z));
+      for (const c of env.cubes) if (!c.broken && !c.float) sc -= 1.2 / (0.2 + Math.hypot(ex - c.g.position.x, ez - c.g.position.z));
+      if (sc > bs) { bs = sc; best = a; }
     }
+    const sp = 1.4 + Math.random() * 0.6;
+    back.hop = { vx: Math.sin(best) * sp, vz: Math.cos(best) * sp, vy: Math.min(-back.vy * 0.5, 5), y: 0, n: 0 };
+    back.vy = 0;
     sfx.thud(0.8); if (Math.hypot(pos.x, pos.z) < 1) chara.poke(0.8);
     say('툭! 가챠가 돌아왔다!');
+    nudgeAround(0, 0);
+  }
+  function nudgeAround(x, z) {
+    for (const b of env.balls) {
+      if (b.heavy || b.held || b.falling) continue;
+      const dx = b.mesh.position.x - x, dz = b.mesh.position.z - z, d = Math.hypot(dx, dz);
+      if (d < 1.2 && d > 1e-3) { const k = (1.2 - d) * 2.5; b.vx += dx / d * k; b.vz += dz / d * k; }
+    }
+  }
+  const HOP_R = FLOOR_R - 1.6; // 튀어도 이 안쪽에서 멈춤 (다시 밖으로 떨어지지 않게)
+  function hopAway(bk, o, m, base, dt) {
+    const h = bk.hop;
+    h.vy -= 14 * dt; h.y += h.vy * dt;
+    let x = m.position.x + h.vx * dt, z = m.position.z + h.vz * dt;
+    const r = Math.hypot(x, z);
+    if (r > HOP_R) { x *= HOP_R / r; z *= HOP_R / r; h.vx *= 0.3; h.vz *= 0.3; }
+    for (const c of env.cubes) { // 상자에 부딪히면 튕겨 나옴
+      if (c.broken || c.float) continue;
+      const dx = x - c.g.position.x, dz = z - c.g.position.z, d = Math.hypot(dx, dz), need = (o.r || 0.3) + 0.4;
+      if (d < need && d > 1e-3) { x = c.g.position.x + dx / d * need; z = c.g.position.z + dz / d * need; const vn = (h.vx * dx + h.vz * dz) / d; if (vn < 0) { h.vx -= 1.6 * vn * dx / d; h.vz -= 1.6 * vn * dz / d; } }
+    }
+    if (h.y <= 0) {
+      h.y = 0;
+      if (h.vy < -1.2 && h.n < 3) { h.vy = -h.vy * 0.45; h.n++; sfx.bonk(0.4, 0.05); nudgeAround(x, z); }
+      else { h.vy = 0; const k = Math.exp(-dt * 5); h.vx *= k; h.vz *= k; }
+    }
+    m.position.set(x, base + h.y, z);
+    if (h.y === 0 && h.n > 0 && Math.hypot(h.vx, h.vz) < 0.12) { // 다 굴렀으면 평소처럼 돌려 놓음
+      if (o.mesh) { o.held = false; o.y = 0; o.vx = o.vz = o.vy = 0; o.home = { x, z }; o.tx = o.tz = 0; o.tvx = h.vx * 6 + 1.2; o.tvz = h.vz * 6 + 0.8; } else o.away = false;
+      bk.hop = null;
+    }
   }
   function shockwave(strength) {
     // 몰랑이가 뚝 떨어지면 근처 공들이 밀려남

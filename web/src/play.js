@@ -819,6 +819,7 @@ async function start() {
   let fx = null; // 진행 중인 기운
   let fxSound = 0;
   window.__dbg.orb = orb;
+  window.__dbg.hpBars = () => hpBars; window.__dbg.hit = (o, d) => damage(o, d);
 
   // ── 말풍선 (? 와 !)
   const bubble = (text) => {
@@ -2235,7 +2236,6 @@ async function start() {
       hpBars.set(o, e);
     }
     if (e.shown !== Math.ceil(hpOf(o))) { e.shown = Math.ceil(hpOf(o)); drawHpBar(e, o); }
-    e.until = clock + 2.4;
   }
   const dmgPops = [];
   function spawnDmg(at, dmg) {
@@ -2293,11 +2293,11 @@ async function start() {
   function updateHp(dt) {
     updateLife(dt);
     for (const [o, e] of hpBars) {
-      const gone = o.mesh ? !env.balls.includes(o) : o.broken;
-      const fade = gone ? 0 : Math.min(1, Math.max(0, (e.until - clock) / 0.4));
-      e.sp.material.opacity = fade;
+      // 한 번 맞은 상자와 공은 부서지거나 사라질 때까지 막대를 계속 보여 줌 (Neo)
+      const gone = o.mesh ? !env.balls.includes(o) : (o.broken || !env.cubes.includes(o));
+      e.sp.material.opacity = gone ? 0 : 1;
       if (!gone) e.sp.position.copy(hpAnchor(o));
-      if (fade <= 0 && (gone || clock > e.until)) { scene.remove(e.sp); e.tex.dispose(); e.sp.material.dispose(); hpBars.delete(o); }
+      if (gone) { scene.remove(e.sp); e.tex.dispose(); e.sp.material.dispose(); hpBars.delete(o); }
     }
     for (let i = dmgPops.length - 1; i >= 0; i--) {
       const d = dmgPops[i]; d.life -= dt;

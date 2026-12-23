@@ -278,10 +278,11 @@ export function createSfx() {
       tone(470, { wave: 'sawtooth', at: 1.0, dur: 0.35, vol: 0.05, to: 260, attack: 0.01 });
     },
     // 금화: 짤랑
-    coin() {
+    coin(step = 0) { // 이어서 모을수록 조금씩 높아짐
       if (!ensure()) return;
-      tone(1318.5, { wave: 'triangle', dur: 0.07, vol: 0.045, attack: 0.003 });
-      tone(1975.5, { wave: 'triangle', at: 0.06, dur: 0.22, vol: 0.045, attack: 0.003 });
+      const up = 2 ** (step / 24);
+      tone(1318.5 * up, { wave: 'triangle', dur: 0.07, vol: 0.045, attack: 0.003 });
+      tone(1975.5 * up, { wave: 'triangle', at: 0.06, dur: 0.22, vol: 0.045, attack: 0.003 });
     },
     // 몰랑이 부위별 반응 소리
     part(kind) {
@@ -362,6 +363,15 @@ export function createSfx() {
       if (!ensure()) return;
       [0, 4, 7, 11, 14].forEach((n, i) => tone(587.33 * 2 ** (n / 12), { wave: 'triangle', at: i * 0.07, dur: 0.35, vol: 0.09 * v, attack: 0.005 }));
       noise({ dur: 0.7, vol: 0.03 * v, from: 2500, to: 6000, q: 2, attack: 0.1 });
+    },
+    // 레벨 업: 빰빠밤— 짧은 팡파르에 반짝이는 꼬리
+    levelUp() {
+      if (!ensure()) return;
+      [[523.25, 0, 0.14], [659.25, 0.12, 0.14], [783.99, 0.24, 0.14], [1046.5, 0.36, 0.8]].forEach(([f, at, dur]) => {
+        tone(f, { wave: 'square', at, dur, vol: 0.05, filter: 3600, attack: 0.005 }); tone(f / 2, { wave: 'triangle', at, dur, vol: 0.11, attack: 0.005 });
+      });
+      tone(783.99, { wave: 'triangle', at: 0.36, dur: 0.8, vol: 0.07, attack: 0.005 });
+      for (let i = 0; i < 7; i++) tone(1568 * 2 ** ([0, 4, 7, 12, 16, 19, 24][i] / 12), { wave: 'sine', at: 0.45 + i * 0.06, dur: 0.25, vol: 0.035, attack: 0.003 });
     },
     // 쪼글: 꾸깃꾸깃 구겨지며 낮아지는 소리
     crumple(i = 0) {

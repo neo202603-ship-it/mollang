@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { selectCharacter, closeSelect, firstCharacter, CHARACTERS } from './select.js';
 import { BASE, BEST, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS, MAGIC_MAX } from './closet.js';
 import { COINS } from './bags.js';
+import { clearXp, HAND_XP, levelStats } from './hero-level.js';
 import { createGoods, GOODS, GOODS_BY_ID, GOODS_LEVEL, GUARD_DEF } from './goods.js';
 import goodsBytes from './goods.glb';
 import jellyBytes from './jellyfish.glb';
@@ -1231,7 +1232,7 @@ async function start() {
   let filled = [], spawned = 0, order = ENERGIES, doorOpening = false, openAt = -1;
   const holesEl = document.querySelector('#holes');
   // ── 제한 시간과 라이프 (Neo): 시간 안에 못 깨면 라이프가 하나 줄고 같은 단계를 다시, 세 개를 다 잃으면 1단계부터.
-  // 꾸미기, 금화, 가방, 마법 조각은 언제나 그대로 남음
+  // 레벨, 꾸미기, 금화, 가방, 마법 조각은 언제나 그대로 남음
   const LIVES = 3, LIFE_KEY = 'mollang-lives', HURRY = 30; // HURRY: 시계가 빨개지는 남은 초
   const savedLives = Number(localStorage.getItem(LIFE_KEY));
   let lives = Number.isInteger(savedLives) && savedLives >= 1 && savedLives <= LIVES ? savedLives : LIVES;
@@ -1295,7 +1296,7 @@ async function start() {
     if (!lives) localStorage.setItem(SAVE_KEY, '0');
     livesEl.classList.remove('lose'); void livesEl.offsetWidth; livesEl.classList.add('lose');
     sfx.timeUp(); chara.poke(1); tell('시간이 다 됐어요'); say('앗, 벌써…?');
-    showBanner(lives ? `시간 끝!\n라이프가 ${lives}개 남았어\n${level + 1}단계를 다시 해 보자` : '라이프를 다 썼어!\n꾸미기와 금화는 그대로 있어\n1단계부터 다시 가 보자');
+    showBanner(lives ? `시간 끝!\n라이프가 ${lives}개 남았어\n${level + 1}단계를 다시 해 보자` : '라이프를 다 썼어!\n레벨, 꾸미기, 금화는 그대로 있어\n1단계부터 다시 가 보자');
   }
   // 고개를 푹 숙이고 있다가 화면이 하얘지고, 다시 공간으로 떨어짐
   function timeUpStep(dt) {
@@ -1388,38 +1389,81 @@ async function start() {
   // 지갑에는 바로 저장되고, 화면의 숫자는 금화가 칸에 닿을 때마다 올라감
   const purse = document.querySelector('#purse'), purseN = purse.querySelector('b');
   const coinGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.026, 20).rotateX(Math.PI / 2);
-  const coinLook = (over) => [new THREE.MeshToonMaterial({ color: '#ffcf4d', emissive: '#a87400', depthTest: !over, transparent: over }),
-    new THREE.MeshBasicMaterial({ color: '#3a2a2e', side: THREE.BackSide, depthTest: !over, transparent: over })];
-  const COIN_FLOOR = coinLook(false), COIN_FLY = coinLook(true); // 날아갈 때는 공에 가려지지 않게 맨 위에 그림
+  const COIN_FLOOR = [new THREE.MeshToonMaterial({ color: '#ffd23f', emissive: '#b87c00' }), new THREE.MeshBasicMaterial({ color: '#3a2a2e', side: THREE.BackSide })];
   const coinsOut = []; // 아직 금화 칸에 닿지 않은 것. n: 이 하나가 뜻하는 금화 수
-  const coinTo = new THREE.Vector3();
+  // 날아가는 모습은 화면 맨 위 캔버스에 그림: 빛 꼬리, 점점 커지는 금화, 칸에 닿을 때 반짝
+  const COIN_TIME = 0.9, fxEl = document.querySelector('#coinfx'), pen = fxEl.getContext('2d'), purseIcon = purse.querySelector('svg'), gainEl = purse.querySelector('.gain');
+  const coinPops = [], coinV = new THREE.Vector3();
+  let fxOn = false, tally = 0, gainUntil = 0; // tally: 이번에 이어서 모은 수
+  function toScreen(p, v) { coinV.copy(p).project(camera); return { x: (coinV.x + 1) / 2 * v.width, y: (1 - coinV.y) / 2 * v.height }; }
+  // 제자리에서 둥실 떠올랐다가 휘어지며 점점 빠르게 칸으로
+  function coinPath(c, u, to) {
+    const lift = Math.min(1, u / 0.3), k = Math.max(0, (u - 0.18) / 0.82) ** 2.2, x0 = c.at.x, y0 = c.at.y - 46 * lift * (2 - lift);
+    const cx = x0 + (to.x - x0) * 0.25 + c.bend, cy = Math.min(y0, to.y) + Math.abs(y0 - to.y) * 0.35, q = 1 - k;
+    return { x: q * q * x0 + 2 * q * k * cx + k * k * to.x, y: q * q * y0 + 2 * q * k * cy + k * k * to.y };
+  }
+  function drawCoin(c, u, to) {
+    const big = Math.max(c.r0, 15), r = (c.r0 + (big - c.r0) * Math.min(1, u / 0.25)) * (1 - 0.25 * Math.max(0, u - 0.8) / 0.2), at = coinPath(c, u, to);
+    pen.lineCap = 'round';
+    const tail = []; for (let n = 0; n <= 9; n++) tail.push(coinPath(c, Math.max(0, u - n * 0.02), to));
+    for (const [col, wide] of [['#b8480055', 1.9], ['#ff9d1fcc', 1.35], ['#fff2a8', 0.6]]) for (let n = 9; n > 0; n--) {
+      if (Math.hypot(tail[n].x - at.x, tail[n].y - at.y) < r * 0.6) continue;
+      pen.strokeStyle = col; pen.lineWidth = Math.max(0.5, r * wide * (1 - n / 10));
+      pen.beginPath(); pen.moveTo(tail[n].x, tail[n].y); pen.lineTo(tail[n - 1].x, tail[n - 1].y); pen.stroke();
+    }
+    const g = pen.createRadialGradient(at.x, at.y, r * 0.8, at.x, at.y, r * 2.1); g.addColorStop(0, '#ffe066cc'); g.addColorStop(1, '#ffb52e00');
+    pen.fillStyle = g; pen.beginPath(); pen.arc(at.x, at.y, r * 2.1, 0, 7); pen.fill();
+    const turn = Math.cos(c.fly * 13 + c.bend), w = 0.32 + 0.68 * Math.abs(turn); // 빙글빙글: 폭만 좁아졌다 넓어짐
+    pen.save(); pen.translate(at.x, at.y); pen.scale(w, 1);
+    pen.fillStyle = '#3a2a2e'; pen.beginPath(); pen.arc(0, 0, r + 2.5, 0, 7); pen.fill();
+    pen.fillStyle = '#fff0a0'; pen.beginPath(); pen.arc(0, 0, r, 0, 7); pen.fill();
+    pen.fillStyle = '#ffc52b'; pen.beginPath(); pen.arc(0, 0, r * 0.82, 0, 7); pen.fill();
+    pen.fillStyle = '#d07d12'; starPath(r * 0.52); pen.fill();
+    pen.restore();
+  }
+  function starPath(R) { pen.beginPath(); for (let n = 0; n < 10; n++) { const a = n * Math.PI / 5 - Math.PI / 2, d = n % 2 ? R * 0.48 : R; pen.lineTo(Math.cos(a) * d, Math.sin(a) * d); } pen.closePath(); }
+  function drawPop(s, to) {
+    const e = 1 - (1 - s.t) ** 2, fade = 1 - s.t;
+    pen.save(); pen.translate(to.x, to.y); pen.globalAlpha = fade;
+    pen.lineWidth = 5 * fade + 1; pen.strokeStyle = '#ffb52e'; pen.beginPath(); pen.arc(0, 0, 12 + 26 * e, 0, 7); pen.stroke();
+    pen.lineCap = 'round'; pen.strokeStyle = '#fff2a8'; pen.lineWidth = 3;
+    for (let n = 0; n < 6; n++) { const a = s.a + n * Math.PI / 3, x = Math.cos(a), y = Math.sin(a); pen.beginPath(); pen.moveTo(x * (14 + 20 * e), y * (14 + 20 * e)); pen.lineTo(x * (18 + 30 * e), y * (18 + 30 * e)); pen.stroke(); }
+    pen.restore();
+  }
   let coinDing = 0;
   const drawPurse = () => {
     const n = closet.bags.coins - coinsOut.reduce((sum, c) => sum + c.n, 0);
     purseN.textContent = n.toLocaleString('ko-KR'); purse.setAttribute('aria-label', `금화 ${n}개, 가방 가게 열기`); purse.classList.toggle('fresh', closet.bags.canGrow || closet.bags.goodsNew); purse.dataset.n = '!';
   };
   function dropCoins(at, n) {
-    closet.bags.earn(n);
+    closet.bags.earn(n); gainXp(byHand ? n * HAND_XP : n);
     const show = Math.min(n, Math.max(1, 90 - coinsOut.length));
     for (let i = 0; i < show; i++) {
-      const m = new THREE.Mesh(coinGeo, COIN_FLOOR[0]), edge = new THREE.Mesh(coinGeo, COIN_FLOOR[1]); edge.scale.setScalar(1.22); m.add(edge);
+      const m = new THREE.Mesh(coinGeo, COIN_FLOOR[0]), edge = new THREE.Mesh(coinGeo, COIN_FLOOR[1]); edge.scale.setScalar(1.24); m.add(edge);
       m.position.copy(at); m.position.y = Math.max(0.15, at.y);
       const a = (i + Math.random()) / show * Math.PI * 2, sp = 0.6 + Math.random() * 1.1;
       env.group.add(m);
-      coinsOut.push({ m, n: i ? 1 : n - show + 1, vx: Math.cos(a) * sp, vy: 2.4 + Math.random() * 1.6, vz: Math.sin(a) * sp, spin: 7 + Math.random() * 8, rest: -1, wait: 0.8 + i * 0.05 + Math.random() * 0.15, fly: -1, from: null, far: 1 });
+      coinsOut.push({ m, n: i ? 1 : n - show + 1, vx: Math.cos(a) * sp, vy: 2.4 + Math.random() * 1.6, vz: Math.sin(a) * sp, spin: 7 + Math.random() * 8, rest: -1, wait: 0.8 + i * 0.09 + Math.random() * 0.05, fly: -1, at: null, r0: 8, bend: (Math.random() - 0.5) * 90 });
     }
     drawPurse();
   }
   function updateCoins(dt) {
     coinDing -= dt;
-    if (!coinsOut.length) return;
-    let got = false;
-    const r = purse.getBoundingClientRect(), v = canvas.getBoundingClientRect();
-    // 금화 칸 자리를 카메라 바로 앞의 한 점으로 옮김
-    coinTo.set(((r.left + 21 - v.left) / v.width) * 2 - 1, 1 - ((r.top + r.height / 2 - v.top) / v.height) * 2, 0.5).unproject(camera).sub(camera.position).setLength(2.5).add(camera.position);
+    gainUntil -= dt;
+    if (!coinsOut.length && !coinPops.length && gainUntil <= 0) {
+      if (fxOn) { fxOn = false; pen.clearRect(0, 0, fxEl.width, fxEl.height); tally = 0; gainEl.classList.remove('on'); purse.classList.remove('gather'); }
+      return;
+    }
+    fxOn = true;
+    let got = false, moved = false;
+    const r = purseIcon.getBoundingClientRect(), v = canvas.getBoundingClientRect(), pr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.round(v.width * pr), H = Math.round(v.height * pr);
+    if (fxEl.width !== W || fxEl.height !== H) { fxEl.width = W; fxEl.height = H; }
+    pen.setTransform(pr, 0, 0, pr, 0, 0); pen.clearRect(0, 0, v.width, v.height);
+    const to = { x: r.left + r.width / 2 - v.left, y: r.top + r.height / 2 - v.top };
     for (let i = coinsOut.length - 1; i >= 0; i--) {
       const c = coinsOut[i], p = c.m.position;
-      if (c.m.parent !== env.group) { coinsOut.splice(i, 1); got = true; continue; } // 다음 공간으로 넘어감
+      if (c.m.parent !== env.group) { coinsOut.splice(i, 1); moved = true; continue; } // 다음 공간으로 넘어감
       if (c.rest < 0) { // 튀어나와 통통 튀다가 납작 눕기
         c.vy -= 11 * dt; p.x += c.vx * dt; p.y += c.vy * dt; p.z += c.vz * dt; c.m.rotation.x += c.spin * dt; c.m.rotation.y += c.spin * 0.6 * dt;
         const d = Math.hypot(p.x, p.z), R = FLOOR_R - 0.15; if (d > R) { p.x *= R / d; p.z *= R / d; }
@@ -1431,24 +1475,25 @@ async function start() {
       }
       if (c.fly < 0) { // 바닥에 깔려 있기. 끌려가기 직전에 들썩
         c.rest += dt;
-        if (c.rest > c.wait - 0.2) { p.y = 0.03 + 0.05 * Math.abs(Math.sin(c.rest * 32)); c.m.rotation.x = Math.PI / 2 + Math.sin(c.rest * 40) * 0.3; }
-        if (c.rest > c.wait) {
-          c.fly = 0; c.from = p.clone(); c.far = p.distanceTo(camera.position);
-          c.m.material = COIN_FLY[0]; c.m.children[0].material = COIN_FLY[1]; c.m.renderOrder = 999; c.m.children[0].renderOrder = 998;
+        if (c.rest > c.wait - 0.25) { p.y = 0.03 + 0.07 * Math.abs(Math.sin(c.rest * 32)); c.m.rotation.x = Math.PI / 2 + Math.sin(c.rest * 40) * 0.35; }
+        if (c.rest > c.wait) { // 여기서부터는 화면 위 그림(#coinfx)으로 바뀌어, 물건이나 버튼에 가려지지 않음
+          c.fly = 0; c.at = toScreen(p, v);
+          c.r0 = Math.max(7, 0.1 / p.distanceTo(camera.position) / Math.tan(camera.fov * Math.PI / 360) * v.height / 2);
+          c.m.visible = false;
         }
         continue;
       }
-      c.fly += dt / 0.6; // 자석: 천천히 떨어져 나와 점점 빨라짐
-      const u = Math.min(1, c.fly), k = u * u * u;
-      p.lerpVectors(c.from, coinTo, k); p.y += Math.sin(u * Math.PI) * 0.18;
-      c.m.scale.setScalar(p.distanceTo(camera.position) / c.far * (1 - 0.25 * k)); // 카메라에 가까워져도 화면에서는 같은 크기로
-      c.m.rotation.y += dt * 13;
-      if (u >= 1) {
-        env.group.remove(c.m); coinsOut.splice(i, 1); got = true;
-        if (coinDing <= 0) { coinDing = 0.07; sfx.coin(); purse.classList.remove('up'); void purse.offsetWidth; purse.classList.add('up'); }
-      }
+      c.fly += dt / COIN_TIME;
+      const u = Math.min(1, c.fly);
+      if (u < 1) { drawCoin(c, u, to); continue; }
+      env.group.remove(c.m); coinsOut.splice(i, 1); got = true; tally += c.n; gainUntil = 1.3; coinPops.push({ t: 0, a: Math.random() * 6 });
+      if (coinDing <= 0) { coinDing = 0.07; sfx.coin(Math.min(tally, 14)); purse.classList.remove('up'); void purse.offsetWidth; purse.classList.add('up'); }
     }
-    if (got) drawPurse();
+    for (let i = coinPops.length - 1; i >= 0; i--) { const s = coinPops[i]; s.t += dt / 0.4; if (s.t >= 1) coinPops.splice(i, 1); else drawPop(s, to); }
+    purse.classList.toggle('gather', coinsOut.some((c) => c.fly > 0.3) || gainUntil > 0.7);
+    if (got) { gainEl.textContent = `+${tally}`; gainEl.classList.add('on'); gainEl.classList.remove('bump'); void gainEl.offsetWidth; gainEl.classList.add('bump'); }
+    if (gainUntil <= 0 && tally) { tally = 0; gainEl.classList.remove('on'); }
+    if (got || moved) drawPurse();
   }
   closet.onChange(drawPurse);
   // 옷장 버튼의 동그라미: 아직 안 본 새 꾸미기 수. 새로 생기면 통통 튀고, 옷장에서 보면 사라짐
@@ -1936,7 +1981,9 @@ async function start() {
       env.shards.push({ m, vx: Math.cos(a) * sp, vy: 2 + Math.random() * 2, vz: Math.sin(a) * sp, life: 1.4, spin: Math.random() * 10 });
     }
   }
+  let bannerUntil = 0; // 큰 안내 글자가 떠 있는 시각까지
   function showBanner(text) {
+    bannerUntil = performance.now() + 4500;
     const [head, ...rest] = text.split('\n');
     bannerEl.textContent = head;
     for (const line of rest) { const d = document.createElement('div'); d.className = 'sub'; d.textContent = line; bannerEl.appendChild(d); }
@@ -2769,7 +2816,7 @@ async function start() {
     const now = performance.now();
     if (now > statusUntil) status.classList.remove('on');
     if (now > speech.until) { speechEl.classList.remove('on'); return; }
-    speechEl.classList.toggle('away', !chara.root.visible);
+    speechEl.classList.toggle('away', !chara.root.visible || !!lvFx); // 레벨 업 글자가 떠 있는 동안에는 잠깐 비켜 줌
     const W = canvas.clientWidth, H = canvas.clientHeight, side = !!airOrb;
     if (side !== speech.side) { speech.side = side; speechEl.classList.toggle('side', side); }
     if (!speech.w) { speech.w = speechEl.offsetWidth; speech.h = speechEl.offsetHeight; }
@@ -2872,6 +2919,67 @@ async function start() {
     gaugeEl.def.classList.toggle('armored', closet.bags.guarded(level)); // 방패를 쓰면 막대도 두꺼워짐
     for (const k in v) { const n = Math.round(v[k] * 100); if (n === gaugeNow[k]) continue; gaugeNow[k] = n; gaugeEl[k].querySelector('b').style.width = n + '%'; if (k !== 'atk') gaugeEl[k].classList.toggle('low', n <= 25); }
   }
+  // ── 캐릭터 레벨 (hero-level.js): 경험치는 바로 저장되고, 레벨 업 축하는 다른 연출이 끝난 뒤에 함
+  const lvEl = gaugesEl.querySelector('.lvl'), LVUP_T = 2.4;
+  let shownHero = closet.hero.now().level, lvFx = null; // shownHero: 축하까지 마친 레벨, lvFx: 축하하는 중 { pillar, text, t, spark, low }. low: 위에 선물 카드가 있으면 글자를 발아래에
+  function drawXp() {
+    const h = closet.hero.now(), full = h.level > shownHero; // 축하를 기다리는 동안에는 가득 찬 채로
+    lvEl.querySelector('span').textContent = `레벨 ${shownHero}`; lvEl.querySelector('b').style.width = `${full ? 100 : h.have / h.need * 100}%`;
+    gaugesEl.setAttribute('aria-label', `레벨 ${shownHero}, 체력, 공격력, 방어력, 마나`);
+  }
+  function gainXp(n) {
+    closet.hero.earn(n); drawXp();
+    lvEl.classList.remove('got'); void lvEl.offsetWidth; lvEl.classList.add('got');
+  }
+  const pillarGeo = new THREE.CylinderGeometry(0.62, 0.62, 3.4, 36, 1, true).translate(0, 1.7, 0);
+  const pillarTex = (() => { // 아래는 밝고 위로 갈수록 사라지는 빛
+    const cv = document.createElement('canvas'); cv.width = 4; cv.height = 128;
+    const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 128, 0, 0);
+    gr.addColorStop(0, 'rgba(255,226,120,.95)'); gr.addColorStop(0.45, 'rgba(255,214,90,.45)'); gr.addColorStop(1, 'rgba(255,214,90,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  function levelText(n) {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 224;
+    const g = cv.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#3a2a2e';
+    const put = (s, y, size, color) => { g.font = `900 ${size}px "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif`; g.lineWidth = size * 0.26; g.strokeText(s, 256, y); g.fillStyle = color; g.fillText(s, 256, y); };
+    put('레벨 업!', 72, 104, '#ffd83d'); put(`레벨 ${n}`, 176, 62, '#ffffff');
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+    sp.renderOrder = 24; return sp;
+  }
+  function endLevelUp() {
+    if (!lvFx) return;
+    scene.remove(lvFx.pillar, lvFx.text); lvFx.pillar.material.dispose(); lvFx.text.material.map.dispose(); lvFx.text.material.dispose(); lvFx = null;
+  }
+  function startLevelUp() {
+    const from = levelStats(shownHero); shownHero = closet.hero.now().level; const to = levelStats(shownHero);
+    drawXp(); lvEl.classList.remove('up'); void lvEl.offsetWidth; lvEl.classList.add('up');
+    const pillar = new THREE.Mesh(pillarGeo, new THREE.MeshBasicMaterial({ map: pillarTex, transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: false, toneMapped: false }));
+    pillar.renderOrder = 5; lvFx = { pillar, text: levelText(shownHero), t: 0, spark: 0, low: !giftCard.hidden }; scene.add(pillar, lvFx.text);
+    sfx.levelUp(); chara.poke(1.4); if (phase === 'play') hopV = Math.max(hopV, 3.4);
+    impactRing(pos.x, pos.z, '#ffd83d', 1.6);
+    const more = Object.keys(STAT_NAME).filter((k) => to[k] > from[k]).map((k) => `${STAT_NAME[k]} +${to[k] - from[k]}`).join(', ');
+    tell(`레벨 ${shownHero} 달성!${more && ` ${more}`}`);
+  }
+  function updateLevelUp(dt) {
+    if (!lvFx) {
+      if (closet.hero.now().level > shownHero && !down && (phase === 'play' && !surge && performance.now() > bannerUntil || phase === 'doorScene' && pt > GIFT.end)) startLevelUp();
+      return;
+    }
+    const F = lvFx; F.t += dt;
+    if (F.t > LVUP_T || !chara.root.visible) { endLevelUp(); return; }
+    const grow = easeOutBack(Math.min(1, F.t / 0.35)), out = Math.min(1, (LVUP_T - F.t) / 0.5);
+    F.pillar.position.set(pos.x, Math.max(0, pos.y) + 0.02, pos.z); F.pillar.scale.set(grow, Math.min(1, F.t / 0.3), grow); F.pillar.material.opacity = out * (0.75 + 0.12 * Math.sin(F.t * 14));
+    F.text.scale.set(1.5 * grow, 1.5 * 224 / 512 * grow, 1); F.text.material.opacity = out;
+    if (F.low) F.text.position.set(pos.x, pos.y - 0.5, pos.z); else { F.text.position.copy(lifeBar.sp.position); F.text.position.y += 0.5 + 0.12 * Math.min(1, F.t); }
+    F.spark -= dt;
+    if (F.spark <= 0 && F.t < LVUP_T - 0.6) {
+      F.spark = 0.05; const a = Math.random() * Math.PI * 2, r = 0.35 + Math.random() * 0.35;
+      sparkle(new THREE.Vector3(pos.x + Math.cos(a) * r, 0.1 + Math.random() * 0.9, pos.z + Math.sin(a) * r), ['#ffd83d', '#fff6c8', '#ff9db9', '#8fd0ff'][Math.floor(Math.random() * 4)], 0, 1.2 + Math.random(), 0, 0.16 + Math.random() * 0.1);
+    }
+  }
+  drawXp();
   function updateLife(dt) {
     if (phase === 'play' && !down) gain(0.4 * dt / closet.stats().hp);
     if (guardWait > 0) guardWait -= dt; else if (phase === 'play') guard = Math.min(1, guard + dt / GUARD_T);
@@ -2892,6 +3000,7 @@ async function start() {
       lifeBar.tex.needsUpdate = true;
     }
     chara.joints.head.localToWorld(lifeBar.sp.position.set(0, 0.62, 0)); lifeBar.sp.position.y += 0.42;
+    updateLevelUp(dt);
   }
   function updateHp(dt) {
     updateLife(dt);
@@ -3377,7 +3486,7 @@ async function start() {
       itemsEl.append(b);
     }
     if (spellsEl.children.length) {
-      const lv = magicLv(), tag = Object.assign(document.createElement('div'), { className: 'lv' + (shownLv && lv > shownLv ? ' up' : ''), textContent: lv >= MAGIC_MAX ? '만렙' : `Lv.${lv}` });
+      const lv = magicLv(), tag = Object.assign(document.createElement('div'), { className: 'lv' + (shownLv && lv > shownLv ? ' up' : ''), textContent: lv >= MAGIC_MAX ? '만렙' : `마법 ${lv}` });
       tag.setAttribute('aria-label', `마법 레벨 ${lv}`); spellsEl.append(tag); shownLv = lv;
     }
     closet.magicLv = magicLv();
@@ -5883,7 +5992,7 @@ async function start() {
         giftStep(dt);
         if (!(gift && gift.done && pt < GIFT.open + 1.5) && chara.state.name !== 'idle') chara.setState('idle');
         if (pt > 1.0 && !doorOpening) {
-          doorOpening = true; exMark.visible = false;
+          doorOpening = true; exMark.visible = false; gainXp(clearXp(level + 1));
           sfx.doorOpen();
           say('문이 열린다…!');
           showBanner('문이 열렸어요');
@@ -6327,7 +6436,7 @@ async function start() {
   window.__dbg.setSpeed = setSpeed;
   window.__dbg.fillAll = () => { filled = order.slice(0, stage.need); spawned = stage.need; env.cubes.forEach((c) => { c.broken = true; c.g.visible = false; }); updateHoles(); openAt = gameTime + 0.3; };
   window.__dbg.time = (v) => { if (v != null) timeLeft = v; return { timeLeft, ticking, lives, level }; };
-  window.__dbg.phase = () => phase; window.__dbg.say = say; window.__dbg.tell = tell; window.__dbg.items = ITEMS;
+  window.__dbg.xp = (n) => { if (n) gainXp(n); return { ...closet.hero.now(), shown: shownHero, fx: !!lvFx }; }; window.__dbg.phase = () => phase; window.__dbg.say = say; window.__dbg.tell = tell; window.__dbg.items = ITEMS;
   window.__dbg.energy = (id) => { fxPending = ENERGIES.find((e) => e.id === id); }; window.__dbg.order = () => order.map((e) => e.id);
   window.__dbg.held = () => held;
   window.__dbg.floor = () => floorItems.map((f) => f.k);
@@ -6396,7 +6505,7 @@ async function start() {
     e.currentTarget.blur(); endPress(); keys.clear();
     const { save, bags } = closet;
     wipeDlg.querySelector('.who').textContent = charaName;
-    wipeDlg.querySelector('.what').textContent = `꾸미기 ${save.owned.length + save.held.length}개, 금화 ${bags.coins.toLocaleString('ko-KR')}개, 가방 ${bags.count}개, 마법 조각 ${save.magic.length}개, 카드와 아이템 ${GOODS.reduce((n, it) => n + bags.stock(it.id), 0)}개`;
+    wipeDlg.querySelector('.what').textContent = `레벨 ${closet.hero.now().level}, 꾸미기 ${save.owned.length + save.held.length}개, 금화 ${bags.coins.toLocaleString('ko-KR')}개, 가방 ${bags.count}개, 마법 조각 ${save.magic.length}개, 카드와 아이템 ${GOODS.reduce((n, it) => n + bags.stock(it.id), 0)}개`;
     wipeDlg.showModal();
   });
   wipeDlg.addEventListener('keydown', (e) => e.stopPropagation()); // 게임 조작 키로 새지 않게

@@ -190,7 +190,7 @@ export function createNature({ scene, glowTex, tex, sfx, floorR, balls, heft, bu
           const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z, d = Math.hypot(dx, dz) || 1;
           if (d > w.r || w.hit.has(b)) continue;
           w.hit.add(b); if (!free(b)) continue;
-          const edge = clamp(1.25 - Math.hypot(b.mesh.position.x, b.mesh.position.z) / floorR, 0.1, 1), p = 1.7 * edge * heft() * Math.min(1.4, 0.3 / b.r); // 가장자리에서는 살살 (다 쓸려 떨어지지 않게)
+          const edge = clamp(1.25 - Math.hypot(b.mesh.position.x, b.mesh.position.z) / floorR, 0.1, 1), p = 1.05 * edge * heft() * Math.min(1.4, 0.3 / b.r); // 가장자리에서는 살살 (다 쓸려 떨어지지 않게)
           b.vx += dx / d * p; b.vz += dz / d * p; b.vy = Math.max(b.vy || 0, 1.3 + fade);
         }
         if (Math.random() < dt * 14) {

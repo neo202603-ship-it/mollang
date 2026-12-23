@@ -2095,6 +2095,21 @@ async function start() {
     if (fi.k === 'laser' && inv.includes('battery') && !laserInf && phase === 'play') startUse('battery'); // 갖고 있던 무한 배터리를 바로 끼움
   }
   let sitT = null; // 엉덩방아 진행 시간
+  const FLAT_TILT = 1.45, FLAT_LIFT = 0.0; // 뒤로 자빠질 때 기울기·높이
+  let flatLift = 0.2;
+  // 누운 인형(옷·모자 포함)의 가장 낮은 점 높이 (바닥 = 0). 꼭짓점을 듬성듬성만 봄
+  const _lv = new THREE.Vector3();
+  function dollLowest() {
+    let lo = Infinity; const skip = new Set();
+    for (const g of chara.gear()) g.traverse((o) => skip.add(o)); // 손에 든 도구·스프링 신발은 빼고 몸과 옷만
+    chara.root.updateWorldMatrix(true, true);
+    chara.root.traverse((o) => {
+      if (!o.isMesh || !o.visible || skip.has(o) || o === chara.shadow || o.userData.isOutline || o.material?.transparent) return;
+      const pa = o.geometry.attributes.position; if (!pa) return; const step = Math.max(1, Math.floor(pa.count / 60));
+      for (let k = 0; k < pa.count; k += step) { _lv.fromBufferAttribute(pa, k); if (o.isSkinnedMesh) o.applyBoneTransform(k, _lv); o.localToWorld(_lv); if (_lv.y < lo) lo = _lv.y; }
+    });
+    return lo === Infinity ? null : lo; // 바닥은 y = 0
+  }
   const AWL_HIT = 0.48; // 송곳이 닿는 순간
   const SIT_HOLD = () => (awlSpree > 0 ? 0.7 : 1.5); // 엉덩방아 후 얼떨떨한 시간
   let ammo = {}, hornUses = 0, hornPushed = 0, dizzyStars = [];
@@ -2420,7 +2435,7 @@ async function start() {
   let laserInf = false; // 무한 배터리를 끼운 레이저
   let awlNearT = 0, awlTarget = null, specialWait = {}, inv = [], equipped = null, held = null, springModel = null, opening = null, useKind = null, autoDemo = [];
   let kbX = 0, kbZ = 0; // 펑 터질 때 뒤로 밀리는 힘
-  let sprX = 0, sprV = 0; // 스프링 신발 탄성
+  let sprX = 0, sprV = 0, sprWalk = 0; // 스프링 신발 탄성, 걸음(앞뒤 엇갈림) 정도
   let capAz = null, camSnap = false; // 캡슐 열 때 카메라
   let gripSwing = 0;
   let vShake = 0, shakeT = 0, camAimS = null;
@@ -2785,11 +2800,13 @@ async function start() {
           // 주저앉은 채 얼떨떨: 고개가 갸웃갸웃, 눈은 가늘게, 머리 위로 별이 빙글
           const hold = SIT_HOLD(), a = Math.min(sitT / 0.18, 1);
           const up = sitT > 0.18 + hold ? Math.min((sitT - 0.18 - hold) / 0.3, 1) : 0, k = a * (1 - up);
-          ex.tilt = -0.45 * k; ex.lift = -0.2 * k; ex.kickL = ex.kickR = 1.35 * k; ex.splay = 0.25 * k;
-          ex.armL = ex.armR = 0.9 * k; ex.fwdR = Math.max(ex.fwdR * (1 - a), 0);
+          // 앉지 않고 그대로 뒤로 벌렁 자빠짐 (머리도 바닥에 툭 닿은 채)
+          if (k > 0.9) { const lo = dollLowest(); if (lo != null) flatLift = THREE.MathUtils.clamp(flatLift - lo * 0.5, 0, 0.6); } // 머리·모자·가방까지 바닥에 딱 닿게 (파묻히지도 뜨지도 않게)
+          ex.tilt = -FLAT_TILT * k; ex.lift = (FLAT_LIFT + flatLift) * k; ex.kickL = ex.kickR = 0.25 * k; ex.splay = 0.3 * k;
+          ex.armL = ex.armR = 1.2 * k; ex.fwdR = Math.max(ex.fwdR * (1 - a), 0);
           if (sitT > 0.18 && up < 1) {
             const u = sitT - 0.18, w = Math.min(u / 0.2, 1) * (1 - up);
-            ex.headYaw = Math.sin(u * 5.5) * 0.3 * w; ex.headTilt = (Math.sin(u * 3.7) * 0.22 + 0.08) * w; ex.eyes = 1 - 0.75 * w;
+            ex.headYaw = Math.sin(u * 3.2) * 0.18 * w; ex.headTilt = -0.12 * w; ex.eyes = 1 - 0.75 * w; // 고개는 들지 않고 바닥에 누운 채 좌우로만 살짝
             if (!dizzyStars.length) dizzyStars = [0, 1, 2].map(() => { const b = bubble('★'); b.scale.setScalar(0.22); b.visible = true; b.material.color.set('#ffe066'); return b; });
             const hp = chara.joints.head.localToWorld(new THREE.Vector3(0, 0.62, 0));
             dizzyStars.forEach((st, i) => { const an = u * 5 + i * 2.09; st.position.set(hp.x + Math.cos(an) * 0.3, hp.y + Math.sin(u * 3 + i) * 0.04, hp.z + Math.sin(an) * 0.3); });
@@ -2797,7 +2814,7 @@ async function start() {
           }
           if (up > 0 && dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
           if (sitT - dt < 0.18 && sitT >= 0.18) { sfx.thud(0.7); chara.poke(0.9); if (awlSpree <= 0) say(['아야! 엉덩방아…', '쿵! 엉덩이 아파…', '으앗, 털썩!'][Math.floor(Math.random() * 3)]); }
-          if (up >= 1) { sitT = null; ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1; hopV = Math.max(hopV, 1.6); if (awlSpree <= 0) say('…영차! 괜찮아!'); }
+          if (up >= 1) { flatLift = 0.2; sitT = null; ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1; hopV = Math.max(hopV, 1.6); if (awlSpree <= 0) say('…영차! 괜찮아!'); }
         } else if (Math.hypot(kbX, kbZ) > 1.2) ex.tilt = -0.35; else ex.tilt *= 1 - Math.min(dt * 5, 1);
       }
       if (pt > (awlSpree > 0 ? 1.1 : 1.65) + (sitT !== null ? 3 : 0)) {
@@ -4501,18 +4518,22 @@ async function start() {
       }
       // 공중에서는 늘어나고, 눌리면 몸도 같이 납작
       ex.press = Math.max(ex.press * 0.9, -sprX * 0.6);
-      // 다리를 좌우로 쩍 벌리고 콩콩 (공중일수록 더 벌어짐), 앞뒤 걸음은 줄임
-      const wantSplay = 0.32 + Math.min(hopY * 1.3, 0.42) + Math.max(-sprX, 0) * 0.4;
+      // 서 있을 땐 다리를 좌우로 벌리고 콩콩, 걸을 땐 두 발을 앞뒤로 엇갈리며 통통 (용수철도 발을 따라 앞뒤로)
+      const walking = chara.state.name === 'walk';
+      sprWalk += ((walking ? 1 : 0) - sprWalk) * (1 - Math.exp(-dt * 8));
+      const wantSplay = (0.32 + Math.min(hopY * 1.3, 0.42) + Math.max(-sprX, 0) * 0.4) * (1 - sprWalk * 0.75);
       ex.splay += (wantSplay - ex.splay) * (1 - Math.exp(-dt * 14));
-      ex.legSwing = 0.25;
+      ex.legSwing = 0.25 + sprWalk * 1.15;
       const LEG = 0.2;
-      for (const [nm, sgn] of [['spring_L', 1], ['spring_R', -1]]) {
+      for (const [nm, sgn, li] of [['spring_L', 1, 0], ['spring_R', -1, 1]]) {
         const f = springModel.getObjectByName(nm);
         if (!f) continue;
         f.userData.x0 ??= f.position.x;
+        const rx = chara.joints.legs[li].rotation.x; // 다리가 앞뒤로 흔들린 만큼 발밑 용수철도 앞뒤로
         f.position.x = f.userData.x0 + sgn * LEG * Math.sin(ex.splay);
-        f.position.y = LEG * (1 - Math.cos(ex.splay)) / Math.max(springModel.scale.y, 0.3);
-        f.rotation.z = sgn * ex.splay;
+        f.position.z = -LEG * Math.sin(rx) * sprWalk;
+        f.position.y = (LEG * (1 - Math.cos(ex.splay)) + LEG * (1 - Math.cos(rx)) * sprWalk) / Math.max(springModel.scale.y, 0.3);
+        f.rotation.set(rx * sprWalk, 0, sgn * ex.splay);
       }
     }
     chara.root.rotation.y = yaw;

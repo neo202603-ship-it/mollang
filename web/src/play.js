@@ -2587,25 +2587,43 @@ async function start() {
   }
   // ── 몰랑이 체력: 도구질로 조금, 공이 터져 자빠지거나 놀라면 크게 줄어듦(방어력이 높을수록 덜). 다 닳으면 자빠져서 반쯤 찰 때까지 쉼. 제한 시간은 쉬는 동안에도 흐름
   const TIRE = { swing: 5, jump: 7, awl: 3, snake: 20, water: 15, confetti: 10, knock: 25, burst: 22 };
-  const REST_T = 5.4, BREATH = 1.8; // 바닥에서 절반까지 차는 시간, 숨 한 번 (세 번 쉬면 일어남)
+  const REST_T = 5.4, BREATH = 0.9; // 바닥에서 절반까지 차는 시간, 짧은 숨 한 번
   let breathT = 0;
   // 배가 오르내리는 것이 보이게 화면에 비스듬히 옆으로 누움
   function lieSideways(dt) {
     const front = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z), side = wrap(yaw - front) < 0 ? -1.15 : 1.15;
     yaw += wrap(front + side - yaw) * (1 - Math.exp(-dt * 9));
   }
-  // 체력 0%: 누워서 숨쉬기 (Neo). 들이쉬면 배가 볼록, 내쉬면 입김이 후우. 숨을 쉬는 동안 체력이 참
-  function breatheLying(dt) {
+  // 체력 0%: 쪽잠 (Neo). 눈을 꼭 감고 짧게 새근새근 숨 쉬는 동안 머리 위로 z z z. 자는 동안 체력이 참
+  let zTexes = null, zN = 0;
+  function napLying(dt) {
     lieSideways(dt);
-    const u0 = breathT % BREATH / BREATH; breathT += dt; const u = breathT % BREATH / BREATH, w = 0.5 - 0.5 * Math.cos(u * Math.PI * 2); // w: 0 다 내쉼 ~ 1 가득 들이쉼
-    ex.press = 0.5 * w; ex.puff = 0.45 * w;
-    if (u < u0 || breathT <= dt) { sfx.breath(true); say('흐으읍…'); }
-    if (u >= 0.5 && u0 < 0.5) {
-      sfx.breath(false); say('후우우…'); const p = chara.joints.head.localToWorld(new THREE.Vector3(0, 0.25, 0.5));
-      for (let i = 0; i < 5; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#ffffff', transparent: true, depthWrite: false, fog: false })); m.position.copy(p); env.group.add(m); const life = 0.8 + i * 0.1; magicBits.push({ m, vx: (Math.random() - 0.5) * 0.35, vy: 0.45 + i * 0.12, vz: (Math.random() - 0.5) * 0.35, size: 0.2 + i * 0.05, life, max: life }); }
-    }
+    const n0 = Math.floor(breathT / BREATH); breathT += dt; const u = breathT % BREATH / BREATH, w = 0.5 - 0.5 * Math.cos(u * Math.PI * 2); // w: 0 다 내쉼 ~ 1 가득 들이쉼
+    ex.press = 0.42 * w;
+    if (Math.floor(breathT / BREATH) > n0 || breathT <= dt) { sfx.snooze(); if (breathT <= dt || zN % 3 === 0) say(breathT <= dt ? '꾸벅… 쪽잠 좀 잘게…' : '새근… 새근… zzz'); zUp(); }
     gain(0.5 * dt / REST_T);
-    if (!down) { breathT = 0; ex.press = 0; ex.puff = 0; }
+    if (!down) { breathT = 0; ex.press = 0; napped = true; }
+  }
+  // z 하나가 머리에서 흔들흔들 커지며 떠오름 (작은 z, 중간 z, 큰 Z 차례로)
+  function zUp() {
+    zTexes ??= ['z', 'z', 'Z'].map((c) => bubble(c).material.map);
+    const i = zN++ % 3, m = new THREE.Sprite(new THREE.SpriteMaterial({ map: zTexes[i], color: '#cfe6ff', transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+    m.renderOrder = 21; env.group.add(m);
+    const at = chara.joints.head.localToWorld(new THREE.Vector3(0, 0.55, 0.35));
+    magicBits.push({ m, zzz: at, size: 0.24 + i * 0.07, life: 2.2, max: 2.2 });
+  }
+  // 깨어나면 기지개 (Neo): 두 팔을 머리 위로 쭈욱, 발끝으로 서서 좌우로 기우뚱 → 부르르 털고 끝
+  const STRETCH_T = 1.9, NAP_DIST = 3.5; // NAP_DIST: 쪽잠 자는 동안 카메라 거리
+  let napped = false, stretchT = null;
+  function stretch(dt) {
+    if (stretchT === 0) { sfx.yawn(); say('흐아아암~ 쭈우욱!'); }
+    stretchT += dt; const u = Math.min(stretchT / STRETCH_T, 1), up = ease(Math.min(u / 0.28, 1)) * (1 - ease(THREE.MathUtils.clamp((u - 0.74) / 0.14, 0, 1)));
+    const front = Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z); yaw += wrap(front - yaw) * (1 - Math.exp(-dt * 8)); // 화면을 보고
+    ex.armL = ex.armR = 2.15 * up; ex.tilt = -0.16 * up; ex.headTilt = -0.2 * up; ex.press = -0.6 * up; ex.headYaw = Math.sin(u * Math.PI * 3) * 0.3 * up;
+    ex.eyes = u < 0.74 ? 0.12 : 1;
+    if (u > 0.82) ex.headYaw = Math.sin(stretchT * 38) * 0.22 * (1 - u) / 0.18; // 도리도리
+    if (u < 1) return false;
+    stretchT = null; napped = false; standUp(); return true;
   }
   let down = false; // 체력이 바닥나 누워 쉬어야 하는지
   let energy = 1; // 0~1 (꾸미기를 바꿔 입어도 비율은 그대로)
@@ -2630,13 +2648,14 @@ async function start() {
     ex.tilt = -FLAT_TILT * k; ex.lift = (FLAT_LIFT + flatLift + 0.05 * ex.press) * k; ex.kickL = ex.kickR = 0.25 * k; ex.splay = 0.3 * k;
     ex.armL = ex.armR = 1.2 * k;
     if (w <= 0) return;
-    ex.headYaw = 0; ex.headTilt = -0.12 * w; ex.eyes = 1 - 0.75 * w; // 철푸덕 누운 채 가만히 (고개도 흔들지 않음)
-    if (down) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; return; } // 숨 쉬며 쉬는 동안은 별 없이
+    ex.headYaw = 0; ex.headTilt = -0.12 * w; ex.eyes = 1 - (down ? 0.9 : 0.75) * w; // 철푸덕 누운 채 가만히 (고개도 흔들지 않음)
+    if (down) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; return; } // 쪽잠 자는 동안은 별 없이
     if (!dizzyStars.length) dizzyStars = [0, 1, 2].map(() => { const b = bubble('★'); b.scale.setScalar(0.22); b.visible = true; b.material.color.set('#ffe066'); return b; });
     const hp = chara.joints.head.localToWorld(new THREE.Vector3(0, 0.62, 0));
     dizzyStars.forEach((st, i) => { const an = clock * 5 + i * 2.09; st.position.set(hp.x + Math.cos(an) * 0.3, hp.y + Math.sin(clock * 3 + i) * 0.04, hp.z + Math.sin(an) * 0.3); });
   }
   function standUp() {
+    stretchT = null; napped = false;
     if (dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
     flatLift = 0.2; flatFix = 0; ex.press = ex.puff = 0; breathT = 0; ex.tilt = ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1;
   }
@@ -2783,6 +2802,8 @@ async function start() {
     chargeBar.sp.position.copy(wp).addScaledVector(right, 0.42).add(new THREE.Vector3(0, 0.12, 0));
   }
   function afterPose(dt) {
+    { const k = THREE.MathUtils.clamp(ex.splay / 0.3, 0, 1), sh = chara.shadow; // 누운 만큼(lieFlat) 그림자를 몸 아래로 옮기고 길게
+      if (k > 0) sh.scale.set(1 + 0.35 * k, 1 + 1.2 * k, 1); sh.position.z = -0.5 * k; }
     aimHeld(); aimAt = null; updateChargeBar();
     if (laserPending) {
       if (laserFx && laserFx.on) {
@@ -3373,8 +3394,8 @@ async function start() {
           sitT += dt;
           // 체력이 바닥났으면 반쯤 찰 때까지 누운 채로 쉼
           if (down && sitT > 0.18 + SIT_HOLD() - 0.05) {
-            if (!downSaid) { downSaid = true; say('체력이 바닥났다… 좀 누워 있자'); }
-            sitT -= dt; pt -= dt; breatheLying(dt);
+            if (!downSaid) { downSaid = true; say('체력이 바닥났다… 꾸벅…'); }
+            sitT -= dt; pt -= dt; napLying(dt);
           } else if (!down) downSaid = false;
           // 주저앉은 채 얼떨떨: 고개가 갸웃갸웃, 눈은 가늘게, 머리 위로 별이 빙글
           const hold = SIT_HOLD(), a = Math.min(sitT / 0.18, 1) ** 2; // 처음엔 천천히, 바닥에 가까울수록 빨라져 철푸덕
@@ -3388,7 +3409,8 @@ async function start() {
           }
           if (up > 0 && dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
           if (sitT - dt < 0.18 && sitT >= 0.18) { sfx.thud(0.7); chara.poke(0.9); if (awlSpree <= 0) say(['아야! 엉덩방아…', '쿵! 엉덩이 아파…', '으앗, 털썩!'][Math.floor(Math.random() * 3)]); }
-          if (up >= 1) { flatLift = 0.2; flatFix = 0; sitT = null; ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1; hopV = Math.max(hopV, 1.6); if (awlSpree <= 0) say('…영차! 괜찮아!'); }
+          if (up >= 1) { flatLift = 0.2; flatFix = 0; sitT = null; ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1; hopV = Math.max(hopV, 1.6); if (awlSpree <= 0) say('…영차! 괜찮아!');
+            if (napped) { standUp(); kbX = kbZ = 0; phase = 'rest'; restUp = 1; stretchT = 0; return; } } // 자고 일어났으면 기지개부터
         } else if (Math.hypot(kbX, kbZ) > 1.2) ex.tilt = -0.35; else ex.tilt *= 1 - Math.min(dt * 5, 1);
       }
       if (pt > (awlSpree > 0 ? 1.1 : 1.65) + (sitT !== null ? 3 : 0)) {
@@ -4422,7 +4444,8 @@ async function start() {
     }
     for (let i = magicBits.length - 1; i >= 0; i--) {
       const b = magicBits[i]; b.life -= dt; const k = Math.max(0, b.life / b.max);
-      if (b.zone) { const Z = zone(b.zone[0] * (1 - k * k), b.zone[1], b.zone[2]); b.m.position.set(Z.x, 0.03, Z.z); b.m.scale.setScalar(0.1 + Z.r); }
+      if (b.zzz) { const v = 1 - k, side = Math.sin(v * 7) * 0.1 + v * 0.28; b.m.position.set(b.zzz.x + side, b.zzz.y + v * 1.05, b.zzz.z); b.m.scale.setScalar(b.size * (0.5 + v) * Math.min(1, v * 9)); }
+      else if (b.zone) { const Z = zone(b.zone[0] * (1 - k * k), b.zone[1], b.zone[2]); b.m.position.set(Z.x, 0.03, Z.z); b.m.scale.setScalar(0.1 + Z.r); }
       else if (b.ring) b.m.scale.setScalar(0.1 + b.size * (1 - k * k)); else if (b.crit) { b.m.position.y += b.vy * dt; const w = easeOutBack(Math.min(1, (1 - k) * 6)); b.m.scale.set(0.95 * w, 0.356 * w, 1); } else { b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt; b.m.scale.setScalar(b.size * Math.min(1, k * 1.6)); }
       b.m.material.opacity = Math.min(1, k * 1.5);
       if (b.life <= 0) { b.m.parent && b.m.parent.remove(b.m); b.m.material.dispose(); magicBits.splice(i, 1); }
@@ -4950,14 +4973,16 @@ async function start() {
         lastInput = t + 2.2; // 단계를 시작할 때는 직접 해 볼 틈을 3초 줌
       }
     } else if (phase === 'rest') {
-      // 체력이 바닥남: 뒤로 벌렁 자빠져 반쯤 찰 때까지 쉼 → 벌떡
-      if (down) { if (pt > 0.3) breatheLying(dt); else lieSideways(dt); } else restUp += dt / 0.3;
+      // 체력이 바닥남: 뒤로 벌렁 자빠져 반쯤 찰 때까지 쪽잠 → 일어나 기지개
+      if (stretchT !== null) { if (stretch(dt)) { phase = 'play'; pt = 0; lastInput = t - 2.5; spreeAt = t + 0.5; hopV = Math.max(hopV, 1.8); chara.poke(0.8); say('잘 잤다! 다시 힘이 난다!'); } }
+      else {
+      if (down) { if (pt > 0.3) napLying(dt); else lieSideways(dt); } else restUp += dt / 0.3;
       if (pt > 0.25 && pt - dt <= 0.25) { sfx.thud(0.7); chara.poke(0.9); }
       const k = Math.min(pt / 0.25, 1) * (1 - Math.min(restUp, 1));
       lieFlat(k, pt > 0.25 ? k : 0);
       if (restUp >= 1) {
-        standUp();
-        phase = 'play'; pt = 0; lastInput = t - 2.5; hopV = Math.max(hopV, 1.8); chara.poke(0.8); say('다시 힘이 난다!');
+        standUp(); stretchT = 0;
+      }
       }
     } else if (phase === 'play' && down && hopY <= 0 && !goal?.held && openAt < 0 && env.open < 1) {
       phase = 'rest'; pt = 0; restUp = 0; chara.setState('idle'); say('헥헥… 힘이 다 빠졌다…');
@@ -5875,6 +5900,13 @@ async function start() {
       camSnap = true;
     }
     else capAz = null;
+    // 쪽잠 (Neo): 잠들 때부터 몰랑이에게 다가가고, 기지개까지 다 켜면 원래 자리로. 보는 방향은 그대로라 어지럽지 않음
+    const napCam = (phase === 'rest' || (phase === 'useItem' && sitT !== null && (napped || breathT > 0))) && !peek && !gz.on;
+    if (napCam) {
+      const h = chara.joints.head.getWorldPosition(new THREE.Vector3()), mx = pos.x + (h.x - pos.x) * 0.75, mz = pos.z + (h.z - pos.z) * 0.75; // 머리 쪽을 조금 더 가운데로
+      look = new THREE.Vector3(mx, pos.y + (stretchT === null ? 0.4 : 0.55), mz);
+      want = look.clone().add(CAM_OFFSET.clone().setLength(NAP_DIST * (camera.aspect < 1 ? 1.15 : 1)));
+    }
     ex.holdR = held || restR ? 1 : 0; ex.holdL = restL ? 1 : 0;
     // 망치 자루 각도: 들고 다닐 땐 앞으로, 내려칠 땐 팔 끝에서 곧게
     holderR.rotation.x += ((gripSwing ? Math.PI * 0.82 : Math.PI / 2) - holderR.rotation.x) * (1 - Math.exp(-dt * 16));
@@ -5948,7 +5980,7 @@ async function start() {
       camera.position.lerp(want, 1 - Math.exp(-dt * 14)); camLook.copy(gz.center); camSnap = false;
     } else {
     // 휠·두 손가락으로 맞춘 확대·축소: 바라보는 곳을 기준으로 거리만 바꿈 (맞춘 크기는 그대로 유지)
-    if (userZoom !== 1) want = look.clone().add(want.clone().sub(look).multiplyScalar(userZoom));
+    if (userZoom !== 1 && !napCam) want = look.clone().add(want.clone().sub(look).multiplyScalar(userZoom));
     camera.position.lerp(want, 1 - Math.exp(-dt * (camSnap ? 6 : laserAim ? 3.5 : 2.2))); camSnap = false; // 레이저 땐 조금 빨리, 그래도 부드럽게
     camLook.lerp(look, 1 - Math.exp(-dt * 3.5));
     }

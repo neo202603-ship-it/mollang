@@ -1823,7 +1823,7 @@ async function start() {
   const qr = new THREE.Quaternion();
   function updateBalls(dt, dvx, dvz) {
     const B = env.balls;
-    const DOLL_R = 0.27, w = heft();
+    const DOLL_R = 0.27, w = heft(); let drag = 0; // 이번 프레임에 받은 공의 저항
     for (const b of B) {
       b.cool -= dt;
       if (b.held || b.falling) continue;
@@ -1842,11 +1842,13 @@ async function start() {
             b.vx += nx * kick - rel * nx * 0.5;
             b.vz += nz * kick - rel * nz * 0.5;
             if (push > 0.4) b.vy = (1.2 + push * 0.6) * w; // 통 튀어 오름
+            if (push > 0.05) drag += push * Math.min(3, b.r / 0.3) * (b.cap ? 1.5 : 1) / w; // 크고 무거울수록, 세게 밀수록 큼
             if (b.cool <= 0) { sfx.bonk(Math.min(1, 0.4 + push * 0.5), b.r); b.cool = 0.25; chara.poke(0.25); }
           }
         }
       }
     }
+    if (drag > 0 && phase === 'play') dragTire(drag);
     // 공끼리
     for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
       const a = B[i], c = B[j];
@@ -2445,6 +2447,11 @@ async function start() {
   })();
   function tire(n) { energy = Math.max(0, energy - n / closet.stats().hp); if (energy <= 0) down = true; }
   const hurt = (n) => tire(n * BASE.def / heroStats().def); // 데미지: 방어력만큼 덜 아픔
+  // 공을 밀고 헤쳐 나갈 때의 저항: 닿을 때마다 조금씩 닳음. 1초에 DRAG_MAX까지만 닳아서 공이 빽빽해도 금세 쓰러지지 않음
+  const DRAG = 0.16, DRAG_MAX = 4;
+  let dragRoom = DRAG_MAX;
+  function dragTire(n) { const k = Math.min(DRAG * n, dragRoom); if (k <= 0) return; dragRoom -= k; dragSum += k; hurt(k); }
+  let dragSum = 0;
   function gain(k) { energy = Math.min(1, energy + k); if (energy >= 0.5) down = false; }
   // 뒤로 벌렁 누운 자세 (k: 0 서 있음 ~ 1 누움). 머리 위로 별이 빙글
   function lieFlat(k, w) {
@@ -2510,6 +2517,7 @@ async function start() {
   }
   function updateLife(dt) {
     if (phase === 'play' && !down) gain(0.4 * dt / closet.stats().hp);
+    dragRoom = Math.min(DRAG_MAX, dragRoom + DRAG_MAX * dt);
     updateSurge(dt); drawGauges();
     // 머리 위 막대는 늘 보임 (Neo). 문 너머로 사라질 때만 숨김. 체력이 차오를 땐 통통 커졌다 돌아옴
     lifeBar.sp.visible = phase !== 'enter';
@@ -5572,7 +5580,7 @@ async function start() {
   window.__dbg.magic = () => ({ spells, ready: magicReady, chant, get mana() { return mana; }, set mana(v) { mana = v; showMana(); } });
   window.__dbg.open = (i) => startOpen(env.capsules[i]);
   window.__dbg.pt = () => pt;
-  window.__dbg.stats = () => ({ ...heroStats(), energy, power: power() });
+  window.__dbg.stats = () => ({ ...heroStats(), energy, drag: dragSum, power: power() });
   window.__dbg.tire = tire; window.__dbg.gain = gain;
   window.__dbg.back = () => (back ? { t: back.t, y: back.y, landed: back.landed } : null);
   window.__dbg.walk = (x, z) => { pos.x = x; pos.z = z; };

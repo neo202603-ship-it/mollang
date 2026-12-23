@@ -21,7 +21,7 @@ import { themeFor, rng, makeProp } from './worlds.js';
 import { makeVane, makeLand, makeDecor, dustTexture, SEASONS } from './scenery.js';
 import { stageFor, GUST, CHILL_STOP, SEASON_T } from './stages.js';
 import { createPests } from './pests.js';
-import { ENERGIES, SHAPES, createCluster, createNature, CLUSTER_READY } from './energies.js';
+import { ENERGIES, SHAPES, createCluster, createNature, orbitClusters } from './energies.js';
 
 // 의문의 공간: 몰랑이가 떨어지고 → 일어나 두리번거리고 → WASD로 걷는다
 
@@ -1757,7 +1757,7 @@ async function start() {
     else { sfx.pop(0.5); sfx.pop(0.3); chara.poke(1.2); hopV = Math.max(hopV, 1.8); say('펑! 우왓?!'); }
   }
   // ── 깨진 상자의 기운은 얼굴 높이에 뭉치로 떠 있다가 몰랑이에게 옮겨 감 → 닿으면 게이지가 차고 회오리(기운 연출) 시작
-  // 여러 상자가 함께 깨지면 저마다 떠서 기다리다가 깨진 순서대로 하나씩 옴
+  // 여러 상자가 함께 깨지면 머리 높이로 떠올라 몰랑이 둘레를 빙글빙글 돌다가 깨진 순서대로 하나씩 흡수됨 (Neo)
   let spill = null; // 지금 차례인 뭉치
   const spillQueue = []; // 떠서 차례를 기다리는 뭉치들
   let rescueCheck = 0, lastRelease = -9;
@@ -1773,23 +1773,23 @@ async function start() {
       ammo.laser = CHARGES.laser; laserTick = -1; renderItems(); sfx.zap && sfx.zap(0.5);
       setTimeout(() => tell('레이저 총이 완전히 충전됐어요'), 900);
     }
-    if (spill || fxPending || phase === 'energy' || phase === 'drop') { spillQueue.push(K); tell(`기운 뭉치 ${spillQueue.length + (spill ? 1 : 0)}개가 떠 있어요`); } else takeSpill(K);
+    if (spill || fxPending || phase === 'energy' || phase === 'drop') { spillQueue.push(K); tell(`기운 뭉치 ${spillQueue.length + (spill ? 1 : 0)}개가 주위를 돌아요`); } else takeSpill(K);
   }
   function takeSpill(K) {
     spill = K; phase = 'spill'; pt = 0; chara.setState('idle');
     say(K.t < 0.1 ? K.e.out : `이번엔 ${K.e.name}!`);
   }
-  // 차례인 뭉치를 바라보며 기다렸다가 받음
+  // 차례인 뭉치를 바라보며 기다렸다가 받음 (둘레를 도는 동안에는 따라 돌지 않음)
   function spillStep(dt, t) {
     const S = spill, near = S.mode === 'absorb';
-    if (!near) yaw += wrap(angTo(S.c.x, S.c.z) - yaw) * (1 - Math.exp(-dt * 6));
+    if (!near && (!S.ring || S.mode === 'go')) yaw += wrap(angTo(S.c.x, S.c.z) - yaw) * (1 - Math.exp(-dt * 6));
     const k = 1 - Math.exp(-dt * 8), arms = S.mode === 'go' || near ? 1.6 : 0.5;
     ex.armL += (arms - ex.armL) * k; ex.armR += (arms - ex.armR) * k; ex.eyes += (1.35 - ex.eyes) * k; ex.headTilt += (-0.15 - ex.headTilt) * k;
     if (receive(S)) { ex.armL = ex.armR = 0; ex.eyes = 1; ex.headTilt = 0; phase = 'play'; pt = 0; lastInput = t; } // 이어서 회오리, 번개, 바람 연출
   }
   // 차례인 뭉치를 출발시키고, 닿으면 게이지를 채움. 몸에 다 스며들면 true
   function receive(S) {
-    if (S.mode === 'float' && S.t >= CLUSTER_READY) { S.go(new THREE.Vector3(pos.x, pos.y + FACE_Y, pos.z)); sfx.whoosh(0.5); }
+    if (S.ready()) { S.go(new THREE.Vector3(pos.x, pos.y + FACE_Y, pos.z)); sfx.whoosh(0.5); }
     if (S.mode === 'absorb' && !S.touched) { S.touched = true; startSurge(S.e, 0.2); chara.poke(0.5); sfx.touch(S.e.shape); } // 닿는 순간부터 게이지가 차오름
     if (S.mode !== 'done') return false;
     S.dispose(); spill = null; fxPending = S.e;
@@ -1798,6 +1798,9 @@ async function start() {
   function updateClusters(dt, t) {
     if (!spill && !spillQueue.length) return;
     const face = new THREE.Vector3(pos.x, pos.y + FACE_Y, pos.z), chest = new THREE.Vector3(pos.x, pos.y + 0.55, pos.z);
+    const waiting = [spill, ...spillQueue].filter((K) => K && (K.mode === 'out' || K.mode === 'float'));
+    // 둘 이상이거나, 이미 떠서 흡수하는 중이거나, 돌던 것이 하나 남았으면 둘레를 돎
+    if (waiting.length && (waiting.length > 1 || phase === 'energy' || waiting[0].ring)) orbitClusters(waiting, pos, t, dt);
     if (spill) spill.step(dt, t, face, chest, phase === 'spill' || phase === 'energy');
     for (const K of spillQueue) K.step(dt, t, face, chest, false);
   }
@@ -5774,7 +5777,7 @@ async function start() {
       // 회오리가 끝나 갈 때 다음 뭉치가 떠 있는 몰랑이에게 출발
       if (pt > swirlEnd - NEXT_LEAD) {
         if (!spill && !fxPending && spillQueue.length) spill = spillQueue.shift();
-        if (spill) { if (fade < 0.5) yaw += wrap(angTo(spill.c.x, spill.c.z) - yaw) * (1 - Math.exp(-dt * 6)); receive(spill); }
+        if (spill) { if (fade < 0.5 && spill.mode === 'go') yaw += wrap(angTo(spill.c.x, spill.c.z) - yaw) * (1 - Math.exp(-dt * 6)); receive(spill); }
       }
       yaw += fx.spin * dt * (0.5 + rise * 7) * fade;
       ex.drape = 1 - rise * 0.6; // 바람에 체인이 살짝 들림

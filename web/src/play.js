@@ -13,7 +13,7 @@ import drinkBytes from './drink.glb';
 import { createSfx } from './sfx.js';
 import { createBgm } from './bgm.js';
 import { themeFor, rng, makeProp } from './worlds.js';
-import { ENERGIES, SHAPES, createNature, emit, flowStep } from './energies.js';
+import { ENERGIES, SHAPES, createCluster, createNature, CLUSTER_READY } from './energies.js';
 
 // 의문의 공간: 몰랑이가 떨어지고 → 일어나 두리번거리고 → WASD로 걷는다
 
@@ -1650,59 +1650,50 @@ async function start() {
     if (scare.kind === 'snake') { sfx.spring(1.4); sfx.horn && sfx.horn(); chara.poke(1.6); hopV = Math.max(hopV, 3.4); say('으아악!! 뱀이다!!'); }
     else { sfx.pop(0.5); sfx.pop(0.3); chara.poke(1.2); hopV = Math.max(hopV, 1.8); say('펑! 우왓?!'); }
   }
-  // ── 깨진 상자에서 기운이 왈칵 쏟아져 나옴 → 몰랑이에게 빨려 들어간 뒤 회오리(기운 연출) 시작
-  let spill = null;
-  const spillQueue = []; // 다른 기운 연출 중에 깨진 상자의 기운은 줄 세웠다가 차례로 (사라지지 않게)
-  let rescueCheck = 0;
+  // ── 깨진 상자의 기운은 얼굴 높이에 뭉치로 떠 있다가 몰랑이에게 옮겨 감 → 닿으면 게이지가 차고 회오리(기운 연출) 시작
+  // 여러 상자가 함께 깨지면 저마다 떠서 기다리다가 깨진 순서대로 하나씩 옴
+  let spill = null; // 지금 차례인 뭉치
+  const spillQueue = []; // 떠서 차례를 기다리는 뭉치들
+  let rescueCheck = 0, lastRelease = -9;
+  const FACE_Y = 0.75; // 서 있는 주인공의 얼굴 높이
   function startSpill(c) {
-    if (spill || fxPending || phase === 'spill' || phase === 'energy' || phase === 'drop') { if (!spillQueue.includes(c)) spillQueue.push(c); return; }
-    const e = c.e, at = c.g.position.clone();
-    const g = new THREE.Group(); env.group.add(g);
-    const mat = new THREE.SpriteMaterial({ map: e.tex, color: e.color, transparent: true, depthWrite: false, blending: nature.blending, fog: false });
-    const parts = [];
-    for (let i = 0; i < 70; i++) {
-      const sp = new THREE.Sprite(mat); sp.scale.setScalar(0.15 + Math.random() * 0.15);
-      sp.position.copy(at);
-      parts.push({ sp, ...emit(e, i, 70) });
-      sp.visible = false; g.add(sp);
-    }
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: e.color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-    glow.position.copy(at); glow.scale.setScalar(1.4); g.add(glow);
-    spill = { e, at, g, parts, glow, mat };
-    startSurge(e, 0.95); // 기운이 몸에 빨려 들기 시작할 때부터 게이지가 차오름
-    phase = 'spill'; pt = 0; chara.setState('idle');
-    sfx.appear && sfx.appear(e.shape); sfx.spread && sfx.spread(e.shape);
-    say(e.out);
+    const e = c.e, K = createCluster({ e, at: c.g.position.clone(), faceY: FACE_Y, glowTex, blending: nature.blending });
+    K.onGrain = () => chara.poke(0.05);
+    env.group.add(K.g);
+    if (clock - lastRelease > 0.15) { sfx.appear(e.shape); sfx.spread(e.shape); } // 한꺼번에 깨질 때 소리가 겹쳐 커지지 않게
+    lastRelease = clock;
     // 번개 기운이 나오면 쥐고 있던 레이저 총도 완충 (마지막 충전으로 깼어도 버리기 전에 채워짐)
     if (e.storm && inv.includes('laser')) {
       ammo.laser = CHARGES.laser; laserTick = -1; renderItems(); sfx.zap && sfx.zap(0.5);
       setTimeout(() => say('찌릿! 레이저 총이 완충됐다!'), 900);
     }
+    if (spill || fxPending || phase === 'energy' || phase === 'drop') { spillQueue.push(K); say(`기운 뭉치 ${spillQueue.length + (spill ? 1 : 0)}개가 둥실둥실!`); } else takeSpill(K);
   }
+  function takeSpill(K) {
+    spill = K; phase = 'spill'; pt = 0; chara.setState('idle');
+    say(K.t < 0.1 ? K.e.out : `이번엔 ${K.e.name}!`);
+  }
+  // 차례인 뭉치를 바라보며 기다렸다가 받음
   function spillStep(dt, t) {
-    const S = spill;
-    yaw += wrap(angTo(S.at.x, S.at.z) - yaw) * (1 - Math.exp(-dt * 6));
-    const k = Math.min(pt / 0.3, 1);
-    ex.armL = ex.armR = 1.6 * k; ex.eyes = 1 + 0.35 * k; ex.headTilt = -0.25 * k;
-    S.glow.material.opacity = pt < 0.25 ? pt / 0.25 * 0.7 : Math.max(0, 0.7 - (pt - 0.25) * 0.6);
-    S.glow.scale.setScalar(1.2 + pt * 0.8);
-    const chest = new THREE.Vector3(pos.x, pos.y + 0.55, pos.z);
-    let left = 0;
-    for (const p of S.parts) {
-      if (pt < p.delay) continue;
-      if (p.done) continue;
-      p.sp.visible = true;
-      const u = pt - p.delay;
-      if (flowStep(S.e, p, u, dt, S.at, chest)) { p.done = true; p.sp.visible = false; chara.poke(0.05); continue; }
-      left++;
-    }
-    if ((pt > 0.9 && left === 0) || pt > 2.4) {
-      env.group.remove(S.g); S.mat.dispose(); S.glow.material.dispose();
-      spill = null; ex.armL = ex.armR = 0; ex.eyes = 1; ex.headTilt = 0;
+    const S = spill, near = S.mode === 'absorb';
+    if (!near) yaw += wrap(angTo(S.c.x, S.c.z) - yaw) * (1 - Math.exp(-dt * 6));
+    const k = 1 - Math.exp(-dt * 8), arms = S.mode === 'go' || near ? 1.6 : 0.5;
+    ex.armL += (arms - ex.armL) * k; ex.armR += (arms - ex.armR) * k; ex.eyes += (1.35 - ex.eyes) * k; ex.headTilt += (-0.15 - ex.headTilt) * k;
+    if (S.mode === 'float' && S.t >= CLUSTER_READY) { S.go(new THREE.Vector3(pos.x, pos.y + FACE_Y, pos.z)); sfx.whoosh(0.5); }
+    if (near && !S.touched) { S.touched = true; startSurge(S.e, 0.2); chara.poke(0.5); sfx.touch(S.e.shape); } // 닿는 순간부터 게이지가 차오름
+    if (S.mode === 'done') {
+      S.dispose(); spill = null; ex.armL = ex.armR = 0; ex.eyes = 1; ex.headTilt = 0;
       phase = 'play'; pt = 0; lastInput = t;
       fxPending = S.e; // 이어서 회오리, 번개, 바람 연출
     }
   }
+  function updateClusters(dt, t) {
+    if (!spill && !spillQueue.length) return;
+    const face = new THREE.Vector3(pos.x, pos.y + FACE_Y, pos.z), chest = new THREE.Vector3(pos.x, pos.y + 0.55, pos.z);
+    if (spill) spill.step(dt, t, face, chest, phase === 'spill');
+    for (const K of spillQueue) K.step(dt, t, face, chest, false);
+  }
+  function clearClusters() { for (const K of [spill, ...spillQueue]) K?.dispose(); spill = null; spillQueue.length = 0; }
   // ── 깜짝 장난감들
   let scare = null;
   const surprises = [];
@@ -1893,7 +1884,7 @@ async function start() {
     if (springModel) { springModel.parent.remove(springModel); springModel = null; }
     for (const k of Object.keys(worn)) unwear(k); hoops.length = 0; balloonY = null; laserInf = false;
     ex.splay = 0; ex.legSwing = 1; junkFly = [];
-    for (const a of arrows) scene.remove(a.m); arrows.length = 0; bowToss = false; spillQueue.length = 0; rescueCheck = 2; equipped = null; autoDemo = []; specialWait = {}; magicAt = 0;
+    for (const a of arrows) scene.remove(a.m); arrows.length = 0; bowToss = false; clearClusters(); rescueCheck = 2; equipped = null; autoDemo = []; specialWait = {}; magicAt = 0;
     const cans = ammo.drink || 0; // 안 마신 음료는 다음 공간에도 가져감
     inv = MAGIC.filter((k) => closet.knows(k)); ammo = {}; // 모은 마법은 다음 공간에서도 그대로
     if (cans) { inv.push('drink'); ammo.drink = cans; }
@@ -5254,7 +5245,7 @@ async function start() {
         fxSound = 0;
         if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
       } else if (spill && phase === 'play') { phase = 'spill'; } // 끊긴 기운 연출은 이어서
-      else if (spillQueue.length && phase === 'play' && !spill) startSpill(spillQueue.shift());
+      else if (spillQueue.length && phase === 'play' && !spill) takeSpill(spillQueue.shift());
       // 안전장치: 문 위 칸을 채울 기운이 모자라면 하늘에서 새 기운 상자가 내려옴
       rescueCheck -= dt;
       if (rescueCheck <= 0 && phase === 'play' && env.open < 1) {
@@ -5662,7 +5653,7 @@ async function start() {
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
     { const bm = env.group.userData.beam; if (bm) { const on = phase === 'descend' || phase === 'release' || phase === 'fall'; bm.material.opacity += ((on ? 0.07 : 0) - bm.material.opacity) * (1 - Math.exp(-dt * 3)); bm.visible = bm.material.opacity > 0.003; } }
-    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt); nature.update(dt, t);
+    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt); nature.update(dt, t); updateClusters(dt, t);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];
       sh.life -= dt; sh.vy -= 9 * dt;
@@ -6075,6 +6066,7 @@ async function start() {
   window.__dbg.filled = () => filled.length + '/' + stage.need + ' q' + spillQueue.length;
   window.__dbg.floor = () => floorItems.map((f) => f.k + (f.back ? '*' : '')).join(',');
   window.__dbg.laserAim = () => camAimS;
+  window.__dbg.clusters = () => [spill, ...spillQueue].filter(Boolean).map((K) => ({ id: K.e.id, mode: K.mode, y: K.c.y, d: Math.hypot(K.c.x - pos.x, K.c.z - pos.z) })); window.__dbg.surge = () => surge && surge.e.id; window.__dbg.faceY = () => chara.joints.head.localToWorld(new THREE.Vector3(0, 0.2, 0.3)).y;
   window.__dbg.spill = (id) => { const c = env.cubes.find((o) => !o.broken && !o.empty && !o.sky); c.e = ENERGIES.find((e) => e.id === id); c.broken = true; c.g.visible = false; gotCube(c); };
   window.__dbg.got = (i) => { const c = env.cubes[i]; c.broken = true; gotCube(c); };
   window.__dbg.pick = () => { const f = floorItems[0]; if (f) { f.dropping = false; pickUp(f); } return !!f; };

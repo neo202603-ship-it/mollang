@@ -319,7 +319,7 @@ export async function createCloset(kinds, main) {
 }
 
 // ───────────────────────── 가방 화면: 위에는 인형, 아래에는 꾸미기 도감, 마법 조각 모음, 가방 가게. 여는 동안 게임은 멈춤
-export function createClosetScreen({ closet, chara, renderer, canvas, name, onClose, onBuy, magicIcon, magicUses }) {
+export function createClosetScreen({ closet, chara, renderer, canvas, name, onClose, onBuy, magicIcon, manaCost }) {
   const el = document.querySelector('#closet');
   const tabs = el.querySelector('.tabs'), gridEl = el.querySelector('.grid'), info = el.querySelector('.info'), count = el.querySelector('.count'), stats = el.querySelector('.stats'), coins = el.querySelector('.coins b');
   el.querySelector('h2').textContent = `${name} 가방`;
@@ -399,7 +399,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       b.className = `cell magic${have ? '' : ' locked'}${save.freshMagic.includes(it.id) ? ' fresh' : ''}`; b.dataset.n = 'N'; b.dataset.id = it.id;
       b.setAttribute('aria-label', have ? `${it.name} 마법서 조각` : '아직 못 찾은 마법서 조각');
       const n = document.createElement('span'); n.className = 'nm'; n.textContent = have ? it.name : '???';
-      const p = document.createElement('span'); p.className = 'pw'; p.textContent = have ? `공간마다 ${magicUses(it.id)}번` : '가챠에서 나와요';
+      const p = document.createElement('span'); p.className = 'pw'; p.textContent = have ? `마나 ${manaCost(it.id)}` : '가챠에서 나와요';
       b.append(Object.assign(document.createElement('img'), { src: magicIcon(it.id) || '', alt: '', draggable: false }), n, p);
       b.addEventListener('click', () => {
         const t = document.createElement('b'); t.textContent = have ? it.name : '???';

@@ -84,7 +84,17 @@
   #items .lvq .n { font-size: 22px; font-weight: 900; line-height: 1; }
   #items .lvq .t { font-size: 10.5px; font-weight: 700; line-height: 1.1; color: #f4eeff; }
   :is(#items, #spells) .item.on { background: #ffd59e; color: #2a2347; border-color: #fff; }
-  #spells .item.empty { opacity: .5; }
+  #spells .item::after { content: ''; position: absolute; inset: 0 0 auto; height: var(--need, 0%); background: #0e0b1cb0; pointer-events: none; }
+  #spells .item { overflow: hidden; }
+  #spells .item.empty { border-color: #a99bd0; }
+  #spells .item.charged { animation: charged .5s cubic-bezier(.3,1.8,.5,1); }
+  @keyframes charged { 40% { transform: scale(1.18); box-shadow: 0 0 0 6px #59b7ff88; } }
+  #spells .mana { width: 60px; pointer-events: none; }
+  #spells .mana span { display: block; font-size: 11px; font-weight: 900; line-height: 1.2; text-align: center; color: #cfeaff; text-shadow: 0 1px 2px #0e0b1c, 0 0 3px #0e0b1c; }
+  #spells .mana .bar { height: 12px; border: 2px solid #c9b8ff; border-radius: 8px; background: #2a2347d9; overflow: hidden; }
+  #spells .mana i { display: block; height: 100%; background: #59b7ff; border-radius: 6px; }
+  #spells .mana.low { animation: manalow .4s; }
+  @keyframes manalow { 25%, 75% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
   #spells { position: fixed; left: 12px; bottom: calc(88px + env(safe-area-inset-bottom)); display: flex; flex-direction: column-reverse; gap: 10px; }
   @media (max-width: 560px) { #spells { bottom: calc(140px + env(safe-area-inset-bottom)); } }
   #spells .item { border-radius: 50%; width: 56px; height: 56px; background: #4b2f8ae6; border-color: #ffd84d; }
@@ -107,9 +117,10 @@
   #gauges i { display: block; width: 78px; height: 9px; border-radius: 6px; background: #0e0b1c; overflow: hidden; } #gauges b { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--c); transition: width .25s; }
   #gauges .hp { --c: #ff8fb8; } #gauges .atk { --c: #ffc65c; } #gauges .def { --c: #8fe08a; } #gauges .low { --c: #ff4f5e; }
   #gauges.surge { border-color: #fff3c4; animation: glow 1.2s ease-out; } #gauges.surge b { transition: none; background: linear-gradient(100deg, var(--c) 35%, #fff 50%, var(--c) 65%) 0 0 / 250% 100%; animation: sheen .6s linear infinite; }
+  .mana.surge i { transition: none !important; background: linear-gradient(100deg, #59b7ff 35%, #fff 50%, #59b7ff 65%) 0 0 / 250% 100% !important; animation: sheen .6s linear infinite; }
   @keyframes glow { 0%, 100% { box-shadow: 3px 3px 0 #0e0b1c, 0 0 0 0 #ffe99a00; } 45% { box-shadow: 3px 3px 0 #0e0b1c, 0 0 22px 7px #ffe99acc; } }
   @keyframes sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
-  @media (prefers-reduced-motion: reduce) { #gauges.surge, #gauges.surge b { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #gauges.surge, #gauges.surge b, .mana.surge i { animation: none; } }
   @media (max-height: 420px) { #gauges { top: 66px; padding: 4px 8px 4px 6px; gap: 3px; } }
   #closetq { left: 68px; width: 44px; padding: 0; display: grid; place-items: center; }
   #closetq svg { width: 26px; height: 26px; }
@@ -215,7 +226,7 @@
     기운 상자를 톡: 찾아가서 깨고 기운을 받아요<br />
     왼쪽 아래 도구 칸: 한 번 누르면 들고, 또 누르면 써요<br />
     에너지 음료 칸을 톡: 마시면 체력이 30% 차요. 기운 상자에서 기운이 나오면 가득 차요<br />
-    동그란 마법 버튼: 누른 다음 물건을 톡 하면 마법이 걸려요<br />
+    동그란 마법 버튼: 누른 다음 물건을 톡 하면 마법이 걸려요. 마나는 시간이 가면 차요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
     기운 상자를 직접 깨면 선물 별이 늘고, 공간을 깰 때 더 귀한 꾸미기가 나와요<br />
@@ -257,6 +268,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223q"></script>
+<script src="play.js?v=20261223t"></script>
 </body>
 </html>

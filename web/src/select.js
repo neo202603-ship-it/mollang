@@ -102,6 +102,7 @@ export async function selectCharacter(renderer, canvas, closet) {
   });
 
   buttons.forEach((b, i) => b.addEventListener('click', () => pick(i, true)));
+  buttons.forEach((b, i) => { b.querySelector('span').append(Object.assign(document.createElement('small'), { textContent: `레벨 ${closet.hero.now(CHARACTERS[i].id).level}` })); });
   go.disabled = false;
   go.textContent = '시작하기';
   await new Promise((done) => go.addEventListener('click', done, { once: true }));

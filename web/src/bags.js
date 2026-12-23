@@ -48,6 +48,7 @@ export function createBags(kinds, main, usedOf) {
     get coins() { return saves[kind].coins; },
     /** 처음 가 본 단계면 true */
     reach(level) { const first = level > saves[kind].top; if (level > saves[kind].top) { saves[kind].top = level; store(); } return first; },
+    top: (k = kind) => saves[k].top,
     earn(n) { saves[kind].coins += n; store(); },
     has: (id) => saves[kind].owned.includes(id),
     worn: (k = kind) => saves[k].wear,

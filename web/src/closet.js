@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import closetBytes from './closet.glb';
 import { createBags } from './bags.js';
+import { createHeroLevel } from './hero-level.js';
 import { GOODS_BY_ID, GOODS_LEVEL, GOODS_MAX } from './goods.js';
 
 // 몰랑이 꾸미기: 수집 목록과 저장, 인형에 입히기, 옷장(도감) 화면
@@ -119,6 +120,7 @@ export async function createCloset(kinds, main) {
   const saves = loadSaves(kinds, main);
   let save = saves[main]; // 지금 노는 캐릭터의 옷장
   const bags = createBags(kinds, main, (k) => saves[k].owned.length + saves[k].magic.length);
+  const hero = createHeroLevel(kinds, main, (k) => bags.top(k));
   const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(saves)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
   let trying = null; // 가게에서 메어 보는 가방
   const used = () => save.owned.length + save.magic.length;
@@ -247,6 +249,8 @@ export async function createCloset(kinds, main) {
   return {
     get save() { return save; },
     bags,
+    /** 캐릭터 레벨 (hero-level.js) */
+    hero,
     /** 가방에 든 것의 수 */
     get used() { return used(); },
     /** 가방을 사고 맡겨 둔 것을 넣음. 못 사면 null, 샀으면 들어온 꾸미기 이름들 */
@@ -258,10 +262,10 @@ export async function createCloset(kinds, main) {
     tryBag(id) { if (trying === id) return; trying = id; dolls.forEach(dress); },
     bagPicture,
     /** 고른 캐릭터의 옷장으로 바꿈 */
-    use(kind) { save = saves[kind]; bags.use(kind); listeners.forEach((f) => f()); },
+    use(kind) { save = saves[kind]; bags.use(kind); hero.use(kind); listeners.forEach((f) => f()); },
     /** 이 캐릭터가 모은 것을 모두 처음 상태로 (되돌릴 수 없음). 저장만 비우므로 바로 뒤에 화면을 새로 열어야 함.
      *  칸을 지우지 않고 첫 상태를 적어 둠: 지우면 예전 저장(OLD_KEY)에서 다시 옮겨 옴 */
-    wipe() { for (const k in saves) if (saves[k] === save) save = saves[k] = clean(null); store(); bags.wipe(); },
+    wipe() { for (const k in saves) if (saves[k] === save) save = saves[k] = clean(null); store(); bags.wipe(); hero.wipe(); },
     onChange: (f) => listeners.add(f),
     /** 인형에 지금 차림을 입히고, 앞으로 바뀔 때마다 따라 바뀌게 함 */
     attach(chara, kind) { const d = { chara, kind, parts: {}, on: {}, swing: null }; dolls.push(d); dress(d); return d; },
@@ -279,9 +283,10 @@ export async function createCloset(kinds, main) {
       return moved;
     },
     seenMagic() { if (save.freshMagic.length) { save.freshMagic = []; changed(); } },
-    /** 지금 노는 캐릭터의 능력치: 기본 + 입은 것 */
+    /** 지금 노는 캐릭터의 능력치: 기본 + 레벨 + 입은 것 */
     stats() {
-      const s = { ...BASE };
+      const s = { ...BASE }, up = hero.stats();
+      for (const k in s) s[k] += up[k];
       for (const { id } of SLOTS) { const it = COSMETICS[save.wear[id]]; if (it) { s.hp += it.hp; s.atk += it.atk; s.def += it.def; } }
       return s;
     },
@@ -509,7 +514,9 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     count.textContent = `${closet.used} / ${bags.capacity()}칸`; count.classList.toggle('full', closet.used >= bags.capacity());
     coins.textContent = bags.coins.toLocaleString('ko-KR');
     el.classList.toggle('shop', tab === 'bag'); el.classList.toggle('whole', tab === 'all');
-    const st = closet.stats();
+    const st = closet.stats(), lv = closet.hero.now();
+    stats.querySelector('.lvl b').textContent = lv.level; stats.querySelector('.lvl small').textContent = `경험치 ${lv.have} / ${lv.need}`;
+    stats.querySelector('.lvl u').style.width = `${lv.have / lv.need * 100}%`;
     for (const k of ['hp', 'atk', 'def']) {
       stats.querySelector(`.${k} b`).textContent = st[k];
       stats.querySelector(`.${k} small`).textContent = st[k] > BASE[k] ? `+${st[k] - BASE[k]}` : '';

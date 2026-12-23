@@ -854,11 +854,6 @@ async function start() {
     scene, glowTex, tex: symbolTex, sfx, floorR: FLOOR_R, balls: () => env.balls, heft: () => heft(),
     burn: (b) => { b.vy = Math.max(b.vy || 0, 1.2); if (damage(b, ATK.fire)) popBall(b, { noKick: true }); },
     heal: (k) => { if (phase === 'play' && !down) gain(k); },
-    nextCube: () => {
-      const c = cubesLeft().filter((c) => !c.empty && !c.sky).sort((a, b) => a.g.position.distanceTo(pos) - b.g.position.distanceTo(pos))[0] || null;
-      if (c) tell('태양 기운의 힘! 햇살이 진짜 기운 상자를 비춰 줘요');
-      return c;
-    },
   });
   // 체력을 깎는 방해꾼: 규칙과 수치는 pests.js
   let pestKx = 0, pestKz = 0, pestEyes = 0;
@@ -6099,7 +6094,7 @@ async function start() {
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
     { const bm = env.group.userData.beam; if (bm) { const on = phase === 'descend' || phase === 'release' || phase === 'fall'; bm.material.opacity += ((on ? 0.07 : 0) - bm.material.opacity) * (1 - Math.exp(-dt * 3)); bm.visible = bm.material.opacity > 0.003; } }
-    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); goods.update(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); pests.update(dt, t); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt); nature.update(dt, t, phase !== 'energy' && phase !== 'spill'); updateClusters(dt, t);
+    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); goods.update(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); pests.update(dt, t); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt); nature.update(dt, t); updateClusters(dt, t);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];
       sh.life -= dt; sh.vy -= 9 * dt;

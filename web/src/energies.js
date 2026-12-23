@@ -170,10 +170,10 @@ export function createCluster({ e, at, faceY, glowTex, blending }) {
 }
 
 // ── 자연의 힘: 회오리가 도는 동안 공간에 일어나는 일
-//  불: 불길이 번져 가까운 빈 공이 탐 / 태양: 가장 가까운 기운 상자에 햇살 / 숲: 새싹이 돋고 한동안 체력이 조금씩 참
+//  불: 불길이 번져 가까운 빈 공이 탐 / 태양: 머리 위로 해가 떠오름 (남은 상자를 비추던 햇살은 Neo가 빼 달라고 함) / 숲: 새싹이 돋고 한동안 체력이 조금씩 참
 //  물: 물결이 빈 공을 밀어 냄 / 달빛: 빈 공이 떠오름. (오뚝이 공은 바닥에서 뜨지 않는다는 규칙을 지킴)
-export const SUN_T = 7, GROW_T = 20, GROW_HEAL = 0.02; // 햇살이 비추는 초, 새싹이 있는 초, 1초에 차는 체력
-export function createNature({ scene, glowTex, tex, sfx, floorR, balls, heft, burn, heal, nextCube }) {
+export const GROW_T = 20, GROW_HEAL = 0.02; // 새싹이 있는 초, 1초에 차는 체력
+export function createNature({ scene, glowTex, tex, sfx, floorR, balls, heft, burn, heal }) {
   const additive = [];
   let light = false;
   const mat = (map, color, opts = {}) => { const m = new THREE.SpriteMaterial({ map, color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, ...opts }); if (m.blending === THREE.AdditiveBlending) additive.push(m); return m; };
@@ -186,15 +186,8 @@ export function createNature({ scene, glowTex, tex, sfx, floorR, balls, heft, bu
   for (let i = 0; i < FL; i++) { const s = new THREE.Sprite(flameMats[i % 3]); s.userData.ph = rnd(0, TAU); flames.add(s); }
   let burnT = 0, burnt = 0;
 
-  // 태양: 머리 위의 해와, 상자를 비추는 햇살 기둥
+  // 태양: 머리 위의 해
   const sunDisc = add(new THREE.Sprite(mat(tex.sun, '#ffb02e', { blending: THREE.NormalBlending }))), sunGlow = add(new THREE.Sprite(mat(glowTex, '#ff9a2e')));
-  const fadeCv = document.createElement('canvas'); fadeCv.width = 1; fadeCv.height = 64;
-  { const g = fadeCv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.35, 'rgba(255,255,255,.7)'); gr.addColorStop(1, '#fff'); g.fillStyle = gr; g.fillRect(0, 0, 1, 64); }
-  const shaftMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fadeCv), color: '#ffc04a', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
-  additive.push(shaftMat);
-  const shaft = add(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.4, 5, 28, 1, true), shaftMat));
-  const shaftSun = add(new THREE.Sprite(mat(tex.sun, '#ffb02e', { blending: THREE.NormalBlending }))); // 햇살 위의 작은 해: 태양 기운이 비추는 빛임을 알아보게
-  let shaftT = 0, shaftCube = null, sunDue = false;
 
   // 숲: 새싹과 일곱 색 꽃
   const SP = 30, ball = (r, sx, sy, sz, x, y, z, rz = 0) => new THREE.SphereGeometry(r, 10, 8).scale(sx, sy, sz).rotateZ(rz).translate(x, y, z);
@@ -245,7 +238,6 @@ export function createNature({ scene, glowTex, tex, sfx, floorR, balls, heft, bu
     },
     sun(dt, t, k, pos) {
       overhead(sunDisc, sunGlow, pos, Math.max(2.9, pos.y + 1.8), 1.05, k * clamp((t - 0.4) / 0.8, 0, 1), t); sunDisc.material.rotation = t * 0.7;
-      sunDue = true; // 햇살은 흡수가 다 끝난 뒤에 비춤 (update)
     },
     forest(dt, t, k, pos) {
       if (growT >= 0) return;
@@ -291,22 +283,13 @@ export function createNature({ scene, glowTex, tex, sfx, floorR, balls, heft, bu
     // 밝은 공간에서는 빛을 더하면 하얗게 날아가 색이 안 보이므로 색을 그대로 칠함
     setLight(v) { light = v; for (const m of [...additive, ...ENERGIES.map((e) => e.pointMat)]) { m.blending = v ? THREE.NormalBlending : THREE.AdditiveBlending; m.needsUpdate = true; } },
     get blending() { return light ? THREE.NormalBlending : THREE.AdditiveBlending; },
-    begin(e) { hideSwirl(); burnT = 0; burnt = 0; for (const w of waves) w.hit.clear(); if (e.id === 'forest') growT = -1; if (e.id === 'sun') { shaftCube = null; shaftT = 0; shaftSun.visible = false; } },
+    begin(e) { hideSwirl(); burnT = 0; burnt = 0; for (const w of waves) w.hit.clear(); if (e.id === 'forest') growT = -1; },
     // 회오리가 도는 동안 매 프레임. t: 지난 시간, k: 세기 0~1
     step(e, dt, t, k, pos) { WORK[e.id]?.(dt, t, k, pos); },
     end: hideSwirl,
-    clear() { hideSwirl(); sunDue = false; shaftT = 0; shaftCube = null; shaft.visible = shaftSun.visible = false; growT = -1; for (const p of plants) p.visible = false; drops.visible = false; },
-    // 회오리가 끝난 뒤에도 남는 것: 햇살, 새싹, 튄 물방울
-    // calm: 기운을 흡수하는 장면이 아님. 그때 햇살이 시작되어야 무슨 빛인지 보임
-    update(dt, t, calm = true) {
-      if (sunDue && calm) { sunDue = false; shaftCube = nextCube(); shaftT = shaftCube ? SUN_T : 0; }
-      if (shaftCube) {
-        shaftT -= dt; if (shaftCube.broken) shaftT = Math.min(shaftT, 0.4);
-        const p = shaftCube.g.position; shaft.position.set(p.x, 2.4, p.z);
-        shaftMat.opacity = Math.min(1, shaftT, SUN_T - shaftT) * (light ? 0.4 : 0.2 + 0.05 * Math.sin(t * 3)); shaft.visible = shaftMat.opacity > 0;
-        shaftSun.position.set(p.x, p.y + 1.15 + Math.sin(t * 3) * 0.06, p.z); shaftSun.scale.setScalar(0.5); shaftSun.material.opacity = Math.min(1, shaftT, SUN_T - shaftT); shaftSun.material.rotation = t * 0.7; shaftSun.visible = shaft.visible;
-        if (shaftT <= 0) { shaftCube = null; shaft.visible = shaftSun.visible = false; }
-      }
+    clear() { hideSwirl(); growT = -1; for (const p of plants) p.visible = false; drops.visible = false; },
+    // 회오리가 끝난 뒤에도 남는 것: 새싹, 튄 물방울
+    update(dt, t) {
       if (growT >= 0) {
         growT += dt; heal(GROW_HEAL * dt);
         spots.forEach((s, i) => {

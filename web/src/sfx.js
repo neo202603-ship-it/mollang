@@ -343,6 +343,12 @@ export function createSfx() {
       tone(210, { wave: 'sine', dur: 0.12, vol: 0.05 * v, to: 170, attack: 0.012, filter: 700 });
       tone(180, { wave: 'sine', at: 0.11, dur: 0.14, vol: 0.035 * v, to: 150, attack: 0.012, filter: 600 });
     },
+    // 누워서 숨쉬기: 흐으읍(들숨), 후우우(날숨)
+    breath(inhale) {
+      if (!ensure()) return;
+      if (inhale) noise({ dur: 0.75, vol: 0.05, from: 500, to: 1500, q: 0.9, attack: 0.4 });
+      else noise({ dur: 0.85, vol: 0.07, from: 1100, to: 350, q: 0.8, attack: 0.12 });
+    },
     // 마법: 또로롱 올라가는 종소리
     magic(v = 1) {
       if (!ensure()) return;

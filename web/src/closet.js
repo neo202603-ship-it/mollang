@@ -350,7 +350,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
   function tell(id, locked) {
     if (tab === 'bag') { tellBag(id); return; }
     info.replaceChildren();
-    if (!id) { info.textContent = tab === 'magic' ? '가챠에서 나온 마법서 조각이 모여요. 조각마다 마법이 달라요. 체력이 많을수록 넓게, 공격력이 높을수록 세게 걸리고, 쓰면 남은 체력이 절반으로 줄어요.' : '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
+    if (!id) { info.textContent = tab === 'magic' ? '가챠에서 나온 마법서 조각이 모여요. 조각마다 마법이 달라요. 체력이 많을수록 넓게(100%면 공간 전체), 공격력이 높을수록 세게 걸리고, 쓰면 남은 체력이 절반으로 줄어요.' : '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
     const it = COSMETICS[id], b = document.createElement('b');
     b.textContent = locked ? '???' : it.name;
     info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''} · 체력 +${it.hp}, 공격력 +${it.atk}, 방어력 +${it.def}`);

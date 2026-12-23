@@ -153,26 +153,26 @@ async function start() {
   }
   // ── 단계표: 단계마다 공과 모을 기운이 늘고, 새 재미 요소가 하나씩 등장
   //  need: 문을 여는 데 필요한 기운 수, area/cap: 공이 덮는 바닥 비율과 최대 개수
-  //  minutes: 제한 시간(분). 꾸미기 없이 자동 진행으로 깨는 시간보다 넉넉해야 함 (Neo: 결코 못 깨는 단계가 없게)
   //  tools: 캡슐에 든 쓸모 있는 도구, junk: 쓸모없는 물건 수, floats: 공중 상자 수,
   //  empty: 꽝 상자(깨 보면 비어 있음) 수, storm: 번개 기운 등장
   const STAGES = [
-    { need: 3, minutes: 3, area: 1 / 7, cap: 42, tools: ['hammer'], magic: ['lift'], junk: 1, floats: 0, empty: 0, storm: false,
+    { need: 3, area: 1 / 7, cap: 42, tools: ['hammer'], magic: ['lift'], junk: 1, floats: 0, empty: 0, storm: false,
       intro: '기운 3개를 모아 문을 열자', tip: '망치 캡슐을 찾아 상자를 깨 봐' },
-    { need: 4, minutes: 5, area: 1 / 4, cap: 75, tools: ['hammer', 'awl', 'homi'], magic: ['lift', 'squash'], junk: 1, floats: 0, empty: 0, storm: false,
+    { need: 4, area: 1 / 4, cap: 75, tools: ['hammer', 'awl', 'homi'], magic: ['lift', 'squash'], junk: 1, floats: 0, empty: 0, storm: false,
       intro: '기운 4개를 모아 문을 열자', tip: '좋은 도구는 공 속에! 송곳으로 펑' },
-    { need: 5, minutes: 7, area: 1 / 2.8, cap: 110, tools: ['hammer', 'awl', 'springs', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 1, floats: 1, empty: 0, storm: false, wind: true,
+    { need: 5, area: 1 / 2.8, cap: 110, tools: ['hammer', 'awl', 'springs', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 1, floats: 1, empty: 0, storm: false, wind: true,
       intro: '기운 5개를 모아 문을 열자', tip: '새 기운: 바람! 새 도전: 공중 상자, 구슬공기총' },
-    { need: 6, minutes: 8, laser: true, area: 1 / 2.1, cap: 150, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 0, storm: true, wind: true,
+    { need: 6, laser: true, area: 1 / 2.1, cap: 150, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 0, storm: true, wind: true,
       intro: '기운 6개를 모아 문을 열자', tip: '새 기운: 번개! 새 도구: 송풍기. 하늘에 반짝이는 공도!' },
-    { need: 7, minutes: 9, laser: true, area: 1 / 1.7, cap: 185, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 1, storm: true, wind: true,
+    { need: 7, laser: true, area: 1 / 1.7, cap: 185, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 1, storm: true, wind: true,
       intro: '기운 7개를 모아 문을 열자', tip: '일곱 빛깔 기운이 모두 모이는 곳! 꽝 상자는 조심' },
-    { need: 8, minutes: 12, laser: true, area: 1 / 1.4, cap: 218, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 2, empty: 2, storm: true, wind: true,
+    { need: 8, laser: true, area: 1 / 1.4, cap: 218, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 2, empty: 2, storm: true, wind: true,
       intro: '기운 8개를 모아 문을 열자', tip: '공중 상자 2개, 꽝 상자 2개!' },
   ];
   const stageFor = (lv) => STAGES[Math.min(lv, STAGES.length - 1)];
-  // 상자가 단단해진 16단계부터는 6분 더 (가장 오래 걸리는 26단계가 맨몸 자동 진행으로 14분쯤)
-  const minutesFor = (lv) => stageFor(lv).minutes + (lv >= 15 ? 6 : 0);
+  // 제한 시간: 모든 단계 10분 (Neo). 못 깨는 단계가 없게, 아무것도 안 입은 자동 진행이 이 안에 끝나야 함.
+  // 오래 걸리는 단계가 생기면 시간이 아니라 난이도를 낮춤
+  const LIMIT_MIN = 10, LIMIT = LIMIT_MIN * 60;
   let stage = STAGES[0];
   // ── 문 위의 시계 모양: 기운 칸 위에 다리 두 개로 선 전광판. 숫자와 줄어드는 막대
   const CLOCK = { w: 0.86, h: 0.36, y: 2.43 };
@@ -1194,7 +1194,7 @@ async function start() {
     const key = sec + (hurry ? '!' : '');
     if (C.shown !== key) {
       C.shown = key;
-      const g = C.cv.getContext('2d'), W = C.cv.width, H = C.cv.height, k = timeLeft / (minutesFor(level) * 60), ink = hurry ? '#ff6b7d' : '#ffe9b0';
+      const g = C.cv.getContext('2d'), W = C.cv.width, H = C.cv.height, k = timeLeft / LIMIT, ink = hurry ? '#ff6b7d' : '#ffe9b0';
       g.clearRect(0, 0, W, H); g.fillStyle = '#1a1426'; g.beginPath(); g.roundRect(0, 0, W, H, 32); g.fill();
       g.fillStyle = ink; g.font = '900 96px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(clockText(sec), W / 2, 60);
       g.fillStyle = '#4a4176'; g.beginPath(); g.roundRect(36, 114, W - 72, 14, 7); g.fill();
@@ -1860,7 +1860,7 @@ async function start() {
     closet.bags.reach(level + 1); drawPurse();
     handCount = 0; gift = null; energy = 1; down = false; clearBoost(); clearBack(); drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
-    timeLeft = minutesFor(level) * 60; ticking = false; clockLook = 0;
+    timeLeft = LIMIT; ticking = false; clockLook = 0;
     const r = rng(level * 31 + 5);
     // 기운 순서는 공간마다 다름. 번개 기운은 4단계부터 한 번 꼭 들어가고, 모자라면 색이 겹침
     { const calm = ENERGIES.filter((e) => !e.storm && !e.gale).sort(() => r() - 0.5), bolt = ENERGIES.find((e) => e.storm), gale = ENERGIES.find((e) => e.gale);
@@ -1887,7 +1887,7 @@ async function start() {
     placeMagic(r);
     updateHoles();
     levelEl.textContent = `${level + 1}단계 · ${th.name} · 기운 ${stage.need}개`; renderItems();
-    showBanner(`${level + 1}단계 · ${th.name}\n${minutesFor(level)}분 안에 ${stage.intro}\n${env.capsules.some((c) => MAGIC.includes(c.kind)) ? '반짝이는 캡슐에 마법서 조각이 들어 있어!' : stage.tip}`);
+    showBanner(`${level + 1}단계 · ${th.name}\n${LIMIT_MIN}분 안에 ${stage.intro}\n${env.capsules.some((c) => MAGIC.includes(c.kind)) ? '반짝이는 캡슐에 마법서 조각이 들어 있어!' : stage.tip}`);
   }
   const ex = chara.extra;
   const ease = (x) => x * x * (3 - 2 * x);
@@ -4620,6 +4620,13 @@ async function start() {
         if (b.r < 0.45) { b.mesh.scale.multiplyScalar(0.48 / b.r); b.mesh.position.y += 0.48 - b.r; b.r = 0.48; } // 캡슐이 들어갈 만큼 크게
         b.rt = 1 + r() * 2;
       }
+      // 6단계부터는 기운이 많아서, 상자를 깨는 데 꼭 필요한 도구를 송곳 가까이 있는 공에 먼저 담음 (망치를 맨 나중에 찾아 시간이 모자라지 않게)
+      const awl = env.capsules.find((c) => c.kind === 'awl');
+      if (level >= 5 && awl) {
+        const near = hide.filter((c) => c.inBall).sort((a, b) => a.inBall.mesh.position.distanceTo(awl.g.position) - b.inBall.mesh.position.distanceTo(awl.g.position));
+        const first = ['hammer', 'springs'], kinds = near.map((c) => c.kind), rank = (k) => (first.indexOf(k) + 1 || 9);
+        kinds.sort((a, b) => rank(a) - rank(b)); near.forEach((c, i) => { c.kind = kinds[i]; });
+      }
     }
     // 스포츠 공과 그 속 스페셜 가챠는 뺐음 (Neo, 2026-12-22: 특별할 게 없다). 다시 켜려면 SPORTS_ON = true
     const SPORTS_ON = false;
@@ -4912,7 +4919,7 @@ async function start() {
         exMark.visible = false; phase = 'play'; pt = 0; ticking = true;
         document.body.classList.add('can-play');
         say(stage.empty ? `기운 상자가 흩어져 있어! 기운 ${stage.need}개를 모으자 (꽝도 있대)` : `기운 상자 ${stage.need}개가 흩어져 있어! 찾아보자`);
-        lastInput = t;
+        lastInput = t + 2.2; // 단계를 시작할 때는 직접 해 볼 틈을 3초 줌
       }
     } else if (phase === 'rest') {
       // 체력이 바닥남: 뒤로 벌렁 자빠져 반쯤 찰 때까지 쉼 → 벌떡
@@ -4951,8 +4958,8 @@ async function start() {
           actGoal(dt, t);
         }
       }
-      // 3초 넘게 입력이 없으면 스스로 기운을 찾아감
-      const auto = !window.__noauto && !goal && !ix && !iz && t - lastInput > 3;
+      // 3초 넘게 입력이 없으면 스스로 기운을 찾아감. 이미 혼자 하던 중이면 동작 하나가 끝날 때마다 3초씩 기다리지 않고 바로 이어 함
+      const auto = !window.__noauto && !goal && !ix && !iz && t - lastInput > (byHand ? 3 : 0.8);
       if (auto !== autoMode) {
         autoMode = auto;
         if (auto) byHand = false;

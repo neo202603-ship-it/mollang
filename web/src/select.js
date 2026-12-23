@@ -20,12 +20,15 @@ async function load({ bytes }) {
 function remember(id) { try { localStorage.setItem(SAVE_KEY, id); } catch (e) { /* 저장이 막힌 브라우저 */ } }
 function remembered() { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } }
 
+/** 처음에 골라져 있을 캐릭터: 마지막에 고른 캐릭터, 없으면 주인공 */
+export const firstCharacter = () => (CHARACTERS.find((c) => c.id === remembered()) || CHARACTERS[0]).id;
+
 export async function selectCharacter(renderer, canvas, closet) {
   // 주소에 ?char=marshmallow 처럼 적으면 고르는 화면 없이 바로 시작
   const direct = CHARACTERS.find((c) => c.id === new URLSearchParams(location.search).get('char'));
   if (direct) {
     const chara = await load(direct);
-    closet.attach(chara, direct.id);
+    closet.attach(chara, direct.id); closet.use(direct.id);
     return { ...direct, chara };
   }
 
@@ -43,7 +46,7 @@ export async function selectCharacter(renderer, canvas, closet) {
   const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
 
   const dolls = await Promise.all(CHARACTERS.map(load));
-  const outfits = dolls.map((chara, i) => closet.attach(chara, CHARACTERS[i].id)); // 모아 둔 꾸미기를 입은 모습으로
+  const outfits = dolls.map((chara, i) => closet.attach(chara, CHARACTERS[i].id)); // 저마다 자기 옷장에서 입은 모습으로
   const GAP = 0.56;
   const stands = dolls.map((chara, i) => {
     const g = new THREE.Group();
@@ -81,7 +84,7 @@ export async function selectCharacter(renderer, canvas, closet) {
     stands.forEach((s, j) => s.disc.material.color.set(i === j ? '#ffd59e' : '#7f74b5'));
     if (greet) dolls[i].poke(0.8);
   }
-  pick(Math.max(0, CHARACTERS.findIndex((c) => c.id === remembered())), false);
+  pick(CHARACTERS.findIndex((c) => c.id === firstCharacter()), false);
 
   let last = null;
   renderer.setAnimationLoop((ms) => {
@@ -110,7 +113,7 @@ export async function selectCharacter(renderer, canvas, closet) {
   renderer.setAnimationLoop(null);
   window.removeEventListener('resize', resize);
   const chosen = CHARACTERS[picked], chara = dolls[picked];
-  remember(chosen.id);
+  remember(chosen.id); closet.use(chosen.id);
   scene.remove(...stands.map((s) => s.g));
   outfits.forEach((o, i) => i !== picked && closet.detach(o));
   stands.forEach((s, i) => {

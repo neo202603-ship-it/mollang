@@ -61,17 +61,24 @@ const FIT = {
   },
 };
 
-// ───────────────────────── 저장: 가진 것, 입은 것, 아직 안 본 새것
-const SAVE_KEY = 'mollang-closet';
-function loadSave() {
-  let s = null;
-  try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { /* 저장이 없거나 깨짐 */ }
-  const known = (a) => (Array.isArray(a) ? a.filter((id) => COSMETICS[id]) : []);
+// ───────────────────────── 저장: 캐릭터마다 가진 것, 입은 것, 아직 안 본 새것을 따로 둠
+const SAVE_KEY = 'mollang-closet-2'; // { 캐릭터: { owned, wear, fresh } }
+const OLD_KEY = 'mollang-closet'; // 두 캐릭터가 함께 쓰던 예전 저장 (지우지 않고 읽기만 함)
+function read(key) {
+  try { const s = JSON.parse(localStorage.getItem(key)); return s && typeof s === 'object' ? s : null; } catch (e) { return null; }
+}
+function clean(s) {
   if (!s || typeof s !== 'object') return { owned: ['ribbon'], wear: {}, fresh: ['ribbon'] }; // 첫 선물
+  const known = (a) => (Array.isArray(a) ? a.filter((id) => COSMETICS[id]) : []);
   const wear = {};
   // wear[칸]: 이름이면 입은 것, null이면 직접 벗은 것, 없으면 아직 고른 적 없음
   for (const { id } of SLOTS) if (s.wear && id in s.wear) wear[id] = COSMETICS[s.wear[id]]?.slot === id ? s.wear[id] : null;
   return { owned: [...new Set(known(s.owned))], wear, fresh: known(s.fresh) };
+}
+function loadSaves(kinds, main) {
+  const now = read(SAVE_KEY), old = read(OLD_KEY);
+  // 함께 쓰던 때 모은 것은 모두에게 남겨 주고, 입고 있던 차림은 마지막에 고른 캐릭터(main)만 이어 입음
+  return Object.fromEntries(kinds.map((k) => [k, clean(now?.[k] ?? (old && { ...old, wear: k === main ? old.wear : {} }))]));
 }
 
 let templates = null;
@@ -83,10 +90,12 @@ async function loadTemplates() {
   return templates;
 }
 
-export async function createCloset() {
+/** kinds: 캐릭터 이름들, main: 마지막에 고른(없으면 기본) 캐릭터 */
+export async function createCloset(kinds, main) {
   const tpl = await loadTemplates();
-  const save = loadSave();
-  const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
+  const saves = loadSaves(kinds, main);
+  let save = saves[main]; // 지금 노는 캐릭터의 옷장
+  const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(saves)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
   const dolls = []; // { chara, fit, parts: {칸: [Object3D]} }
   const listeners = new Set();
   const changed = () => { store(); dolls.forEach(dress); listeners.forEach((f) => f()); };
@@ -121,6 +130,7 @@ export async function createCloset() {
     d.parts[slot] = []; d.on[slot] = null;
   }
   function dress(d) {
+    const save = saves[d.kind];
     for (const { id: slot } of SLOTS) {
       const id = save.wear[slot] || null;
       if (d.on[slot] === id) continue;
@@ -191,8 +201,11 @@ export async function createCloset() {
     return el;
   }
 
+  store(); // 예전 저장에서 옮겨 온 것도 바로 남김
   return {
-    save,
+    get save() { return save; },
+    /** 고른 캐릭터의 옷장으로 바꿈 */
+    use(kind) { save = saves[kind]; listeners.forEach((f) => f()); },
     onChange: (f) => listeners.add(f),
     /** 인형에 지금 차림을 입히고, 앞으로 바뀔 때마다 따라 바뀌게 함 */
     attach(chara, kind) { const d = { chara, kind, parts: {}, on: {}, swing: null }; dolls.push(d); dress(d); return d; },
@@ -240,9 +253,10 @@ export async function createCloset() {
 }
 
 // ───────────────────────── 옷장 화면: 위에는 인형, 아래에는 도감. 여는 동안 게임은 멈춤
-export function createClosetScreen({ closet, chara, renderer, canvas, onClose }) {
+export function createClosetScreen({ closet, chara, renderer, canvas, name, onClose }) {
   const el = document.querySelector('#closet');
   const tabs = el.querySelector('.tabs'), gridEl = el.querySelector('.grid'), info = el.querySelector('.info'), count = el.querySelector('.count');
+  el.querySelector('h2').textContent = `${name} 옷장`;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#3b3166');
   const sun = new THREE.DirectionalLight('#fff3fb', 2.1); sun.position.set(2, 5, 4);
   scene.add(sun, new THREE.AmbientLight('#efe6fb', 1.15));

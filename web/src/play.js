@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { selectCharacter, closeSelect } from './select.js';
+import { selectCharacter, closeSelect, firstCharacter, CHARACTERS } from './select.js';
 import { createCloset, createClosetScreen, RARITY, SLOTS } from './closet.js';
 import jellyBytes from './jellyfish.glb';
 import propsBytes from './props.glb';
@@ -20,7 +20,7 @@ async function start() {
 
   const sfx = createSfx();
   window.addEventListener('pointerdown', () => sfx.unlock());
-  const closet = await createCloset();
+  const closet = await createCloset(CHARACTERS.map((c) => c.id), firstCharacter());
   const { chara, name: charaName } = await selectCharacter(renderer, canvas, closet);
 
   const scene = new THREE.Scene();
@@ -1207,7 +1207,7 @@ async function start() {
   giftCard.querySelector('.go').addEventListener('click', () => { const id = giftCard.dataset.id; giftCard.hidden = true; closetScreen.show(clock, closet.list.find((it) => it.id === id)?.slot); });
   const drawFresh = () => closetBtn.classList.toggle('fresh', closet.save.fresh.length > 0);
   closet.onChange(drawFresh); drawFresh();
-  const closetScreen = createClosetScreen({ closet, chara, renderer, canvas, onClose: () => { lastInput = clock; keys.clear(); } });
+  const closetScreen = createClosetScreen({ closet, chara, renderer, canvas, name: charaName, onClose: () => { lastInput = clock; keys.clear(); } });
   closetBtn.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); endPress(); giftCard.hidden = true; closetScreen.show(clock); });
 
   const levelEl = document.querySelector('#level');

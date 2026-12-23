@@ -18,7 +18,7 @@ import pestBytes from './pests.glb';
 import { createSfx } from './sfx.js';
 import { createBgm } from './bgm.js';
 import { themeFor, rng, makeProp } from './worlds.js';
-import { makeLand, makeDecor, dustTexture, SEASONS } from './scenery.js';
+import { makeVane, makeLand, makeDecor, dustTexture, SEASONS } from './scenery.js';
 import { stageFor, GUST, CHILL_STOP, SEASON_T } from './stages.js';
 import { createPests } from './pests.js';
 import { ENERGIES, SHAPES, createCluster, createNature, CLUSTER_READY } from './energies.js';
@@ -397,6 +397,9 @@ async function start() {
     const clockSign = makeClock(th.frame);
     clockSign.g.position.copy(door.position); clockSign.g.quaternion.copy(door.quaternion); clockSign.g.scale.copy(door.scale);
     group.add(clockSign.g);
+    // 바람이 부는 공간에는 문 옆에 풍향계. 화살표가 바람이 불어 가는 쪽을 가리키고, 기둥의 등이 세기만큼 켜짐
+    const airs = stageFor(level).climate, vane = airs.gust || airs.seasons ? makeVane(chara) : null;
+    if (vane) { vane.position.set(-1.72, 0, -4.35); group.add(vane); }
 
     // 소품
     const floaters = [];
@@ -481,7 +484,7 @@ async function start() {
       balls.push({ mesh, r, vx: 0, vz: 0, y: y0, vy: 0, cool: 0, pour });
     }
 
-    env = { group, theme: th, ring, door, clockSign, doorGlow, doorBeam, hinge, floaters, dustGeo, dustMat, dust: th.dust, open: 0, balls, sockets, cubes: [], shards: [], capsules: [] };
+    env = { group, theme: th, ring, door, clockSign, vane, doorGlow, doorBeam, hinge, floaters, dustGeo, dustMat, dust: th.dust, open: 0, balls, sockets, cubes: [], shards: [], capsules: [] };
     return th;
   }
 
@@ -2060,24 +2063,59 @@ async function start() {
   const qr = new THREE.Quaternion();
   // ── 기후: 단계표(stages.js)의 climate. 바람은 GUST.every 초마다 잠깐 불고, 사계절 공간은 SEASON_T 초마다 바뀜
   let climate = {}, airT = 0, season = -1, airTold = false;
-  const wind = { on: false, x: 0, z: 0 };
+  // 바람: k 지금 세기(0이면 잔잔), lv 이번 바람의 세기 단계, hold 바람에 밀린 공을 바닥 끝에서 붙잡는 시간, spill 떨어져도 되는 공의 수
+  const wind = { t: 0, n: 0, lv: 0, k: 0, x: 1, z: 0, hold: 0, spill: 0, told: false };
+  const WAY = ['오른쪽', '앞쪽', '왼쪽', '문 쪽']; // 화면에서 보이는 방향 (카메라는 늘 문을 바라봄)
+  const calmWind = () => { wind.k = wind.lv = wind.spill = 0; wind.told = false; };
   const dress = (d) => { const m = env.dustMat; m.map?.dispose(); m.map = dustTexture(d.kind); m.color.set(d.color); m.size = d.size; m.opacity = d.opacity ?? 0.85; m.needsUpdate = true; env.dust = d; };
-  function startClimate() { climate = stage.climate; airT = 0; season = -1; airTold = false; wind.on = false; if (climate.seasons) turnSeason(0); }
-  function turnSeason(i) { season = i; climate = stage.climate.seasons[i]; airTold = false; const S = SEASONS[climate.id]; dress(S.dust); sun.color.set(S.sun); env.group.userData.tileMat.color.set(S.floor); }
+  function startClimate() { climate = stage.climate; airT = 0; season = -1; airTold = false; Object.assign(wind, { t: 0, n: 0, hold: 0 }); calmWind(); if (climate.seasons) turnSeason(0); }
+  function turnSeason(i) { season = i; climate = stage.climate.seasons[i]; airTold = false; wind.t = 0; calmWind(); const S = SEASONS[climate.id]; dress(S.dust); sun.color.set(S.sun); env.group.userData.tileMat.color.set(S.floor); }
   function updateClimate(dt) {
-    if (!ticking || filled.length >= stage.need) { wind.on = false; return; }
+    if (!ticking || filled.length >= stage.need) { calmWind(); wind.hold = 0; return; }
     airT += dt;
     if (stage.climate.seasons) { const i = Math.floor(airT / SEASON_T) % stage.climate.seasons.length; if (i !== season) turnSeason(i); }
     if (phase === 'play') {
       if (climate.heal) gain(climate.heal * dt);
       if (climate.chill && energy > CHILL_STOP) energy = Math.max(CHILL_STOP, energy - climate.chill * dt);
     }
-    const w = airT % GUST.every, on = !!climate.gust && w >= GUST.from && w < GUST.from + GUST.len;
-    if (on && !wind.on) { const a = Math.random() * 6.28; wind.x = Math.cos(a); wind.z = Math.sin(a); sfx.whoosh?.(0.4 + climate.gust * 0.2); }
-    wind.on = on;
+    if (climate.gust) updateWind(dt); else wind.hold = 0;
     if (!airTold && climate.tell && (stage.climate.seasons || airT > 5) && performance.now() > bannerUntil) { airTold = true; tell(climate.tell); }
   }
-  window.__dbg.climate = () => ({ ...climate, airT, season, wind: wind.on });
+  function updateWind(dt) {
+    wind.t += dt; wind.hold = Math.max(0, wind.hold - dt);
+    const w = wind.t % GUST.every, at = GUST.from, end = at + GUST.len;
+    if (w < at - GUST.warn || w >= end) { if (wind.lv) { calmWind(); wind.hold = 3; } return; }
+    if (!wind.lv) { // 곧 바람이 옴: 앞의 바람과 많이 다른 쪽으로
+      const L = GUST.levels, turn = wind.n ? (Math.PI / 2 + Math.random() * Math.PI) : Math.random() * 6.28, a = Math.atan2(wind.z, wind.x) + turn;
+      wind.x = Math.cos(a); wind.z = Math.sin(a);
+      wind.lv = L[wind.n < L.length ? wind.n : L.length - 4 + (wind.n - L.length) % 4]; wind.n++;
+      wind.spill = wind.lv === 3 ? GUST.spill(climate.gust) : 0;
+    }
+    if (!wind.told && performance.now() > bannerUntil) { wind.told = true; airTold = true;
+      tell(`${WAY[Math.round((Math.atan2(wind.z, wind.x) + 6.2832) / (Math.PI / 2)) % 4]}으로 ${climate.gust >= 2 && wind.lv === 3 ? '태풍이' : ['', '살랑바람이', '바람이', '센 바람이'][wind.lv]} 불어요`); }
+    if (w < at) { wind.k = 0; return; }
+    if (!wind.k) sfx.whoosh(0.35 + wind.lv * 0.3);
+    // 서서히 세졌다가 잦아들고, 그 사이에도 넘실거림. k 는 공이 떠밀려 가는 빠르기 (m/초)
+    const u = (w - at) / GUST.len;
+    wind.k = Math.max(0.01, (0.35 + 0.45 * climate.gust) * GUST.power[wind.lv] * Math.sqrt(Math.sin(Math.PI * u)) * (0.85 + 0.15 * Math.sin(wind.t * 4)));
+    wind.hold = 3;
+  }
+  window.__dbg.climate = () => ({ ...climate, airT, season, wind: wind.k > 0, windLv: wind.lv, windN: wind.n, dir: [wind.x, wind.z] });
+  window.__dbg.windTo = (n) => { wind.n = n; wind.t = Math.floor(wind.t / GUST.every) * GUST.every + GUST.from - GUST.warn; calmWind(); }; // n번째 바람을 곧바로 부름
+  // 바람 줄기: 바닥 위를 바람 방향으로 스치는 하얀 줄. 불기 전에는 가늘게, 불 때는 세기만큼 많이
+  const streaks = [...Array(22)].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.035), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.visible = false; m.renderOrder = 5; scene.add(m); return { m, t: 1, T: 1 }; });
+  function updateStreaks(dt) {
+    const n = !wind.lv ? 0 : wind.k ? 6 + wind.lv * 5 : 5, v = wind.k ? 3 + wind.k * 3.5 : 2.2;
+    streaks.forEach((s, i) => {
+      s.t += dt / s.T;
+      if (s.t >= 1) {
+        s.m.visible = i < n; if (!s.m.visible) return;
+        const side = (Math.random() - 0.5) * 9, back = -1 - Math.random() * 4; s.t = 0; s.T = 0.7 + Math.random() * 0.6; s.vx = wind.x * v; s.vz = wind.z * v; s.o = wind.k ? 0.75 : 0.45;
+        s.m.position.set(wind.x * back - wind.z * side, 0.7 + Math.random() * 1.6, wind.z * back + wind.x * side); s.m.rotation.set(0, Math.atan2(-wind.z, wind.x), 0); s.len = 0.7 + v * 0.22;
+      }
+      const f = Math.sin(Math.PI * s.t); s.m.position.x += s.vx * dt; s.m.position.z += s.vz * dt; s.m.position.y += Math.cos(s.t * 7 + i) * 0.15 * dt; s.m.scale.set(s.len * (0.4 + 0.6 * f), 1, 1); s.m.material.opacity = s.o * f;
+    });
+  }
   function updateBalls(dt, dvx, dvz) {
     const B = env.balls;
     const DOLL_R = 0.27, w = heft(); let drag = 0; // 이번 프레임에 받은 공의 저항
@@ -2099,6 +2137,7 @@ async function start() {
             const kick = (1.1 + push * 1.6) * Math.min(1, (0.25 / b.r) ** 1.3) * w;
             b.vx += nx * kick - rel * nx * 0.5;
             b.vz += nz * kick - rel * nz * 0.5;
+            if (push > 0.05) b.byHero = 1.5; // 몰랑이가 민 공은 바람이 불어도 밖으로 떨어뜨릴 수 있음
             if (push > 0.4) b.vy = (1.2 + push * 0.6) * w; // 통 튀어 오름
             if (push > 0.05) drag += push * Math.min(3, b.r / 0.3) * (b.cap ? 1.5 : 1) / w; // 크고 무거울수록, 세게 밀수록 큼
             if (b.cool <= 0) { sfx.bonk(Math.min(1, 0.4 + push * 0.5), b.r); b.cool = 0.25; chara.poke(0.25); }
@@ -2132,7 +2171,11 @@ async function start() {
       // 굴러가며 서서히 멈춤
       const sp = Math.hypot(b.vx, b.vz);
       const fr = Math.max(0, 1 - dt * (b.ice > 0 ? 2.2 : climate.roll ?? 0.5)); // 잘 굴러가게 (밀린 공이 금방 서지 않음)
-      if (wind.on && !b.cap && !b.falling) { const k = climate.gust * dt / Math.max(0.6, b.r / 0.25); b.vx += wind.x * k; b.vz += wind.z * k; }
+      if (b.byHero > 0) b.byHero -= dt;
+      if (wind.k && !b.cap && !b.falling) { // 바람 빠르기까지만 밀림. 바닥 끝에 가까우면 약해져서 공이 끝에 눌리지 않음
+        const p = b.mesh.position, out = p.x * wind.x + p.z * wind.z > 0 ? THREE.MathUtils.clamp((FLOOR_R - b.r - Math.hypot(p.x, p.z)) / 1.2, wind.spill ? 0.35 : 0, 1) : 1;
+        const k = Math.max(0, wind.k - b.vx * wind.x - b.vz * wind.z) * Math.min(1, 1.8 * dt / Math.max(0.6, b.r / 0.25)) * out; b.vx += wind.x * k; b.vz += wind.z * k;
+      }
       b.vx *= fr; b.vz *= fr;
       b.mesh.position.x += b.vx * dt;
       b.mesh.position.z += b.vz * dt;
@@ -2187,6 +2230,15 @@ async function start() {
       // 바닥 가장자리: 보이지 않는 벽 없음. 테두리가 둥글게 깎여 있어서
       // 가장자리에 닿은 공은 바깥으로 기울어 굴러가다가, 중심이 넘어가면 떨어짐
       if (b.cap && !b.falling) keepIn(b, b.mesh.position, FLOOR_R - b.r - 0.05, dt);
+      else if ((wind.hold || b.rim) && !b.falling && !b.windOut) {
+        // 바람에 밀려 끝에 닿은 공(rim)은 몰랑이가 밀거나 마법, 폭발처럼 세게 밀리기 전까지 떨어지지 않음. 바람이 그치면 살짝 안쪽으로 굴러 돌아옴
+        const p = b.mesh.position, lim = FLOOR_R - b.r - 0.05, d = Math.hypot(p.x, p.z) || 1, vn = (b.vx * p.x + b.vz * p.z) / d;
+        if (b.byHero > 0 || (!wind.k && vn > 1.6)) b.rim = false;
+        else {
+          if (d > lim) { if (wind.k && wind.spill > 0) { wind.spill--; b.windOut = true; b.rim = false; } else { b.rim = true; b.keepT = 1; keepIn(b, p, lim, dt); } }
+          if (b.rim && !wind.k) { if (d < lim - 0.3) b.rim = false; else { b.vx -= p.x / d * 0.5 * dt; b.vz -= p.z / d * 0.5 * dt; } }
+        }
+      }
       const r = Math.hypot(b.mesh.position.x, b.mesh.position.z), maxR = FLOOR_R - b.r - 0.05;
       if (r > maxR && !b.falling && b.heavy) {
         // 오뚝이 공: 경사에 저절로 끌려가지는 않고, 중심이 넘어갈 만큼 밀리면 떨어짐 (잠시 뒤 가운데로 돌아옴)
@@ -6200,7 +6252,7 @@ async function start() {
       m.rotation.x += m.userData.spin.x * dt;
       m.rotation.y += m.userData.spin.y * dt;
     }
-    const dd = env.dust, blow = wind.on ? 2 + climate.gust * 2 : 0; // 바람이 불면 날리는 것도 함께 쓸려 감
+    const dd = env.dust, blow = wind.k * 4; // 바람이 불면 날리는 것도 함께 쓸려 감
     const arr = env.dustGeo.attributes.position.array;
     for (let i = 0; i < arr.length; i += 3) {
       arr[i + 1] += dt * dd.dir;
@@ -6213,6 +6265,7 @@ async function start() {
     }
     env.dustGeo.attributes.position.needsUpdate = true;
     if (dd.blink) env.dustMat.opacity = 0.55 + Math.sin(t * 3) * 0.35;
+    env.vane?.userData.step(dt, t, wind); updateStreaks(dt);
     env.ring.material.opacity = 0.5 + Math.sin(t * 2) * 0.2;
     // 부위 반응: 누르지 않을 땐 서서히 원래대로, 콩콩 뛰기
     if (phase !== 'pressed') {

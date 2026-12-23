@@ -213,6 +213,30 @@ export function makeShape(kind, colors, chara, rand) {
   return g;
 }
 
+// ── 풍향계: 기둥 위에서 닭과 화살표가 도는 모양. step(dt, t, wind) 가 바람(play.js 의 wind)을 따라 돌림
+export function makeVane(chara) {
+  const g = new THREE.Group(), base = builder(chara), top = builder(chara), S = 1.25;
+  base.add(cyl(0.17, 0.22, 0.1, 18), '#8f7fb8', [0, 0.05, 0]); base.add(cyl(0.032, 0.042, 1.36, 12), '#fff6e6', [0, 0.75, 0]); base.add(ball(0.06, 14), '#ffd84d', [0, 1.45, 0]);
+  const a = top.add, red = '#ff5f6d';
+  a(cyl(0.024, 0.024, 0.86, 10), '#ffd84d', [0, 0, 0], [0, 0, Math.PI / 2]); a(slab([[0.16, 0], [-0.08, 0.15], [-0.08, -0.15]], 0.05), red, [0.5, 0, 0]);
+  a(slab([[-0.18, 0.13], [0.04, 0.13], [0.12, 0], [0.04, -0.13], [-0.18, -0.13], [-0.1, 0]], 0.04), red, [-0.42, 0, 0]);
+  a(ball(0.13, 16), WHITE, [-0.02, 0.17, 0], [0, 0, 0.25], [1.25, 0.9, 0.7]); a(ball(0.085, 14), WHITE, [0.12, 0.31, 0]); a(cone(0.03, 0.08, 10), '#ff9a3c', [0.22, 0.3, 0], [0, 0, -Math.PI / 2]);
+  for (const [x, y] of [[0.08, 0.4], [0.13, 0.41]]) a(ball(0.032, 10), red, [x, y, 0]);
+  for (const [r, y] of [[2.5, 0.3], [2.1, 0.24]]) a(ball(0.09, 12), '#8fc8ff', [-0.19, y, 0], [0, 0, r], [1.25, 0.45, 0.5]);
+  for (const z of [-1, 1]) a.glow(ball(0.016, 8), INK, [0.15, 0.33, z * 0.072]);
+  const head = top.build(); head.position.y = 1.5; g.add(base.build(), head);
+  const lamps = ['#7be08a', '#ffd84d', '#ff6a5f'].map((c, i) => { const m = new THREE.Mesh(ball(0.07, 14), new THREE.MeshBasicMaterial({ color: '#4a4166', fog: false })); m.position.set(0, 0.55 + i * 0.2, 0.05); m.scale.z = 0.7; chara.addOutline(m); g.add(m); return { m, on: new THREE.Color(c) }; });
+  const off = new THREE.Color('#4a4166'); let v = 0; head.rotation.y = 0.6; g.scale.setScalar(S);
+  g.userData.step = (dt, t, wind) => {
+    const want = Math.atan2(-wind.z, wind.x), d = Math.atan2(Math.sin(want - head.rotation.y), Math.cos(want - head.rotation.y));
+    if (wind.lv) v += (d * 22 - v * 4.5) * dt; else v += (Math.sin(t * 0.7) * 0.12 - v) * Math.min(1, dt * 2); // 바람이 오면 홱 돌아서고, 잔잔하면 느긋하게 흔들
+    head.rotation.y += v * dt + (wind.k ? Math.sin(t * 17) * 0.02 * wind.lv : 0);
+    const lit = wind.lv && (wind.k || Math.sin(t * 10) > -0.2); // 불기 전에는 깜박깜박
+    lamps.forEach((l, i) => l.m.material.color.copy(lit && i < wind.lv ? l.on : off));
+  };
+  return g;
+}
+
 // ── 바닥에 납작하게 깔린 것: 공과 몰랑이가 그냥 지나감
 const flat = (geo, color, o = 1) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, depthWrite: false })); m.rotation.x = -Math.PI / 2; return m; };
 export function makeDecor(kind, rand) {

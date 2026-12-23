@@ -1879,7 +1879,7 @@ async function start() {
     const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
     closet.bags.reach(level + 1); drawPurse();
-    handCount = 0; gift = null; energy = 1; down = false; clearBoost(); clearBack(); drawStars();
+    handCount = 0; gift = null; energy = START_HP; guard = 1; guardWait = 0; guardSay = false; down = false; clearBoost(); clearBack(); drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     timeLeft = LIMIT; ticking = false; clockLook = 0;
     const r = rng(level * 31 + 5);
@@ -2230,7 +2230,8 @@ async function start() {
       bk.hop = null;
     }
   }
-  // ── 주인공이 바닥 끝 밖으로 떨어짐 (Neo): 방어력이 잠시 줄고, 가운데 빛기둥에서 툭 떨어져 아래 물체를 밀어내며 철푸덕 자빠짐
+  // ── 주인공이 바닥 끝 밖으로 떨어짐 (Neo): 가운데 빛기둥에서 툭 떨어져 체력과 방어력이 함께 줄고, 아래 물체를 밀어내며 철푸덕 자빠짐
+  const FALL_HP = 20, FALL_GUARD = 0.5; // 떨어진 값: 체력 20, 방어력은 가득의 절반 (보호막으로 막지 못함)
   let heroOut = null;
   function edgeOut(vx, vz) {
     const r = Math.hypot(pos.x, pos.z);
@@ -2243,7 +2244,6 @@ async function start() {
     if (dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
     heroOut = { st: 'off', vx: nx * out, vz: nz * out, vy: 1.6, y: 0, lt: 0, land: 0 };
     phase = 'heroOut'; pt = 0; chara.setState('fall'); hopV = 0;
-    defDrop = 1; tire(TIRE.knock * 0.6);
     sfx.part('arm'); say(['으아아— 떨어진다!', '앗, 발이 허공에—!', '히익, 바닥이 없어!'][Math.floor(Math.random() * 3)]);
     return true;
   }
@@ -2252,7 +2252,7 @@ async function start() {
     if (h.st === 'off') { // 바닥 밖으로 휙 떨어짐
       h.vy -= 14 * dt; h.y += h.vy * dt; pos.x += h.vx * dt; pos.z += h.vz * dt; pos.y = h.y;
       ex.armL = ex.armR = 2.6; ex.kickL = ex.kickR = 0.4 + Math.sin(pt * 18) * 0.3; ex.eyes = 0.2;
-      if (pt > 1.0) { h.st = 'wait'; chara.root.visible = false; pos.set(0, 9, 0); ex.armL = ex.armR = ex.kickL = ex.kickR = 0; tell('방어력이 잠시 줄었어요'); }
+      if (pt > 1.0) { h.st = 'wait'; chara.root.visible = false; pos.set(0, 9, 0); ex.armL = ex.armR = ex.kickL = ex.kickR = 0; say('어… 어디로 떨어지려나?'); }
       return;
     }
     if (h.st === 'wait') { if (back) return; h.st = 'light'; h.lt = 0; sfx.part('tag'); }
@@ -2271,11 +2271,13 @@ async function start() {
       for (const c of env.capsules) if (!c.opened && !c.away && !c.inBall && c.g.visible) { const dx = c.g.position.x - pos.x, dz = c.g.position.z - pos.z, d = Math.hypot(dx, dz); if (d < 0.7) { const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0; c.g.position.x = pos.x + nx * 0.7; c.g.position.z = pos.z + nz * 0.7; } }
       pushFromProps(pos, 0.3);
       chara.setState('idle'); h.st = 'flat'; h.land = 0;
-      say(['철푸덕!', '쿵! 아이고…', '털썩—!'][Math.floor(Math.random() * 3)]);
+      tire(FALL_HP); guard = Math.max(0, guard - FALL_GUARD); guardWait = GUARD_WAIT; gaugeHit('hp'); gaugeHit('def');
+      say(['철푸덕!', '쿵! 아이고…', '털썩—!'][Math.floor(Math.random() * 3)]); tell('떨어져서 체력과 방어력이 줄었어요');
       return;
     }
     if (h.st === 'flat') { // 바로 철푸덕 누움 → 별이 빙글 → 영차
       h.land += dt; const hold = 1.6;
+      if (down && h.land > 0.12 + hold - 0.1) { lightOpen(0); heroOut = null; phase = 'rest'; pt = 0.3; restUp = 0; lieFlat(1, 1); say('힘이 다 빠졌다…'); return; } // 체력이 바닥났으면 누운 채로 쪽잠
       const a = Math.min(h.land / 0.12, 1), up = h.land > 0.12 + hold ? Math.min((h.land - 0.12 - hold) / 0.3, 1) : 0;
       lieFlat(a * (1 - up), h.land > 0.12 && up < 1 ? 1 - up : 0);
       lightOpen(1 - ease(THREE.MathUtils.clamp((h.land - 0.3) / 0.6, 0, 1)));
@@ -2533,9 +2535,10 @@ async function start() {
   let ammo = {}, hornUses = 0, hornPushed = 0, dizzyStars = [];
   const pellets = []; // 날아가는 구슬
   // ── HP: 상자와 공마다 체력이 있고, 도구마다 공격력만큼 깎임. 맞은 것 위에만 HP 막대와 깎인 숫자가 뜸
-  // 상자 30 (망치 두 번), 공중 상자도 30 (뛰어서 내려치면 두 배), 빈 공 10 (송곳 한 번), 캡슐 든 공 20 (송곳 두 번), 반짝 공 10
-  const ATK = { kick: 16, homi: 6, hammer: 10, hammerJump: 10, lift: 35, liftHard: 14, squash: 45, squashHard: 24, gust: 24, gustHard: 12, awl: 12, gun: 4, gunHard: 2, laser: 20, bolt: 12, fire: 12, hand: 0 };
-  const hpMax = (o) => (o.hpMax ??= o.mesh ? (o.heavy ? 20 : 10) : o.sky ? 10 : 30);
+  // 상자 30 (1단계에서 망치 세 번), 공중 상자도 30 (뛰어서 내려치면 더 세서 두 번), 빈 공은 크기만큼 5~16, 캡슐 든 공 20 (송곳 두 번), 반짝 공 10
+  // 도구 수치는 단계 방어력이 가장 높을 때(두 배)까지 보고 맞춤: 망치 3 → 5번, 뛰어 치기 2 → 4번, 송곳은 작은 공이면 언제나 한 번
+  const ATK = { kick: 16, homi: 8, hammer: 12, hammerJump: 18, homiJump: 12, lift: 35, liftHard: 14, squash: 45, squashHard: 24, gust: 24, gustHard: 12, awl: 12, gun: 4, gunHard: 2, laser: 20, bolt: 32, fire: 32, hand: 0 };
+  const hpMax = (o) => (o.hpMax ??= o.mesh ? (o.heavy ? 20 : Math.round(THREE.MathUtils.clamp(o.r * 32, 5, 16))) : o.sky ? 10 : 30);
   const hpOf = (o) => (o.hpNow ??= hpMax(o));
   const hpBars = new Map();
   function hpAnchor(o) {
@@ -2586,10 +2589,12 @@ async function start() {
     dmg *= power();
     hpOf(o); o.hpNow = Math.max(0, o.hpNow - dmg);
     showHp(o, quiet ? null : dmg);
+    if (o.hpNow < 0.05) o.hpNow = 0; // 소수점 찌꺼기 때문에 한 번 더 때리지 않게
     return o.hpNow <= 0;
   }
-  // ── 몰랑이 체력: 도구질로 조금, 공이 터져 자빠지거나 놀라면 크게 줄어듦(방어력이 높을수록 덜). 다 닳으면 자빠져서 반쯤 찰 때까지 쉼. 제한 시간은 쉬는 동안에도 흐름
-  const TIRE = { swing: 5, jump: 7, awl: 3, snake: 20, water: 15, confetti: 10, knock: 25, burst: 22 };
+  // ── 몰랑이 체력과 방어력. 방어력은 보호막 (Neo): 맞으면 방어력이 먼저 깎이고, 0이 되면 그때부터 체력이 빠짐.
+  // 도구질과 공 밀기처럼 힘쓰는 일은 데미지가 아니라서 체력에서 바로 조금씩. 다 닳으면 자빠져서 반쯤 찰 때까지 쉼. 제한 시간은 쉬는 동안에도 흐름
+  const TIRE = { swing: 4, homi: 2, jump: 6, awl: 3, snake: 20, water: 15, confetti: 10, knock: 25, burst: 18 };
   const REST_T = 5.4, BREATH = 0.9; // 바닥에서 절반까지 차는 시간, 짧은 숨 한 번
   let breathT = 0;
   // 배가 오르내리는 것이 보이게 화면에 비스듬히 옆으로 누움
@@ -2629,7 +2634,8 @@ async function start() {
     stretchT = null; napped = false; standUp(); return true;
   }
   let down = false; // 체력이 바닥나 누워 쉬어야 하는지
-  let energy = 1; // 0~1 (꾸미기를 바꿔 입어도 비율은 그대로)
+  const START_HP = 0.5; // 단계를 시작할 때의 체력 (Neo: 50%부터). 방어력은 가득
+  let energy = START_HP; // 0~1 (꾸미기를 바꿔 입어도 비율은 그대로)
   const lifeBar = (() => {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
@@ -2663,11 +2669,23 @@ async function start() {
     speechEl.style.setProperty('--tail', `${clamp(ax - x, 18, w - 18).toFixed(1)}px`); // 꼬리는 늘 머리 쪽
   }
   function tire(n) { energy = Math.max(0, energy - n / closet.stats().hp); if (energy <= 0) down = true; }
-  const hurt = (n) => tire(n * BASE.def / heroStats().def); // 데미지: 방어력만큼 덜 아픔
+  // 보호막: 방어력 1이 데미지 GUARD_HP 만큼 막음. 맞고 나서 GUARD_WAIT 초 쉬면 GUARD_T 초에 걸쳐 가득까지 다시 참
+  const GUARD_HP = 3, GUARD_WAIT = 4, GUARD_T = 20;
+  let guard = 1, guardWait = 0; // guard: 0~1, 남은 방어력 (꾸미기를 바꿔 입어도 비율은 그대로)
+  function hurt(n) {
+    const max = heroStats().def * GUARD_HP, had = guard * max, block = Math.min(n, had);
+    guard = Math.max(0, (had - block) / max); if (guard < 0.005) guard = 0;
+    guardWait = GUARD_WAIT;
+    if (block > 0) gaugeHit('def');
+    if (n > block) { tire(n - block); gaugeHit('hp'); }
+    if (had > 0 && !guard) { sfx.crackle(0.5); guardSay = true; }
+  }
+  let guardSay = false; // 방어력이 막 바닥남 → 자빠졌다 일어난 뒤에 말함
+  function gaugeHit(k) { const el = gaugeEl[k]; el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
   // 공을 밀고 헤쳐 나갈 때의 저항: 닿을 때마다 조금씩 닳음. 1초에 DRAG_MAX까지만 닳아서 공이 빽빽해도 금세 쓰러지지 않음
   const DRAG = 0.16, DRAG_MAX = 4;
   let dragRoom = DRAG_MAX;
-  function dragTire(n) { const k = Math.min(DRAG * n, dragRoom); if (k <= 0) return; dragRoom -= k; dragSum += k; hurt(k); }
+  function dragTire(n) { const k = Math.min(DRAG * n, dragRoom); if (k <= 0) return; dragRoom -= k; dragSum += k; tire(k); }
   let dragSum = 0;
   function gain(k) { energy = Math.min(1, energy + k); if (energy >= 0.5) down = false; }
   // 뒤로 벌렁 누운 자세 (k: 0 서 있음 ~ 1 누움). 머리 위로 별이 빙글
@@ -2687,7 +2705,7 @@ async function start() {
     if (dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
     flatLift = 0.2; flatFix = 0; ex.press = ex.puff = 0; breathT = 0; ex.tilt = ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1;
   }
-  // 화면 왼쪽 위 게이지: 체력은 지금 남은 만큼, 공격력과 방어력은 가장 좋은 차림에 견준 만큼
+  // 화면 왼쪽 위 게이지: 체력과 방어력은 지금 남은 만큼, 공격력은 가장 좋은 차림에 견준 만큼
   const gaugeEl = Object.fromEntries(['hp', 'atk', 'def'].map((k) => [k, document.querySelector(`#gauges .${k}`)]));
   const gaugeNow = {};
   // 기운 흡수: 기운 종류마다 두 가지 게이지가 가득 차오름 (마나는 언제나 함께).
@@ -2695,11 +2713,9 @@ async function start() {
   const SURGE_T = 1.2, BOOST_HOLD = 10, BOOST_FADE = 20, gaugesEl = document.querySelector('#gauges');
   const STAT_NAME = { hp: '체력', atk: '공격력', def: '방어력' };
   const boost = { atk: 0, def: 0 }, boostHold = { atk: 0, def: 0 }; // 0~1, 남은 유지 시간(초)
-  let defDrop = 0; // 0~1, 떨어진 뒤 줄어든 방어력 (25초에 걸쳐 돌아옴, 방어력 기운을 받으면 바로 회복)
   function heroStats() {
     const st = closet.stats();
     for (const k of ['atk', 'def']) if (boost[k] > 0) st[k] += Math.max(BEST[k] - st[k], st[k] * 0.3) * boost[k]; // 이미 가장 좋은 차림이어도 30%는 강해짐
-    if (defDrop > 0) st.def *= 1 - 0.35 * defDrop; // 바닥 밖으로 떨어지면 방어력이 잠시 줄었다가 돌아옴
     return st;
   }
   let surge = null; // { e, t, from }
@@ -2708,22 +2724,21 @@ async function start() {
   function endSurge() { surge = null; gaugesEl.classList.remove('surge'); manaEl.classList.remove('up'); for (const k in gaugeEl) gaugeEl[k].classList.remove('up'); }
   function clearBoost() { endSurge(); boost.atk = boost.def = boostHold.atk = boostHold.def = 0; }
   function fillSurge(done) {
-    const from = surge.from ?? { hp: energy, atk: boost.atk, def: boost.def, mana }, at = (i) => done || surgeAt(i);
+    const from = surge.from ?? { hp: energy, atk: boost.atk, def: boost.def, guard, mana }, at = (i) => done || surgeAt(i);
     surge.e.fill.forEach((k, i) => {
       const v = from[k] + (1 - from[k]) * at(i);
-      if (k === 'hp') { energy = Math.max(energy, v); if (energy >= 0.5) down = false; } else { boost[k] = v; boostHold[k] = BOOST_HOLD; if (k === 'def') defDrop = 0; }
+      if (k === 'hp') { energy = Math.max(energy, v); if (energy >= 0.5) down = false; } else { boost[k] = v; boostHold[k] = BOOST_HOLD; if (k === 'def') guard = Math.max(guard, from.guard + (1 - from.guard) * at(i)); }
     });
     mana = Math.max(mana, from.mana + (MANA.max - from.mana) * at(2)); showMana();
   }
   function updateSurge(dt) {
     // 기운 연출을 보는 동안에는 줄지 않음
-    if (defDrop > 0 && phase !== 'heroOut') defDrop = Math.max(0, defDrop - dt / 25);
     if (!surge && !['spill', 'energy', 'drop'].includes(phase)) for (const k in boost) { if (boostHold[k] > 0) boostHold[k] -= dt; else boost[k] = Math.max(0, boost[k] - dt / BOOST_FADE); }
     if (!surge) return;
     surge.t += dt;
     if (surge.t < 0) return;
     if (surge.from === null) {
-      surge.from = { hp: energy, atk: boost.atk, def: boost.def, mana };
+      surge.from = { hp: energy, atk: boost.atk, def: boost.def, guard, mana };
       gaugesEl.classList.add('surge'); manaEl.classList.add('up'); // 마나는 어떤 기운이든 함께 참
       for (const k of surge.e.fill) gaugeEl[k].classList.add('up');
       tell(`${surge.e.name}: ${STAT_NAME[surge.e.fill[0]]}과 ${STAT_NAME[surge.e.fill[1]]}이 차올라요`);
@@ -2733,24 +2748,27 @@ async function start() {
     if (surge.t > SURGE_T + 0.5) { fillSurge(1); endSurge(); }
   }
   function drawGauges() {
-    const st = heroStats(), v = { hp: energy, atk: Math.min(1, st.atk / BEST.atk), def: Math.min(1, st.def / BEST.def) };
+    const st = heroStats(), v = { hp: energy, atk: Math.min(1, st.atk / BEST.atk), def: guard };
     for (const k in boost) gaugeEl[k].classList.toggle('boost', boost[k] > 0.02);
-    for (const k in v) { const n = Math.round(v[k] * 100); if (n === gaugeNow[k]) continue; gaugeNow[k] = n; gaugeEl[k].querySelector('b').style.width = n + '%'; if (k === 'hp') gaugeEl.hp.classList.toggle('low', n <= 25); }
+    for (const k in v) { const n = Math.round(v[k] * 100); if (n === gaugeNow[k]) continue; gaugeNow[k] = n; gaugeEl[k].querySelector('b').style.width = n + '%'; if (k !== 'atk') gaugeEl[k].classList.toggle('low', n <= 25); }
   }
   function updateLife(dt) {
     if (phase === 'play' && !down) gain(0.4 * dt / closet.stats().hp);
+    if (guardWait > 0) guardWait -= dt; else if (phase === 'play') guard = Math.min(1, guard + dt / GUARD_T);
+    if (guardSay && phase === 'play' && !down) { guardSay = false; if (guard < 0.1) tell('방어력이 바닥났어요. 이제 맞으면 체력이 빠져요'); }
     dragRoom = Math.min(DRAG_MAX, dragRoom + DRAG_MAX * dt);
     updateSurge(dt); drawGauges();
     // 머리 위 막대는 늘 보임 (Neo). 문 너머로 사라질 때만 숨김. 체력이 차오를 땐 통통 커졌다 돌아옴
     lifeBar.sp.visible = phase !== 'enter';
     const puff = surge && surge.t > 0 && surge.e.fill.includes('hp') ? 1 + 0.18 * Math.sin(Math.min(surge.t / SURGE_T, 1) * Math.PI) : 1;
     lifeBar.sp.scale.set(0.8 * puff, 0.2 * puff, 1);
-    const v = Math.round(energy * 100);
-    if (v !== lifeBar.shown) {
-      lifeBar.shown = v;
+    const v = Math.round(energy * 100), gv = Math.round(guard * 100), key = v * 1000 + gv;
+    if (key !== lifeBar.shown) {
+      lifeBar.shown = key;
       const g = lifeBar.g; g.clearRect(0, 0, 256, 64);
       g.fillStyle = 'rgba(58,42,74,0.9)'; g.beginPath(); g.roundRect(4, 12, 248, 44, 22); g.fill();
-      if (v > 0) { g.fillStyle = v > 25 ? '#ff8fb8' : '#ff5f6b'; g.beginPath(); g.roundRect(11, 19, Math.max(30, 234 * energy), 30, 15); g.fill(); }
+      if (v > 0) { g.fillStyle = v > 25 ? '#ff8fb8' : '#ff5f6b'; g.beginPath(); g.roundRect(11, 19, Math.max(20, 234 * energy), 20, 10); g.fill(); }
+      if (gv > 0) { g.fillStyle = '#8fe08a'; g.beginPath(); g.roundRect(16, 42, Math.max(8, 224 * guard), 8, 4); g.fill(); } // 아래 가는 줄은 방어력(보호막)
       lifeBar.tex.needsUpdate = true;
     }
     chara.joints.head.localToWorld(lifeBar.sp.position.set(0, 0.62, 0)); lifeBar.sp.position.y += 0.42;
@@ -4714,9 +4732,9 @@ async function start() {
         if (b.r < 0.45) { b.mesh.scale.multiplyScalar(0.48 / b.r); b.mesh.position.y += 0.48 - b.r; b.r = 0.48; } // 캡슐이 들어갈 만큼 크게
         b.rt = 1 + r() * 2;
       }
-      // 6단계부터는 기운이 많아서, 상자를 깨는 데 꼭 필요한 도구를 송곳 가까이 있는 공에 먼저 담음 (망치를 맨 나중에 찾아 시간이 모자라지 않게)
+      // 스프링이 나오는 3단계부터는 상자를 깨는 데 꼭 필요한 도구를 송곳 가까이 있는 공에 먼저 담음 (망치를 맨 나중에 찾느라 공을 수십 개 터뜨리며 자꾸 쓰러지지 않게)
       const awl = env.capsules.find((c) => c.kind === 'awl');
-      if (level >= 5 && awl) {
+      if (level >= 2 && awl) {
         const near = hide.filter((c) => c.inBall).sort((a, b) => a.inBall.mesh.position.distanceTo(awl.g.position) - b.inBall.mesh.position.distanceTo(awl.g.position));
         const first = ['hammer', 'springs'], kinds = near.map((c) => c.kind), rank = (k) => (first.indexOf(k) + 1 || 9);
         kinds.sort((a, b) => rank(a) - rank(b)); near.forEach((c, i) => { c.kind = kinds[i]; });
@@ -5085,11 +5103,11 @@ async function start() {
         const capBall = !needTool && !cap && wantBalls.length && inv.includes('awl') && !goal
           ? wantBalls.map((h) => h.inBall).sort((a, b2) => a.mesh.position.distanceTo(pos) - b2.mesh.position.distanceTo(pos))[0] : null;
         const c = cap || capBall ? null : nearestCube();
-        const nearPop = !capBall && !goal && inv.includes('awl') && t > awlNearT ? env.balls.filter((o) => !o.held && !o.falling && !o.pour)
+        const nearPop = !capBall && !goal && inv.includes('awl') && t > awlNearT + (guard > 0.5 ? 0 : 6) ? env.balls.filter((o) => !o.held && !o.falling && !o.pour)
           .map((o) => ({ o, d: Math.hypot(o.mesh.position.x - pos.x, o.mesh.position.z - pos.z) - o.r })).filter((x) => x.d < 0.6).sort((a, b2) => a.d - b2.d)[0]?.o : null;
         if (!goal && inv.includes('drink') && energy < 0.7) startUse('drink');
         else if (nearPop) {
-          // 송곳을 들고 있으면 오뚝이 공만이 아니라 가까이 있는 공은 다 콕 (가는 길도 트임)
+          // 송곳을 들고 있으면 오뚝이 공만이 아니라 가까이 있는 공은 다 콕 (가는 길도 트임. 방어력이 반 아래면 몸을 사려 뜸하게)
           awlNearT = t + 2.5; equip('awl'); awlTarget = nearPop; startUse('awl');
         } else if (capBall) {
           equip('awl'); awlSpree = 0;
@@ -5467,7 +5485,7 @@ async function start() {
         const hit = first + gap * i;
         if (!c.broken || pt < c.brokeAt + 0.36) hammerPose(dt, pt, hit);
         if (pt > hit && pt - dt <= hit && !c.broken) {
-          tire(TIRE.swing);
+          tire(homi ? TIRE.homi : TIRE.swing);
           c.hp = damage(c, homi ? ATK.homi : ATK.hammer) ? 0 : 1; c.shake = 1; chara.poke(0.5);
           if (homi) addCracks(c, Math.min(3 + i, 7));
           if (c.hp > 0) {
@@ -5565,10 +5583,10 @@ async function start() {
         }
       } else hammerPose(dt, pt, J + 0.48);
       if (pt > J + 0.48 && pt - dt <= J + 0.48) tire(TIRE.jump);
-      if (pt > J + 0.48 && pt - dt <= J + 0.48 && !c.sky && !damage(c, equipped === 'homi' ? ATK.homi : ATK.hammerJump)) {
+      if (pt > J + 0.48 && pt - dt <= J + 0.48 && !c.sky && !damage(c, equipped === 'homi' ? ATK.homiJump : ATK.hammerJump)) {
         // 공중 상자도 망치로 세 번: 아직이면 쾅! 하고 내려와서 다시 뛰어오름
         c.shake = 1; sfx.bonk(1, 0.1); sfx.thud(0.4); chara.poke(0.5);
-        say(hpOf(c) > (equipped === 'homi' ? ATK.homi : ATK.hammerJump) * power() ? '쾅! 한 번 더 뛰자!' : '쾅!! 금이 갔다… 마지막 한 번!');
+        say(hpOf(c) > (equipped === 'homi' ? ATK.homiJump : ATK.hammerJump) * power() ? '쾅! 한 번 더 뛰자!' : '쾅!! 금이 갔다… 마지막 한 번!');
         c.jumpHit = true;
       } else if (pt > J + 0.48 && pt - dt <= J + 0.48) {
         if (c.sky) damage(c, 1e3); // 반짝 공은 단계가 올라도 콕 한 번
@@ -6073,7 +6091,7 @@ async function start() {
   window.__dbg.open = (i) => startOpen(env.capsules[i]);
   window.__dbg.pt = () => pt;
   window.__dbg.stats = () => ({ ...heroStats(), energy, drag: dragSum, power: power() });
-  window.__dbg.heroOut = () => heroOut; window.__dbg.defDrop = () => defDrop; window.__dbg.edgeOut = edgeOut; window.__dbg.tire = tire; window.__dbg.gain = gain;
+  window.__dbg.heroOut = () => heroOut; window.__dbg.guard = (v) => { if (v != null) guard = v; return guard; }; window.__dbg.hurt = (n) => hurt(n); window.__dbg.edgeOut = edgeOut; window.__dbg.tire = tire; window.__dbg.gain = gain;
   window.__dbg.back = () => (back ? { t: back.t, y: back.y, landed: back.landed } : null);
   window.__dbg.walk = (x, z) => { pos.x = x; pos.z = z; };
   window.__dbg.worn = () => worn;

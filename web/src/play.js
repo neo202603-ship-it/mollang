@@ -4033,23 +4033,57 @@ async function start() {
     if (canCast(T)) cast(k, T);
     return true;
   }
+  // 마법의 힘 (Neo): 체력이 많을수록 닿는 범위가 넓고, 공격력이 높을수록 세고 치명타도 잦고 강함. 쓰는 순간 남은 체력의 절반이 깎임
+  //  범위는 깎이기 전 체력으로 정함. 체력 100(맨몸 가득)이면 vit 1, 가장 좋은 차림이면 2.5
+  function magicForce(k) {
+    const vit = energy * closet.stats().hp / BASE.hp, a = THREE.MathUtils.clamp((heroStats().atk - BASE.atk) / (BEST.atk - BASE.atk), 0, 1);
+    return { area: k === 'gust' ? THREE.MathUtils.clamp(3 + 3.4 * vit, 3.5, 9) : THREE.MathUtils.clamp(0.6 + 0.9 * vit, 0.8, 2.6), extra: 2 + Math.round(2 * vit), crit: 0.15 + 0.45 * a, mult: 2 + a };
+  }
+  // 마법으로 맞힘. 위력은 damage 가 공격력만큼 키우고, 치명타면 몇 배 더
+  function magicHit(o, dmg, F) {
+    const crit = Math.random() < F.crit;
+    if (crit) critPop((o.mesh || o.g).position);
+    return damage(o, crit ? dmg * F.mult : dmg);
+  }
+  const critTex = (() => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d');
+    g.font = '900 60px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 16; g.strokeStyle = '#5a1230'; g.fillStyle = '#ffe14d';
+    g.strokeText('치명타!', 128, 50); g.fillText('치명타!', 128, 50);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  let critSnd = -1;
+  function critPop(p) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: critTex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+    sp.renderOrder = 23; sp.position.set(p.x, p.y + 0.75, p.z); env.group.add(sp); magicBits.push({ m: sp, crit: true, vy: 0.5, life: 1.1, max: 1.1 });
+    impactRing(p.x, p.z, '#ffe14d', 1.1);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28; sparkle(new THREE.Vector3(p.x, p.y + 0.2, p.z), i % 2 ? '#ffe14d' : '#ff5f6b', Math.cos(a) * 2.6, 0.8 + Math.random(), Math.sin(a) * 2.6, 0.24); }
+    if (clock - critSnd > 0.12) { critSnd = clock; sfx.smash(0.9); }
+  }
+  // 고른 물건 둘레에서 함께 휘말릴 것들 (가까운 것부터)
+  function alsoCaught(T, F) {
+    const c = magObj(T).position, near = (p) => Math.hypot(p.x - c.x, p.z - c.z);
+    return [...env.cubes.filter((o) => !o.sky).map((o) => ({ kind: 'cube', o })), ...env.balls.filter((o) => o.r > 0.12).map((o) => ({ kind: 'ball', o })), ...env.capsules.map((o) => ({ kind: 'cap', o }))]
+      .filter((x) => x.o !== T.o && near(magObj(x).position) < F.area + (x.o.r || 0.2) * 0.5 && canCast(x)).sort((a, b) => near(magObj(a).position) - near(magObj(b).position)).slice(0, F.extra);
+  }
   // 준비 동작부터 시작. 마나는 이때 쓰고, 동작이 끝나면 letGo 로 마법이 나감
   function cast(k, T) {
     if (phase !== 'play' || chant || !canCast(T)) return;
     if (!hasMana()) { if (byHand) lowMana(); return; }
     const ready = magicReady; equip(k); magicReady = ready;
+    const F = magicForce(k), lost = energy / 2; energy -= lost; // 남은 체력의 절반. 0이 되지는 않으니 이걸로 쓰러지지는 않음
     mana = 0; showMana();
     goal = null; useKind = k; phase = 'useItem'; pt = 0; castPose.end = undefined; chara.setState('idle');
     const ring = new THREE.Mesh(flatDisc, new THREE.MeshBasicMaterial({ map: circleTex, color: MAGIC_INK[k], transparent: true, opacity: 0, depthWrite: false, fog: false }));
     ring.userData.shared = true; ring.position.set(pos.x, 0.028, pos.z); env.group.add(ring);
-    chant = { k, T, t: 0, acc: 0, ring };
+    const area = new THREE.Mesh(ringFlat, new THREE.MeshBasicMaterial({ color: MAGIC_INK[k], transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false })); area.userData.shared = true; env.group.add(area); // 닿는 범위
+    chant = { k, T, F, lost, t: 0, acc: 0, ring, area };
     sfx.magic(0.5); say({ lift: '수리수리… 둥실둥실…', squash: '수리수리… 쪼글쪼글…', gust: '휘이이… 바람아 모여라…' }[k]);
     if (k === 'gust') sfx.whoosh(0.9);
   }
   function endChant(refund) {
     if (!chant) return;
-    const c = chant; chant = null; c.ring.parent && c.ring.parent.remove(c.ring); c.ring.material.dispose();
-    if (refund) { mana = MANA.max; showMana(); ex.press = 0; ex.eyes = 1; }
+    const c = chant; chant = null; c.ring.parent && c.ring.parent.remove(c.ring); c.ring.material.dispose(); c.area.parent && c.area.parent.remove(c.area); c.area.material.dispose();
+    if (refund) { energy = Math.min(1, energy + c.lost); mana = MANA.max; showMana(); ex.press = 0; ex.eyes = 1; }
   }
   // 준비 동작: 발밑에 마법진이 돌고 둘레의 빛이 몸으로 모여듦
   function chantStep(dt) {
@@ -4057,10 +4091,11 @@ async function start() {
     const T_ = CHANT_T[c.k], u = c.t / T_, col = MAGIC_INK[c.k];
     if (c.k === 'gust') gatherAir(c, u, dt);
     c.ring.position.set(pos.x, 0.028, pos.z); c.ring.scale.setScalar(1.75 * easeOutBack(Math.min(1, c.t / 0.4))); c.ring.rotation.y -= dt * (1.5 + u * 6); c.ring.material.opacity = Math.min(0.95, c.t * 4);
+    { const p = magObj(c.T).position; c.area.position.set(p.x, 0.03, p.z); c.area.scale.setScalar(c.F.area * ease(Math.min(1, c.t / 0.6))); c.area.material.opacity = Math.min(0.6, c.t * 2) * (0.75 + 0.25 * Math.sin(c.t * 14)); }
     while (c.acc > 1) { c.acc--; const a = Math.random() * 6.28, rr = 0.75 + Math.random() * 0.3; sparkle(new THREE.Vector3(pos.x + Math.cos(a) * rr, pos.y + 0.1 + Math.random() * 0.3, pos.z + Math.sin(a) * rr), Math.random() < 0.3 ? '#ffd84d' : col, -Math.cos(a) * rr * 1.2, 0.9, -Math.sin(a) * rr * 1.2, 0.1 + u * 0.1); }
     if (c.t < T_) return;
-    const { k, T } = c, ok = canCast(T); endChant(!ok);
-    if (ok) { impactRing(pos.x, pos.z, col, 1.5); if (k === 'gust') pourAir(); else letGo(k, T); } else say('어라? 마법 걸 물건이 없어졌네');
+    const { k, T, F } = c, ok = canCast(T); endChant(!ok);
+    if (ok) { impactRing(pos.x, pos.z, col, 1.5); if (k === 'gust') pourAir(F); else { const L = alsoCaught(T, F); letGo(k, T, F, 0); L.forEach((x, i) => letGo(k, x, F, i + 1)); } } else say('어라? 마법 걸 물건이 없어졌네');
   }
   // ── 휘휘 쏴아: 머리 위에 모인 바람 덩이 → 바닥으로 쏴아 → 둥글게 퍼지며 휩쓺
   const airBits = [], blasts = [], sways = []; let airOrb = null; // airOrb: 머리 위에 모인 바람 덩이
@@ -4101,10 +4136,10 @@ async function start() {
     }
   }
   function dropOrb() { if (!airOrb) return; airOrb.parent && airOrb.parent.remove(airOrb); for (const m of airOrb.children) m.material.dispose(); airOrb = null; }
-  const POUR_T = 0.26, GUST_R = 6.4, GUST_V = 8.5; // 쏟아지는 시간, 바람이 닿는 거리와 퍼지는 빠르기
-  function pourAir() {
+  const POUR_T = 0.26, GUST_V = 8.5; // 쏟아지는 시간, 퍼지는 빠르기 (닿는 거리는 magicForce)
+  function pourAir(F) {
     const x = pos.x, z = pos.z, y0 = headTop();
-    blasts.push({ t: 0, x, z, y0, y1: pos.y, r: 0, hit: new Set(), blown: 0, hurt: 0, broke: 0, room: env.group });
+    blasts.push({ t: 0, F, R: F.area, x, z, y0, y1: pos.y, r: 0, hit: new Set(), blown: 0, hurt: 0, broke: 0, room: env.group });
     for (let i = 0; i < 14; i++) {
       const a = i / 14 * 6.28, rr = 0.3 + Math.random() * 0.3, d = Math.random() * 0.25;
       airBit(0.42, i % 2 ? '#ffffff' : MAGIC_INK.gust, (m, k) => {
@@ -4117,10 +4152,10 @@ async function start() {
   // 바람이 바닥을 치고 퍼지기 시작
   function spreadAir(B) {
     dropOrb(); B.on = true; chara.poke(0.8); sfx.whoosh(1.6); sfx.thud(0.9);
-    [[1, '#ffffff'], [0.72, MAGIC_INK.gust]].forEach(([k, c]) => { impactRing(B.x, B.z, c, GUST_R * k); const b = magicBits[magicBits.length - 1]; b.life = b.max = GUST_R / GUST_V; });
+    [[1, '#ffffff'], [0.72, MAGIC_INK.gust]].forEach(([k, c]) => { impactRing(B.x, B.z, c, B.R * k); const b = magicBits[magicBits.length - 1]; b.life = b.max = B.R / GUST_V; });
     const n = 22;
     for (let i = 0; i < n; i++) {
-      const a = (i + Math.random() * 0.6) / n * 6.28, far = GUST_R * (0.75 + Math.random() * 0.3), sz = 0.4 + Math.random() * 0.4, h = 0.08 + Math.random() * 0.45, twist = (Math.random() - 0.3) * 0.7;
+      const a = (i + Math.random() * 0.6) / n * 6.28, far = B.R * (0.75 + Math.random() * 0.3), sz = 0.4 + Math.random() * 0.4, h = 0.08 + Math.random() * 0.45, twist = (Math.random() - 0.3) * 0.7;
       airBit(0.85 + Math.random() * 0.25, i % 3 ? '#ffffff' : MAGIC_INK.gust, (m, k) => {
         const e = 1 - (1 - k) ** 2, rr = 0.35 + (far - 0.35) * e, b = a + twist * e;
         m.position.set(B.x + Math.cos(b) * rr, B.y1 + h + Math.sin(k * 9 + a) * 0.06, B.z + Math.sin(b) * rr); m.rotation.set(0, -b, 0); m.scale.set(sz * (0.5 + e * 0.7), sz, sz);
@@ -4133,14 +4168,14 @@ async function start() {
     const reach = (o, p, pad = 0) => {
       if (B.hit.has(o)) return null;
       const dx = p.x - B.x, dz = p.z - B.z, d = Math.hypot(dx, dz) || 1e-3; if (d - pad > B.r) return null;
-      B.hit.add(o); return { nx: dx / d, nz: dz / d, f: THREE.MathUtils.clamp(1.15 - d / 6.5, 0.35, 1) };
+      B.hit.add(o); return { nx: dx / d, nz: dz / d, f: THREE.MathUtils.clamp(1.15 - d / B.R, 0.35, 1) };
     };
     for (const b of [...env.balls]) {
       if (b.held || b.falling || b.sucked) continue;
       const h = reach(b, b.mesh.position, b.r); if (!h) continue;
       if (b.cap) {
         B.hurt++; b.said = true; b.vx += h.nx * 2.6 * h.f * heft(); b.vz += h.nz * 2.6 * h.f * heft(); b.squashT = 0; b.s0 ??= b.mesh.scale.x; sfx.bonk(0.6, b.r);
-        if (damage(b, ATK.gustHard * h.f)) { B.broke++; popBall(b, { noKick: true }); }
+        if (magicHit(b, ATK.gustHard * h.f, B.F)) { B.broke++; popBall(b, { noKick: true }); }
       } else {
         const v = Math.min(8, 5 * h.f * Math.min(1.5, (0.25 / b.r) ** 0.9)) * (0.75 + 0.25 * heft()); B.blown++; // 작고 가벼울수록 멀리
         b.vx += h.nx * v; b.vz += h.nz * v; b.vy = Math.max(b.vy || 0, v * 0.42); b.y = Math.max(b.y, 0.001);
@@ -4154,7 +4189,7 @@ async function start() {
       if (c.broken || c.sky || c.fallY || spells.some((s) => s.T.o === c)) continue;
       const h = reach(c, c.g.position, 0.3); if (!h) continue;
       B.hurt++; c.shake = 1; sfx.thud(0.7);
-      if (damage(c, ATK.gust * h.f)) { B.broke++; sfx.smash(0.7); breakCubeNow(c, '바람에 와장창! 상자가 깨졌다!'); } else { addCracks(c, 4); sfx.crackle(0.5); }
+      if (magicHit(c, ATK.gust * h.f, B.F)) { B.broke++; sfx.smash(0.7); breakCubeNow(c, '바람에 와장창! 상자가 깨졌다!'); } else { addCracks(c, 4); sfx.crackle(0.5); }
     }
     for (const o of env.floaters) {
       if (o.userData.mag || o.userData.jelly && o.userData.grounded) continue;
@@ -4170,7 +4205,7 @@ async function start() {
       if (B.t < POUR_T) { const k = B.t / POUR_T; if (airOrb) { airOrb.position.y = B.y0 + (B.y1 + 0.3 - B.y0) * k * k; airOrb.scale.set(0.41 + k * 0.35, 0.41 + k * 0.1, 0.41 + k * 0.35); } continue; }
       if (!B.on) spreadAir(B);
       B.r = 0.4 + (B.t - POUR_T) * GUST_V; sweepAir(B);
-      if (B.r < GUST_R) continue;
+      if (B.r < B.R) continue;
       blasts.splice(blasts.indexOf(B), 1);
       if (!B.broke) say(B.hurt && B.blown ? '가벼운 건 휘잉~ 무거운 건 쿵! 금이 갔다' : B.blown ? '휘이잉~ 다 날아간다!' : B.hurt ? '바람에 쿵! 충격을 받았어' : '시원하다~');
     }
@@ -4188,7 +4223,8 @@ async function start() {
     }
   }
   function clearBlast() { dropOrb(); blasts.length = 0; for (const a of airBits) { a.m.parent && a.m.parent.remove(a.m); a.m.material.dispose(); } airBits.length = 0; for (const s of sways) s.o.userData.mag = false; sways.length = 0; }
-  function letGo(k, T) {
+  // n: 0 이면 고른 물건, 1부터는 둘레에서 함께 휘말린 것 (조금씩 늦게 시작해 차례로 쿵쿵)
+  function letGo(k, T, F, n) {
     const m = magObj(T), o = T.o, box = new THREE.Box3().setFromObject(m);
     if (T.kind === 'prop') { if (o.userData.grounded) propCol(o); o.userData.mag = true; }
     if (T.kind === 'ball') { o.held = true; o.vx = o.vz = o.vy = 0; }
@@ -4196,13 +4232,14 @@ async function start() {
     const size = THREE.MathUtils.clamp(Math.max(box.max.x - box.min.x, box.max.z - box.min.z), 0.4, 1.4);
     const ring = new THREE.Mesh(flatDisc, new THREE.MeshBasicMaterial({ map: circleTex, color: MAGIC_INK[k], transparent: true, opacity: 0, depthWrite: false, fog: false }));
     ring.userData.shared = true; ring.position.set(m.position.x, 0.025, m.position.z); env.group.add(ring);
-    const S = { k, T, m, t: 0, stage: 'wind', room: env.group, ring, size, y0: m.position.y, s0: m.scale.clone(), rot: m.rotation.clone(), acc: 0,
+    const S = { k, T, F, n, wait: 0.4 + n * 0.09, m, t: 0, stage: 'wind', room: env.group, ring, size, y0: m.position.y, s0: m.scale.clone(), rot: m.rotation.clone(), acc: 0,
       floorY: T.kind === 'ball' ? o.r : T.kind === 'cube' ? 0.275 : T.kind === 'cap' ? 0 : o.userData.grounded ? 0 : m.position.y - box.min.y, vy: 0, hits: 0 };
     S.y = S.y0; S.topY = Math.max(S.y0 + 0.5, S.floorY + 1.75);
     // 바닥 바깥에 떠 있던 소품은 안쪽으로 당겨 와서 떨어뜨림
     const rr = Math.hypot(m.position.x, m.position.z), lim = FLOOR_R - 0.5; S.pull = T.kind === 'prop' && rr > lim ? lim / rr : 1; S.x0 = m.position.x; S.z0 = m.position.z;
     spells.push(S);
     const ya = angTo(m.position.x, m.position.z); S.from = new THREE.Vector3(pos.x + Math.sin(ya) * 0.35, pos.y + 0.75, pos.z + Math.cos(ya) * 0.35); // 빛줄기가 손끝에서 물건으로 날아감
+    if (n) return;
     sfx.magic(); chara.poke(0.4);
     say(k === 'lift' ? '올라가라, 얍!' : '작아져라, 얍!');
   }
@@ -4246,12 +4283,12 @@ async function start() {
     if (kind === 'ball') {
       if (!o.cap) { endSpell(S); o.y = 0.001; o.vy = 6.2 * (0.95 - o.r * 0.5); o.boing = 0.8; sfx.bonk(1, o.r); say(o.r > 0.4 ? '투웅— 크게 튀어 오른다!' : '통! 통! 통! 잘 튄다~'); return true; }
       sfx.thud(1);
-      if (damage(o, ATK.liftHard)) { magicBreak(S, '쿵, 펑! 묵직한 공이 터졌다!'); return true; }
+      if (magicHit(o, ATK.liftHard, S.F)) { magicBreak(S, '쿵, 펑! 묵직한 공이 터졌다!'); return true; }
       endSpell(S); o.y = 0; o.vy = 0; o.squashT = 0; o.tvx = 3; o.tvz = 2; say('쿵! 묵직하다… 한 번 더 떨어뜨리면 터질 것 같아'); return true;
     }
     if (kind === 'cube') {
       if (o.sky) damage(o, 1e3);
-      if (o.sky || damage(o, ATK.lift)) { sfx.smash(); magicBreak(S, o.sky ? '쿵, 펑! 반짝 공이 터졌다!' : '쿵— 와장창! 상자가 깨졌다!'); return true; }
+      if (o.sky || magicHit(o, ATK.lift, S.F)) { sfx.smash(); magicBreak(S, o.sky ? '쿵, 펑! 반짝 공이 터졌다!' : '쿵— 와장창! 상자가 깨졌다!'); return true; }
       o.shake = 1; addCracks(o, 6); sfx.thud(1); sfx.crackle(0.6); say('쿵!! 금이 쩌저적… 한 번 더!'); S.bounce = 0.25; return false;
     }
     if (kind === 'cap') { sfx.bonk(1, 0.12); say('통통! 캡슐은 튼튼하네'); S.bounce = 0.5; return false; }
@@ -4274,7 +4311,7 @@ async function start() {
       S.ring.scale.setScalar(S.size * 1.9 * easeOutBack(grow)); S.ring.rotation.y += dt * 1.6;
       S.ring.material.opacity += ((S.stage === 'back' || S.hits ? 0 : 0.9) - S.ring.material.opacity) * (1 - Math.exp(-dt * 9));
       if (!S.hits && S.stage !== 'back') { S.acc += dt * 16; while (S.acc > 1) { S.acc--; const a = Math.random() * 6.28, rr = S.size * 0.8; const at = new THREE.Vector3(m.position.x + Math.cos(a) * rr, S.k === 'lift' ? 0.05 : S.y + (Math.random() - 0.3) * S.size, m.position.z + Math.sin(a) * rr); if (S.k === 'lift') sparkle(at, col, 0, 1.8, 0); else sparkle(at, col, -Math.cos(a) * rr * 1.4, 0, -Math.sin(a) * rr * 1.4); } }
-      if (S.stage === 'wind') { if (S.t < 0.32) for (let i = 0; i < 2; i++) sparkle(S.from.clone().lerp(m.position, Math.min(1, (S.t - dt * i / 2) / 0.3)), i ? '#ffffff' : col, 0, 0.1, 0, 0.26); if (S.t > 0.4) { S.stage = S.k === 'lift' ? 'rise' : 'crush'; S.t0 = S.t; } continue; }
+      if (S.stage === 'wind') { if (S.t < 0.32) for (let i = 0; i < 2; i++) sparkle(S.from.clone().lerp(m.position, Math.min(1, (S.t - dt * i / 2) / 0.3)), i ? '#ffffff' : col, 0, 0.1, 0, 0.26); if (S.t > S.wait) { S.stage = S.k === 'lift' ? 'rise' : 'crush'; S.t0 = S.t; } continue; }
       const u = S.t - S.t0;
       if (S.k === 'lift') {
         if (S.stage === 'rise') {
@@ -4304,7 +4341,7 @@ async function start() {
         // 꾸깃! 꾸깃! 꾸깃! 세 번에 걸쳐 쪼그라듦 → 부들부들 → 확 부풀며 펑
         const step_ = Math.min(2, Math.floor(u / 0.4)), f = Math.min(1, (u - step_ * 0.4) / 0.16);
         const L = [1, 0.72, 0.48, 0.28]; let k = u < 1.2 ? L[step_] + (L[step_ + 1] - L[step_]) * easeOutBack(f) : 0.28;
-        if (u < 1.2 && Math.floor(u / 0.4) !== Math.floor((u - dt) / 0.4) || u - dt <= 0) { sfx.crumple(step_); chara.poke(0.25); }
+        if (u < 1.2 && Math.floor(u / 0.4) !== Math.floor((u - dt) / 0.4) || u - dt <= 0) { if (!S.n) sfx.crumple(step_); chara.poke(0.25); }
         const w = u < 1.2 ? Math.sin(u * 34) * 0.1 : Math.sin(u * 70) * 0.16; // 삐뚤빼뚤 구겨진 모양
         if (u > 1.55) k = 0.28 + (u - 1.55) / 0.09 * 0.8;
         m.scale.set(S.s0.x * k * (1 + w), S.s0.y * k * (1 - w), S.s0.z * k * (1 + Math.sin(u * 27 + 1) * 0.1));
@@ -4314,7 +4351,7 @@ async function start() {
           setMagY(S, S.y0);
           m.scale.copy(S.s0);
           const p = m.position; impactRing(p.x, p.z, col, S.size * 1.8); for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28; sparkle(p.clone(), i % 2 ? col : '#ffd84d', Math.cos(a) * 2.2, 0.6 + Math.random() * 1.4, Math.sin(a) * 2.2, 0.22); }
-          const hard = T.kind === 'ball' ? !damage(o, o.cap ? ATK.squashHard : 1e3) : T.kind === 'cube' ? !damage(o, o.sky ? 1e3 : ATK.squash) : false;
+          const hard = T.kind === 'ball' ? !(o.cap ? magicHit(o, ATK.squashHard, S.F) : true) : T.kind === 'cube' ? !(o.sky ? damage(o, 1e3) : magicHit(o, ATK.squash, S.F)) : false;
           if (hard) {
             S.stage = 'spring'; S.t0 = S.t; sfx.spring(0.8); if (T.kind === 'cube') { o.shake = 1; addCracks(o, 6); }
             say('뿅! 도로 커졌다… 단단하네, 한 번 더!'); continue;
@@ -4329,7 +4366,7 @@ async function start() {
     }
     for (let i = magicBits.length - 1; i >= 0; i--) {
       const b = magicBits[i]; b.life -= dt; const k = Math.max(0, b.life / b.max);
-      if (b.ring) b.m.scale.setScalar(0.1 + b.size * (1 - k * k)); else { b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt; b.m.scale.setScalar(b.size * Math.min(1, k * 1.6)); }
+      if (b.ring) b.m.scale.setScalar(0.1 + b.size * (1 - k * k)); else if (b.crit) { b.m.position.y += b.vy * dt; const w = easeOutBack(Math.min(1, (1 - k) * 6)); b.m.scale.set(0.95 * w, 0.356 * w, 1); } else { b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += b.vz * dt; b.m.scale.setScalar(b.size * Math.min(1, k * 1.6)); }
       b.m.material.opacity = Math.min(1, k * 1.5);
       if (b.life <= 0) { b.m.parent && b.m.parent.remove(b.m); b.m.material.dispose(); magicBits.splice(i, 1); }
     }
@@ -4896,7 +4933,7 @@ async function start() {
       }
       if (auto) {
         // 모은 마법은 가끔 한 번씩. 마나가 찬 뒤에도 30초쯤 남겨 둠 (직접 써 볼 몫)
-        if (t > magicAt && !autoDemo.length && phase === 'play') { const L = MAGIC.filter((k) => inv.includes(k) && hasMana()); if (L.length) { autoDemo.push(L[Math.floor(Math.random() * L.length)]); magicAt = t + 70; } }
+        if (t > magicAt && !autoDemo.length && phase === 'play') { const L = MAGIC.filter((k) => inv.includes(k) && hasMana() && energy > 0.6); if (L.length) { autoDemo.push(L[Math.floor(Math.random() * L.length)]); magicAt = t + 70; } }
         // 남은 횟수가 있는 스페셜은 다 쓸 때까지 차례로 씀 (중간에 끊겨도 다시 줄 세움)
         for (const k of SPECIALS) if (inv.includes(k) && (ammo[k] ?? 0) > 0 && !autoDemo.includes(k) && !((specialWait[k] ?? 0) > t)) autoDemo.push(k);
         if ((specialWait.boots ?? 0) > t) autoDemo = autoDemo.filter((x) => x !== 'boots');
@@ -5890,6 +5927,7 @@ async function start() {
   window.__dbg.give = (k) => { if (!inv.includes(k)) inv.push(k); if (CHARGES[k] && ammo[k] == null) ammo[k] = CHARGES[k]; equip(k); };
   window.__dbg.use = (k) => startUse(k);
   window.__dbg.cast = (k, T) => cast(k, T);
+  window.__dbg.force = (k, e) => { if (e != null) energy = e; return magicForce(k); };
   window.__dbg.magic = () => ({ spells, ready: magicReady, chant, get mana() { return mana; }, set mana(v) { mana = v; showMana(); } });
   window.__dbg.open = (i) => startOpen(env.capsules[i]);
   window.__dbg.pt = () => pt;

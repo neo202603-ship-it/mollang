@@ -50,6 +50,16 @@ const LIST = [
   { id: 'cotton', slot: 'color', name: '솜사탕색', rare: 1, tint: ['#ffc2de', '#b5dcff'] },
   { id: 'galaxy', slot: 'color', name: '은하수색', rare: 2, tint: ['#a78bf0', '#ffb5e6'], stars: 1 },
 ];
+// 능력치: 칸과 귀한 정도로 정해짐 [보통, 귀한, 특별]. 얼굴과 키링은 공격력, 옷과 색은 체력, 모자는 골고루
+const POWER = {
+  hat: { hp: [15, 20, 30], atk: [1, 2, 3] },
+  face: { hp: [5, 10, 20], atk: [2, 3, 4] },
+  body: { hp: [20, 30, 40], atk: [1, 1, 2] },
+  charm: { hp: [5, 10, 20], atk: [2, 3, 4] },
+  color: { hp: [20, 30, 40], atk: [1, 1, 2] },
+};
+for (const it of LIST) { it.hp = POWER[it.slot].hp[it.rare]; it.atk = POWER[it.slot].atk[it.rare]; }
+export const BASE = { hp: 100, atk: 10 }; // 아무것도 안 입었을 때
 export const COSMETICS = Object.fromEntries(LIST.map((it) => [it.id, it]));
 
 // 마시멜로 치수로 만든 모양을 몰랑이에게 맞추는 값 (크기, 자리)
@@ -211,6 +221,12 @@ export async function createCloset(kinds, main) {
     attach(chara, kind) { const d = { chara, kind, parts: {}, on: {}, swing: null }; dolls.push(d); dress(d); return d; },
     detach(d) { for (const s of SLOTS) strip(d, s.id); dolls.splice(dolls.indexOf(d), 1); },
     has: (id) => save.owned.includes(id),
+    /** 지금 노는 캐릭터의 능력치: 기본 + 입은 것 */
+    stats() {
+      const s = { ...BASE };
+      for (const { id } of SLOTS) { const it = COSMETICS[save.wear[id]]; if (it) { s.hp += it.hp; s.atk += it.atk; } }
+      return s;
+    },
     wearing: (id) => save.wear[COSMETICS[id].slot] === id,
     wear(id) { if (!save.owned.includes(id)) return; save.wear[COSMETICS[id].slot] = id; changed(); },
     takeOff(slot) { save.wear[slot] = null; changed(); },
@@ -255,7 +271,7 @@ export async function createCloset(kinds, main) {
 // ───────────────────────── 옷장 화면: 위에는 인형, 아래에는 도감. 여는 동안 게임은 멈춤
 export function createClosetScreen({ closet, chara, renderer, canvas, name, onClose }) {
   const el = document.querySelector('#closet');
-  const tabs = el.querySelector('.tabs'), gridEl = el.querySelector('.grid'), info = el.querySelector('.info'), count = el.querySelector('.count');
+  const tabs = el.querySelector('.tabs'), gridEl = el.querySelector('.grid'), info = el.querySelector('.info'), count = el.querySelector('.count'), stats = el.querySelector('.stats');
   el.querySelector('h2').textContent = `${name} 옷장`;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#3b3166');
   const sun = new THREE.DirectionalLight('#fff3fb', 2.1); sun.position.set(2, 5, 4);
@@ -285,11 +301,16 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     if (!id) { info.textContent = '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
     const it = COSMETICS[id], b = document.createElement('b');
     b.textContent = locked ? '???' : it.name;
-    info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''}`);
+    info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''} · 체력 +${it.hp}, 공격력 +${it.atk}`);
   }
   function draw() {
     const { save, list } = closet;
     count.textContent = `${save.owned.length} / ${list.length}`;
+    const st = closet.stats();
+    for (const k of ['hp', 'atk']) {
+      stats.querySelector(`.${k} b`).textContent = st[k];
+      stats.querySelector(`.${k} small`).textContent = st[k] > BASE[k] ? `+${st[k] - BASE[k]}` : '';
+    }
     tabs.replaceChildren(...SLOTS.map((s) => {
       const b = document.createElement('button'); b.textContent = s.name; b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(s.id === tab));
@@ -308,7 +329,8 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       b.setAttribute('aria-pressed', String(closet.wearing(it.id)));
       b.setAttribute('aria-label', have ? it.name : `아직 못 찾은 ${RARITY[it.rare]} 꾸미기`);
       const n = document.createElement('span'); n.className = 'nm'; n.textContent = have ? it.name : '???';
-      b.append(closet.picture(it.id, renderer, chara), n);
+      const p = document.createElement('span'); p.className = 'pw'; p.textContent = `체력+${it.hp} 공격+${it.atk}`;
+      b.append(closet.picture(it.id, renderer, chara), n, p);
       b.addEventListener('click', () => {
         if (!have) { tell(it.id, true); return; }
         if (closet.wearing(it.id)) closet.takeOff(tab); else { closet.wear(it.id); waveUntil = time + 1.5; if (it.id === 'backpack' || it.id === 'wings' || it.id === 'cape') spin = 2.5; }

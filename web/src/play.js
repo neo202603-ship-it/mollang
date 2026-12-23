@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { selectCharacter, closeSelect, firstCharacter, CHARACTERS } from './select.js';
-import { createCloset, createClosetScreen, RARITY, SLOTS } from './closet.js';
+import { BASE, createCloset, createClosetScreen, RARITY, SLOTS } from './closet.js';
 import jellyBytes from './jellyfish.glb';
 import propsBytes from './props.glb';
 import vortexBytes from './vortex.glb';
@@ -705,7 +705,7 @@ async function start() {
           if (clock - lastFallSay > 2) { lastFallSay = clock; say('팅! 저 공은 단단하네'); }
         } else {
           // 빈 공은 퐁! 튕겨 날아감
-          const k = Math.min(1.6, 0.3 / b.r);
+          const k = Math.min(1.6, 0.3 / b.r) * heft();
           b.vx += dir.x * 6.5 * k + p.vel.x * 0.05; b.vz += dir.z * 6.5 * k + p.vel.z * 0.05; b.vy = Math.max(b.vy || 0, 2.2 + 1.5 * k);
           sfx.bonk(0.35, 0.03);
           p.vel.set(-dir.x * 1.2, 1.5, -dir.z * 1.2); p.bounced = true;
@@ -1198,7 +1198,7 @@ async function start() {
     pic.replaceChildren(); giftCard.className = it ? `r${it.rare}` : '';
     if (it) { pic.append(closet.picture(it.id, renderer, chara)); giftCard.dataset.id = it.id; } else pic.textContent = '🎉';
     name.textContent = it ? it.name : '전부 모았어요!';
-    sub.textContent = it ? `${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · ${closet.save.owned.length}/${closet.list.length}` : '옷장에서 마음껏 골라 입어요';
+    sub.textContent = it ? `${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · 체력 +${it.hp} 공격력 +${it.atk} · ${closet.save.owned.length}/${closet.list.length}` : '옷장에서 마음껏 골라 입어요';
     btn.hidden = !it || closet.wearing(it.id);
     bannerEl.classList.remove('show'); // 글자가 카드와 겹치지 않게
     giftCard.hidden = false; cardUntil = performance.now() + 7000;
@@ -1437,11 +1437,12 @@ async function start() {
     const cx = c.g.position.x, cz = c.g.position.z;
     if (c.surprise === 'snake') spawnSnake(cx, cz); else if (c.surprise === 'water') spawnWater(cx, c.g.position.y, cz); else spawnConfetti(cx, cz);
     scare = { x: cx, z: cz, kind: c.surprise || 'confetti' };
+    if (scare.kind !== 'water') tire(TIRE[scare.kind]);
     if (scare.kind === 'water') {
       // 물줄기 바로 아래에 있을 때만 흠뻑 젖음. 멀리서 깼으면 물은 상자 아래 바닥에만 쏟아짐
       scare.wet = Math.hypot(pos.x - cx, pos.z - cz) < 0.55;
       phase = 'scared'; pt = 0; chara.setState('idle'); sfx.splash(1.4);
-      if (scare.wet) { chara.poke(1.2); say('촤아아—! 으악, 물벼락!!'); } else say('촤아아—! 어? 물이 쏟아진다!');
+      if (scare.wet) { tire(TIRE.water); chara.poke(1.2); say('촤아아—! 으악, 물벼락!!'); } else say('촤아아—! 어? 물이 쏟아진다!');
       return;
     }
     phase = 'scared'; pt = 0; chara.setState('idle');
@@ -1684,7 +1685,7 @@ async function start() {
     stage = stageFor(level);
     const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
-    handCount = 0; gift = null; drawStars();
+    handCount = 0; gift = null; energy = 1; drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     const r = rng(level * 31 + 5);
     // 기운 순서는 공간마다 다름. 번개 기운은 4단계부터 한 번 꼭 들어가고, 모자라면 색이 겹침
@@ -1722,7 +1723,7 @@ async function start() {
   const qr = new THREE.Quaternion();
   function updateBalls(dt, dvx, dvz) {
     const B = env.balls;
-    const DOLL_R = 0.27;
+    const DOLL_R = 0.27, w = heft();
     for (const b of B) {
       b.cool -= dt;
       if (b.held || b.falling) continue;
@@ -1737,10 +1738,10 @@ async function start() {
           const push = Math.max(0, dvx * nx + dvz * nz);
           const rel = (b.vx - dvx) * nx + (b.vz - dvz) * nz;
           if (rel < 0) {
-            const kick = (1.1 + push * 1.6) * Math.min(1, (0.25 / b.r) ** 1.3);
+            const kick = (1.1 + push * 1.6) * Math.min(1, (0.25 / b.r) ** 1.3) * w;
             b.vx += nx * kick - rel * nx * 0.5;
             b.vz += nz * kick - rel * nz * 0.5;
-            if (push > 0.4) b.vy = 1.2 + push * 0.6; // 통 튀어 오름
+            if (push > 0.4) b.vy = (1.2 + push * 0.6) * w; // 통 튀어 오름
             if (b.cool <= 0) { sfx.bonk(Math.min(1, 0.4 + push * 0.5), b.r); b.cool = 0.25; chara.poke(0.25); }
           }
         }
@@ -1963,7 +1964,7 @@ async function start() {
         if (k > 0.35 && k < 0.55) ex.kickR = -0.6; // 발 뒤로
         if (k > 0.55 && !g.kicked) {
           g.kicked = true; ex.kickR = 1.1; // 뻥!
-          const kk = Math.min(1, (0.3 / b.r) ** 1.2);
+          const kk = Math.min(1, (0.3 / b.r) ** 1.2) * heft();
           b.vx += dir.x * 3.4 * kk; b.vz += dir.z * 3.4 * kk; b.vy = 1.8 * kk;
           sfx.bonk(1, b.r); chara.poke(0.8); say('뻥!');
         }
@@ -2122,7 +2123,7 @@ async function start() {
   const pellets = []; // 날아가는 구슬
   // ── HP: 상자와 공마다 체력이 있고, 도구마다 공격력만큼 깎임. 맞은 것 위에만 HP 막대와 깎인 숫자가 뜸
   // 상자 30 (망치 두 번), 공중 상자도 30 (뛰어서 내려치면 두 배), 빈 공 10 (송곳 한 번), 캡슐 든 공 20 (송곳 두 번), 반짝 공 10
-  const ATK = { kick: 16, homi: 6, hammer: 10, hammerJump: 10, awl: 10, gun: 4, gunHard: 2, laser: 20, bolt: 10, hand: 0 };
+  const ATK = { kick: 16, homi: 6, hammer: 10, hammerJump: 10, awl: 12, gun: 4, gunHard: 2, laser: 20, bolt: 12, hand: 0 };
   const hpMax = (o) => (o.hpMax ??= o.mesh ? (o.heavy ? 20 : 10) : o.sky ? 10 : 30);
   const hpOf = (o) => (o.hpNow ??= hpMax(o));
   const hpBars = new Map();
@@ -2166,12 +2167,46 @@ async function start() {
     scene.add(sp); dmgPops.push({ sp, life: 0.9 });
   }
   // 맞힘: 공격력만큼 깎고, 0이 되면 true
+  // 실제로 깎이는 양 = 도구 공격력 × (몰랑이 공격력 / 10) ÷ 단계 방어력. 방어력은 단계마다 5%씩, 21단계에서 두 배로 멈춤
+  const defense = () => Math.min(2, 1 + level * 0.05);
+  const power = () => closet.stats().atk / BASE.atk / defense();
+  // 공 무게: 방어력과 함께 무거워져 덜 밀리고, 공격력이 높으면 다시 수월해짐. 0.45 아래로는 안 내려가서 언제나 밀림
+  const heft = () => THREE.MathUtils.clamp(power(), 0.45, 1.15);
   function damage(o, dmg, quiet) {
+    dmg *= power();
     hpOf(o); o.hpNow = Math.max(0, o.hpNow - dmg);
     showHp(o, quiet ? null : dmg);
     return o.hpNow <= 0;
   }
+  // ── 몰랑이 체력: 망치질과 깜짝 놀람으로 줄고, 다 닳으면 잠깐 쪼그려 쉬며 다시 참. 게임이 끝나지는 않음
+  const TIRE = { swing: 5, jump: 7, awl: 3, snake: 20, water: 15, confetti: 10, knock: 25 };
+  const REST_T = 3.2;
+  let energy = 1; // 0~1 (꾸미기를 바꿔 입어도 비율은 그대로)
+  const lifeBar = (() => {
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+    sp.scale.set(0.8, 0.2, 1); sp.renderOrder = 22; sp.visible = false; scene.add(sp);
+    return { sp, g: cv.getContext('2d'), tex, shown: -1, until: 0 };
+  })();
+  function tire(n) { energy = Math.max(0, energy - n / closet.stats().hp); lifeBar.until = clock + 2.4; }
+  function updateLife(dt) {
+    if (phase === 'play') energy = Math.min(1, energy + 0.4 * dt / closet.stats().hp);
+    const fade = phase === 'doorScene' || phase === 'enter' || phase === 'descend' ? 0 : Math.min(1, Math.max(0, (lifeBar.until - clock) / 0.4));
+    lifeBar.sp.visible = fade > 0; lifeBar.sp.material.opacity = fade;
+    if (!fade) return;
+    const v = Math.round(energy * 100);
+    if (v !== lifeBar.shown) {
+      lifeBar.shown = v;
+      const g = lifeBar.g; g.clearRect(0, 0, 256, 64);
+      g.fillStyle = 'rgba(58,42,74,0.9)'; g.beginPath(); g.roundRect(4, 12, 248, 44, 22); g.fill();
+      if (v > 0) { g.fillStyle = v > 25 ? '#ff8fb8' : '#ff5f6b'; g.beginPath(); g.roundRect(11, 19, Math.max(30, 234 * energy), 30, 15); g.fill(); }
+      lifeBar.tex.needsUpdate = true;
+    }
+    chara.joints.head.localToWorld(lifeBar.sp.position.set(0, 0.62, 0)); lifeBar.sp.position.y += 0.42;
+  }
   function updateHp(dt) {
+    updateLife(dt);
     for (const [o, e] of hpBars) {
       const gone = o.mesh ? !env.balls.includes(o) : o.broken;
       const fade = gone ? 0 : Math.min(1, Math.max(0, (e.until - clock) / 0.4));
@@ -2775,6 +2810,7 @@ async function start() {
           for (const o of env.balls) { if (o.held) continue; const d = Math.hypot(o.mesh.position.x - pos.x, o.mesh.position.z - pos.z) - o.r; if (d < 0.75 && d < bd) { bd = d; b = o; } }
           if (b) { yaw = Math.atan2(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z); }
         }
+        if (b) tire(TIRE.awl);
         if (b && !damage(b, ATK.awl)) {
           // 캡슐 든 단단한 공은 한 번으로는 안 터짐: HP가 깎이고 한 번 더
           b.vy = Math.max(b.vy || 0, 0.8); c_shakeBall(b); sfx.bonk(0.6, b.r); chara.poke(0.3);
@@ -2846,7 +2882,7 @@ async function start() {
         const cos = (dx * fx_ + dz * fz_) / d;
         if (cos < 0.55) continue;
         if (b.heavy) continue; // 캡슐이 든 무거운 공은 꿈쩍 안 함
-        const f = ((cos - 0.55) / 0.45) * (7.5 - d) * 7 * Math.min(1.4, (0.25 / b.r) ** 0.9);
+        const f = ((cos - 0.55) / 0.45) * (7.5 - d) * 7 * Math.min(1.4, (0.25 / b.r) ** 0.9) * Math.sqrt(heft());
         b.vx += (dx / d * 0.5 + fx_ * 0.5) * f * dt; b.vz += (dz / d * 0.5 + fz_ * 0.5) * f * dt;
         if (Math.random() < dt * 2) b.vy = Math.max(b.vy, 1 + Math.random()); // 바람에 붕 뜸
       }
@@ -2945,7 +2981,7 @@ async function start() {
           return;
         }
         if (blk && !blk.obj.mesh) { laserT = { cube: blk.obj, left: 1 }; say(`앗, ${eul(blk.obj.label)} 먼저 맞았다!`); return; }
-        if (!laserInf) ammo.laser = Math.max(0, (ammo.laser ?? 0) - LASER_DRAIN * dt);
+        if (!laserInf) ammo.laser = Math.max(0, (ammo.laser ?? 0) - LASER_DRAIN * Math.min(1, power()) * dt); // 단단해진 상자도 충전 하나로 두 개쯤 녹임
         if (Math.ceil(ammo.laser) !== laserTick) { laserTick = Math.ceil(ammo.laser); renderItems(); }
         if (blk) {
           const b = blk.obj;
@@ -2954,7 +2990,7 @@ async function start() {
           if (damage(b, ATK.laser * dt, true)) { popBall(b, { noKick: true }); if (clock - lastFallSay > 1.5) { lastFallSay = clock; say('앞을 막던 공이 펑!'); } }
           return;
         }
-        laserAcc += ATK.laser * dt;
+        laserAcc += ATK.laser * power() * dt;
         const shown = laserAcc >= 5; // 숫자는 5씩 모아서 띄움
         o.left = damage(tgt, ATK.laser * dt, !shown) ? 0 : 1;
         if (shown) laserAcc = 0;
@@ -3159,7 +3195,7 @@ async function start() {
         if (b) {
           // 공은 꾹 눌렸다가(납작) 퐁 튕겨 나감. 터지지는 않음
           b.squashT = 0; const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z, d = Math.hypot(dx, dz) || 1;
-          b.vx += dx / d * 3.2 * Math.min(1.5, 0.3 / b.r); b.vz += dz / d * 3.2 * Math.min(1.5, 0.3 / b.r); b.vy = Math.max(b.vy || 0, 2.4);
+          b.vx += dx / d * 3.2 * heft() * Math.min(1.5, 0.3 / b.r); b.vz += dz / d * 3.2 * heft() * Math.min(1.5, 0.3 / b.r); b.vy = Math.max(b.vy || 0, 2.4);
           sfx.bonk(0.6, b.r); chara.poke(0.4); say('콕! …퐁! 공은 안 터지고 튕겨 나갔다');
         } else say('콕! …땅만 팠다');
       }
@@ -3250,7 +3286,7 @@ async function start() {
           if (b.heavy || b.held || b.falling) continue;
           const dx = b.mesh.position.x - pos.x, dz = b.mesh.position.z - pos.z, d = Math.hypot(dx, dz);
           if (d < 0.2 || d > 2.6 || (dx * fx_ + dz * fz_) / d < 0.75) continue;
-          const f = (2.8 - d) * 0.22 * Math.min(1.3, 0.25 / b.r);
+          const f = (2.8 - d) * 0.22 * Math.min(1.3, 0.25 / b.r) * heft();
           b.vx += fx_ * f; b.vz += fz_ * f; hornPushed++;
         }
       }
@@ -3803,6 +3839,17 @@ async function start() {
         say(stage.empty ? `기운 상자가 흩어져 있어! 기운 ${stage.need}개를 모으자 (꽝도 있대)` : `기운 상자 ${stage.need}개가 흩어져 있어! 찾아보자`);
         lastInput = t;
       }
+    } else if (phase === 'rest') {
+      // 지침: 쪼그리고 눈 감고 숨 고르기 → 체력이 가득 차면 폴짝
+      const k = Math.min(pt / 0.35, 1) * (1 - THREE.MathUtils.clamp((pt - REST_T + 0.3) / 0.3, 0, 1));
+      energy = Math.min(1, pt / (REST_T - 0.3)); lifeBar.until = clock + 1.2;
+      ex.press = (0.26 + Math.sin(pt * 4) * 0.04) * k; ex.eyes = 1 - 0.88 * k; ex.headTilt = 0.2 * k; ex.tilt = 0.06 * k; ex.armL = ex.armR = 0.12 * k;
+      if (pt > REST_T) {
+        energy = 1; ex.press = 0; ex.eyes = 1; ex.headTilt = 0; ex.tilt = 0; ex.armL = ex.armR = 0;
+        phase = 'play'; pt = 0; lastInput = t - 2.5; hopV = Math.max(hopV, 1.8); chara.poke(0.8); say('다시 힘이 난다!');
+      }
+    } else if (phase === 'play' && energy <= 0 && hopY <= 0 && !goal?.held && awlSpree <= 0 && openAt < 0 && env.open < 1) {
+      phase = 'rest'; pt = 0; chara.setState('idle'); say('헥헥… 잠깐만 쉬자');
     } else if (phase === 'play') {
       let ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
       let iz = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
@@ -4189,7 +4236,7 @@ async function start() {
         }
         if (pt > 1.5) {
           // 버티다가 꽈당
-          phase = 'knock'; pt = 0; knocked = true;
+          phase = 'knock'; pt = 0; knocked = true; tire(TIRE.knock);
           sfx.thud(1); shockwave(0.8);
           chara.poke(1.6);
           chara.setState('lie');
@@ -4224,22 +4271,25 @@ async function start() {
       // 망치를 번쩍 들었다가 쾅! 세 번 때려야 쨍그랑 (레이저보다 확실히 힘들게)
       const homi = breakWith === 'homi';
       // 호미는 다섯 번 콕콕 (찍을 때마다 금이 늘어남)
-      const hits = homi ? [0.6, 1.2, 1.8, 2.4, 3.0] : [0.75, 1.55, 2.35];
-      for (let i = 0; i < hits.length; i++) {
-        hammerPose(dt, pt, hits[i]);
-        if (pt > hits[i] && pt - dt <= hits[i] && !c.broken) {
+      // 깨질 때까지 때림: 횟수는 상자 방어력과 몰랑이 공격력에 따라 달라짐
+      const first = homi ? 0.6 : 0.75, gap = homi ? 0.6 : 0.8, near = Math.max(0, Math.floor((pt - first) / gap));
+      for (let i = near; i <= near + 1; i++) {
+        const hit = first + gap * i;
+        if (!c.broken || pt < c.brokeAt + 0.36) hammerPose(dt, pt, hit);
+        if (pt > hit && pt - dt <= hit && !c.broken) {
+          tire(TIRE.swing);
           c.hp = damage(c, homi ? ATK.homi : ATK.hammer) ? 0 : 1; c.shake = 1; chara.poke(0.5);
-          if (homi) addCracks(c, 3 + i);
+          if (homi) addCracks(c, Math.min(3 + i, 7));
           if (c.hp > 0) {
-            if (homi) { sfx.bonk(0.7, 0.06); sfx.crackle && sfx.crackle(0.4); say(['콕!', '콕! 금이 갔다', '콕! 쩍…', '콕!! 쩌저적…', '콕!'][i]); }
-            else { sfx.bonk(1, 0.1); sfx.thud(0.4); say(i === 0 ? '쾅!' : '쾅!! 금이 갔다… 한 번 더!'); }
+            if (homi) { sfx.bonk(0.7, 0.06); sfx.crackle && sfx.crackle(0.4); say(['콕!', '콕! 금이 갔다', '콕! 쩍…', '콕!! 쩌저적…'][Math.min(i, 3)]); }
+            else { sfx.bonk(1, 0.1); sfx.thud(0.4); say(i === 0 ? '쾅!' : hpOf(c) <= ATK.hammer * power() ? '쾅!! 금이 갔다… 한 번 더!' : '쾅! 단단하다…'); }
             c.rim.material.opacity = 1; c.glass.material.opacity = 0.8;
           }
           else { shatter(c); c.halo.visible = true; sfx.part('key'); sfx.thud(0.7); say(homi ? '와르르! 호미로 해냈다!' : '쨍그랑!'); }
         }
       }
       if (c.broken && c.brokeAt == null) c.brokeAt = pt;
-      if (pt > (breakWith === 'homi' ? 3.7 : 3.05) || (c.broken && pt > c.brokeAt + 0.7)) { // 다 깨지면 바로 다음으로
+      if (c.broken && pt > c.brokeAt + 0.7) { // 다 깨지면 바로 다음으로
         ex.tilt = 0; ex.fwdL = ex.fwdR = 0;
         breaking = null; phase = 'play'; pt = 0;
         exMark.visible = false;
@@ -4324,13 +4374,14 @@ async function start() {
           ex.armR = 0.2; ex.fwdL = 0.6; ex.armL = 0.3; ex.headTilt = -0.5;
         }
       } else hammerPose(dt, pt, J + 0.48);
+      if (pt > J + 0.48 && pt - dt <= J + 0.48) tire(TIRE.jump);
       if (pt > J + 0.48 && pt - dt <= J + 0.48 && !c.sky && !damage(c, equipped === 'homi' ? ATK.homi : ATK.hammerJump)) {
         // 공중 상자도 망치로 세 번: 아직이면 쾅! 하고 내려와서 다시 뛰어오름
         c.shake = 1; sfx.bonk(1, 0.1); sfx.thud(0.4); chara.poke(0.5);
-        say(hpOf(c) > hpMax(c) * 0.5 ? '쾅! 한 번 더 뛰자!' : '쾅!! 금이 갔다… 마지막 한 번!');
+        say(hpOf(c) > (equipped === 'homi' ? ATK.homi : ATK.hammerJump) * power() ? '쾅! 한 번 더 뛰자!' : '쾅!! 금이 갔다… 마지막 한 번!');
         c.jumpHit = true;
       } else if (pt > J + 0.48 && pt - dt <= J + 0.48) {
-        if (c.sky) damage(c, ATK.awl);
+        if (c.sky) damage(c, 1e3); // 반짝 공은 단계가 올라도 콕 한 번
         c.hp = 0; c.shake = 1;
         shatter(c); c.halo.visible = true; if (c.g.userData.shadow) c.g.userData.shadow.visible = false;
         if (c.sky) { sfx.pop(0.45); sfx.part('key'); say('콕! 펑!'); }
@@ -4825,6 +4876,8 @@ async function start() {
   window.__dbg.use = (k) => startUse(k);
   window.__dbg.open = (i) => startOpen(env.capsules[i]);
   window.__dbg.pt = () => pt;
+  window.__dbg.stats = () => ({ ...closet.stats(), energy, power: power() });
+  window.__dbg.tire = tire;
   window.__dbg.worn = () => worn;
   window.__dbg.chara = chara;
   window.__dbg.yawSet = (y) => { yaw = y; };

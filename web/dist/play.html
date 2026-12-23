@@ -124,6 +124,9 @@
   #closet .close { margin: 0 0 0 auto; height: 44px; padding: 0 14px; font-size: 16px; font-weight: 900; white-space: nowrap; background: #ffd59e; color: #2a2347; border: 2px solid #0e0b1c; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; }
   #closet .sheet { position: absolute; left: 0; right: 0; bottom: 0; height: 52%; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px 12px 0;
     background: #2a2347; border-top: 2px solid #c9b8ff; border-radius: 22px 22px 0 0; }
+  #closet .stats { display: flex; gap: 18px; margin: 0 4px 10px; font-size: 14px; font-weight: 800; } #closet .stats b { font-size: 18px; font-variant-numeric: tabular-nums; } #closet .stats small { font-size: 13px; color: #a8f0b4; }
+  #closet .stats .hp b { color: #ff9dc2; } #closet .stats .atk b { color: #ffd59e; }
+  #closet .cell .pw { font-size: 11px; font-weight: 700; line-height: 1.2; opacity: .8; white-space: nowrap; letter-spacing: -.3px; }
   #closet .tabs { display: flex; gap: 6px; }
   #closet .tabs button { flex: 1; margin: 0; min-height: 44px; padding: 0; font-size: 15px; font-weight: 800; background: #3a3163; color: #f4eeff; border: 2px solid transparent; border-radius: 12px; }
   #closet .tabs button[aria-selected="true"] { background: #ffd59e; color: #2a2347; }
@@ -170,7 +173,7 @@
 </div>
 <div id="closet" role="dialog" aria-label="옷장" hidden>
   <header><h2>옷장</h2><span class="count"></span><button class="close" aria-label="옷장 닫고 게임으로 돌아가기">✕ 닫기</button></header>
-  <div class="sheet"><div class="tabs" role="tablist"></div><div class="info" aria-live="polite"></div><div class="grid"></div></div>
+  <div class="sheet"><div class="stats"><span class="hp">체력 <b></b> <small></small></span><span class="atk">공격력 <b></b> <small></small></span></div><div class="tabs" role="tablist"></div><div class="info" aria-live="polite"></div><div class="grid"></div></div>
 </div>
 <div class="hud" id="panel" hidden>
   <h1 id="chara-name">몰랑이</h1>
@@ -216,6 +219,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223h"></script>
+<script src="play.js?v=20261223i"></script>
 </body>
 </html>

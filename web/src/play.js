@@ -931,7 +931,6 @@ async function start() {
   if (peekBtn) {
     peekBtn.textContent = '';
     peekBtn.setAttribute('aria-label', '누른 채 끌면 돌려 보기, 두 손가락으로 확대·축소');
-    Object.assign(peekBtn.style, { padding: '0', width: '76px', height: '76px', borderRadius: '50%' });
     const cv = document.createElement('canvas'); cv.width = cv.height = 152;
     Object.assign(cv.style, { width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
     peekBtn.appendChild(cv); gz.cv = cv;
@@ -1212,7 +1211,7 @@ async function start() {
     C.face.scale.setScalar(hurry && ticking ? 1 + 0.05 * Math.max(0, Math.cos(t * Math.PI * 2)) : 1);
   }
   // 문 위 시계가 화면 밖이거나 버튼에 가려지면 라이프 옆에 남은 시간을 대신 보여 줌
-  const CLOCK_COVER = ['#gear', '#closetq', '#giftbar', '#gauges', '#purse'].map((q) => document.querySelector(q));
+  const CLOCK_COVER = ['#stage', '#lives', '#giftbar', '#purse', '#gauges', '#side'].map((q) => document.querySelector(q));
   let clockLook = 0;
   function watchClock(dt) {
     clockLook -= dt; if (clockLook > 0) return; clockLook = 0.2;
@@ -3132,7 +3131,18 @@ async function start() {
   }
   // 손을 떼면 연사 멈춤 (탄 수가 바뀌며 버튼이 새로 그려져도 놓치지 않게 창 전체에서 받음)
   for (const ev of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(ev, () => { gunHold = false; });
-  let itemsKey = '';
+  let itemsKey = '', shownTool = null;
+  const stageEl = document.querySelector('#stage');
+  // 도구 줄: 가려진 도구가 있는 쪽 끝을 흐리게
+  function edgeItems() {
+    const x = itemsEl.scrollLeft, end = itemsEl.scrollWidth - itemsEl.clientWidth;
+    itemsEl.classList.toggle('less', x > 4); itemsEl.classList.toggle('more', x < end - 4);
+  }
+  if (itemsEl) {
+    itemsEl.addEventListener('scroll', edgeItems, { passive: true });
+    itemsEl.addEventListener('wheel', (e) => { if (!gz.on && !e.deltaX) itemsEl.scrollLeft += e.deltaY; }, { passive: true }); // PC 마우스 휠
+    window.addEventListener('resize', edgeItems);
+  }
   const cntText = (k) => (ammo[k] == null ? null : k === 'laser' ? (laserInf ? '∞' : Math.ceil(ammo[k]) + '%') : String(ammo[k]));
   function renderItems() {
     if (!itemsEl) return;
@@ -3143,12 +3153,9 @@ async function start() {
       return;
     }
     itemsKey = key;
+    const slid = itemsEl.scrollLeft; // 옆으로 밀어 둔 자리는 그대로
     itemsEl.replaceChildren(); spellsEl.replaceChildren();
-    // 맨 왼쪽: 지금 몇 단계인지
-    const lv = document.createElement('div'); lv.className = 'lvq'; lv.setAttribute('aria-label', `${level + 1}단계`);
-    const ln = document.createElement('span'); ln.className = 'n'; ln.textContent = String(level + 1);
-    const lt = document.createElement('span'); lt.className = 't'; lt.textContent = '단계';
-    lv.append(ln, lt); itemsEl.append(lv);
+    stageEl.querySelector('b').textContent = String(level + 1); stageEl.setAttribute('aria-label', `${level + 1}단계`);
     for (const k of inv) {
       const b = document.createElement('button');
       b.className = 'item' + (equipped === k ? ' on' : '') + (ammo[k] === 0 ? ' empty' : '');
@@ -3167,8 +3174,16 @@ async function start() {
       });
 
       b.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); tapItem(k); });
-      (MAGIC.includes(k) ? spellsEl : itemsEl).append(b); // 모은 마법은 도구 위 왼쪽에 따로
+      (MAGIC.includes(k) ? spellsEl : itemsEl).append(b); // 모은 마법은 왼쪽 게이지 아래에 따로
     }
+    itemsEl.scrollLeft = slid;
+    const on = itemsEl.querySelector('.on'); // 새로 든 도구가 가려져 있으면 보이는 곳까지 밀어 줌
+    if (on && equipped !== shownTool) {
+      const l = on.offsetLeft - itemsEl.offsetLeft, r = l + on.offsetWidth;
+      if (l < itemsEl.scrollLeft + 34) itemsEl.scrollLeft = l - 34; else if (r > itemsEl.scrollLeft + itemsEl.clientWidth - 34) itemsEl.scrollLeft = r - itemsEl.clientWidth + 34;
+    }
+    shownTool = equipped;
+    edgeItems();
     showMana(true);
   }
   function equip(k) {

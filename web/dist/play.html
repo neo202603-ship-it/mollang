@@ -9,15 +9,33 @@
     font-family: "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", system-ui, sans-serif; overflow: hidden; }
   #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; -webkit-user-select: none; user-select: none; }
   body { -webkit-tap-highlight-color: transparent; }
-  #gear { position: fixed; left: 16px; top: 16px; margin: 0; width: 44px; height: 44px; padding: 0; display: grid; place-items: center;
-    background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; z-index: 2; }
+  /* ── 화면 배치. 상단(#top): 진행 상황, 왼쪽(#gauges, #spells): 주인공의 힘, 오른쪽(#side, #peek): 설정과 화면 조작, 하단(#dock): 가방과 도구
+     각 자리의 크기는 아래 변수로만 바꿈. 새 버튼은 역할이 맞는 묶음 안에 넣으면 저절로 줄을 섬 */
+  :root { --el: calc(12px + env(safe-area-inset-left)); --er: calc(12px + env(safe-area-inset-right)); --et: calc(10px + env(safe-area-inset-top)); --eb: calc(12px + env(safe-area-inset-bottom));
+    --bar: 40px; --under: calc(var(--et) + var(--bar) + 10px); --tool: 54px; --above: calc(var(--eb) + var(--tool) + 12px); --low: var(--above); --btn: 42px; --peek: 76px; }
+  @media (max-width: 560px) { :root { --el: calc(8px + env(safe-area-inset-left)); --er: calc(8px + env(safe-area-inset-right)); --et: calc(8px + env(safe-area-inset-top)); --bar: 34px;
+    --low: calc(var(--above) + 48px); --peek: 68px; } } /* 폰 세로: 안내 말이 가운데 한 줄을 다 쓰므로 양옆 버튼은 그 위로 */
+  @media (max-height: 460px) { :root { --et: calc(6px + env(safe-area-inset-top)); --eb: calc(8px + env(safe-area-inset-bottom)); --bar: 34px; --under: calc(var(--et) + var(--bar) + 6px); --tool: 50px; --above: calc(var(--eb) + var(--tool) + 8px); --btn: 36px; --peek: 58px; } }
+  #top, #side, #dock { position: fixed; display: flex; z-index: 1; pointer-events: none; }
+  #top > *, #side > *, #dock > * { pointer-events: auto; flex: none; }
+  #top { left: var(--el); right: var(--er); top: var(--et); height: var(--bar); gap: 8px; }
+  #top .gap { flex: 1; pointer-events: none; }
+  #side { right: var(--er); top: var(--under); flex-direction: column; gap: 7px; }
+  #dock { left: var(--el); right: var(--er); bottom: var(--eb); align-items: flex-end; gap: 8px; }
+  .chip { position: relative; margin: 0; height: 100%; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center; gap: 4px; white-space: nowrap;
+    background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; }
+  #side button { margin: 0; width: var(--btn); height: var(--btn); padding: 0; display: grid; place-items: center; box-sizing: border-box; font-size: 18px;
+    background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; }
+  @media (max-width: 560px) { #top { gap: 5px; } .chip { padding: 0 7px; gap: 2px; } }
   #gear svg { width: 24px; height: 24px; transition: transform .35s ease; }
-  #gear[aria-expanded="true"] { background: #c9b8ff; color: #2a2347; }
+  #side #gear[aria-expanded="true"] { background: #c9b8ff; color: #2a2347; }
   #gear[aria-expanded="true"] svg { transform: rotate(90deg); }
-  .hud { transform-origin: top left; transition: opacity .2s ease, transform .2s ease; }
+  .hud { transform-origin: top right; transition: opacity .2s ease, transform .2s ease; }
   .hud[hidden] { display: block; visibility: hidden; opacity: 0; transform: scale(.92) translateY(-6px); pointer-events: none; }
-  .hud { position: fixed; left: 16px; top: 70px; padding: 12px 14px; width: 230px;
+  .hud { position: fixed; right: calc(var(--er) + var(--btn) + 10px); top: var(--under); padding: 12px 14px; width: min(290px, calc(100vw - 110px)); z-index: 3;
+    max-height: calc(100vh - var(--under) - var(--above)); max-height: calc(100dvh - var(--under) - var(--above)); box-sizing: border-box; overflow-y: auto; touch-action: pan-y;
     background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 14px; box-shadow: 4px 4px 0 #0e0b1c; }
+  @media (max-width: 560px) { .hud { top: calc(var(--under) + 92px); max-height: calc(100vh - var(--under) - 92px - var(--above)); max-height: calc(100dvh - var(--under) - 92px - var(--above)); } } /* 게이지는 늘 보이게 그 아래로 */
   h1 { font-size: 17px; margin: 0 0 6px; }
   .keys { font-size: 12.5px; line-height: 1.7; opacity: .55; transition: opacity .4s; }
   body.can-play .keys { opacity: 1; }
@@ -27,23 +45,18 @@
   button { margin-top: 8px; font: inherit; font-size: 12.5px; padding: 5px 10px; color: #2a2347; background: #e8dcff;
     border: 2px solid #0e0b1c; border-radius: 8px; cursor: pointer; }
   button:focus-visible, input:focus-visible { outline: 3px solid #ffd59e; outline-offset: 2px; }
-  #peek { position: fixed; right: 16px; bottom: calc(22px + env(safe-area-inset-bottom)); margin: 0; padding: 10px 14px; font-weight: 800;
-    background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 14px; box-shadow: 3px 3px 0 #0e0b1c;
+  #peek { position: fixed; right: var(--er); bottom: var(--low); z-index: 1; margin: 0; padding: 0; width: var(--peek); height: var(--peek); box-sizing: border-box;
+    background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 50%; box-shadow: 3px 3px 0 #0e0b1c;
     touch-action: none; -webkit-user-select: none; user-select: none; }
   #peek.on { background: #c9b8ff; color: #2a2347; }
-  #speedq { position: fixed; right: 102px; bottom: calc(40px + env(safe-area-inset-bottom)); margin: 0; width: 48px; height: 40px; padding: 0;
-    font-weight: 900; font-size: 16px; background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; }
-  #soundq { position: fixed; right: 158px; bottom: calc(40px + env(safe-area-inset-bottom)); margin: 0; width: 48px; height: 40px; padding: 0;
-    font-size: 19px; background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; }
-  #soundq[aria-pressed="false"] { opacity: 0.75; }
-  #bgmq { position: fixed; right: 158px; bottom: calc(88px + env(safe-area-inset-bottom)); margin: 0; width: 48px; height: 40px; padding: 0; display: grid; place-items: center;
-    background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; }
+  #side #soundq[aria-pressed="false"] { opacity: 0.75; }
   #bgmq svg { width: 24px; height: 24px; } #bgmq .off { display: none; stroke: #ff6f91; }
   #bgmq[aria-pressed="false"] { opacity: 0.75; } #bgmq[aria-pressed="false"] .off { display: inline; }
-  #speedq[aria-pressed="true"] { background: #ffd59e; color: #2a2347; border-color: #ffd59e; }
-  #status { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 8px 16px;
+  #side #speedq { font-weight: 900; font-size: 16px; }
+  #side #speedq[aria-pressed="true"] { background: #ffd59e; color: #2a2347; border-color: #ffd59e; }
+  #status { position: fixed; left: 50%; bottom: var(--above); box-sizing: border-box; transform: translateX(-50%); padding: 8px 16px;
     background: #fffaf0; color: #3a2a2e; border: 2px solid #3a2a2e; border-radius: 999px; font-weight: 700; font-size: 15px;
-    box-shadow: 3px 3px 0 #0e0b1c; white-space: nowrap; max-width: 88vw; overflow: hidden; text-overflow: ellipsis; }
+    box-shadow: 3px 3px 0 #0e0b1c; white-space: nowrap; max-width: calc(100vw - 200px); overflow: hidden; text-overflow: ellipsis; }
   a { color: #c9b8ff; font-size: 12px; }
   .speed { display: flex; align-items: center; gap: 6px; font-size: 12.5px; margin-top: 8px; }
   .speed button { margin: 0; padding: 3px 10px; font-weight: 700; }
@@ -62,16 +75,20 @@
     text-shadow: 0 3px 0 #0e0b1c, 0 0 18px #0008; opacity: 0; pointer-events: none; }
   #banner.show { animation: banner 5s ease forwards; }
   #banner .sub { font-size: 17px; font-weight: 700; margin-top: 8px; opacity: 0.92; }
+  @media (max-width: 560px) { #banner { font-size: 22px; padding: 0 calc(var(--er) + var(--btn) + 6px); word-break: keep-all; } #banner .sub { font-size: 15px; } } /* 오른쪽 버튼 줄과 겹치지 않게 */
   @keyframes banner { 0% { opacity: 0; transform: translateY(10px); } 15%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
   #fade { position: fixed; inset: 0; background: #fffdf6; opacity: 0; pointer-events: none; transition: opacity .8s ease; }
   #fade.on { opacity: 1; transition-duration: .9s; }
   @media (prefers-reduced-motion: reduce) { .hole.filled, #banner.show { animation: none; opacity: 1; } }
   .auto-note { font-size: 12px; margin-top: 6px; opacity: .75; }
   body.auto .auto-note { opacity: 1; color: #ffd59e; font-weight: 700; }
-  @media (max-width: 560px) { #status { bottom: calc(92px + env(safe-area-inset-bottom)); font-size: 14px; } .hud { width: min(230px, calc(100vw - 56px)); } .hole { width: 24px; height: 24px; } #holes { gap: 8px; padding: 8px 12px; top: 18px; } }
-  #items { position: fixed; left: 12px; bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; gap: 8px; flex-wrap: wrap; max-width: calc(100vw - 230px); flex-wrap: nowrap; }
-  @media (max-width: 560px) { #items { max-width: calc(100vw - 110px); } #speedq { right: 30px; bottom: calc(148px + env(safe-area-inset-bottom)); } #soundq { right: 30px; bottom: calc(196px + env(safe-area-inset-bottom)); } #bgmq { right: 30px; bottom: calc(244px + env(safe-area-inset-bottom)); } }
-  :is(#items, #spells) .item { margin: 0; width: 52px; height: 52px; padding: 0; display: grid; place-items: center; align-content: center; gap: 1px;
+  @media (max-width: 560px) { #status { font-size: 14px; max-width: calc(100vw - 16px); } .hole { width: 24px; height: 24px; } #holes { gap: 8px; padding: 8px 12px; top: 18px; } }
+  #dock #items { flex: 0 1 auto; min-width: 0; display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 9px 8px 4px 2px; margin: -9px 0 -4px; } /* 많으면 옆으로 밀어서 봄 */
+  #items::-webkit-scrollbar { display: none; } #items .item { flex: none; }
+  #items.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 34px), #0003); mask-image: linear-gradient(90deg, #000 calc(100% - 34px), #0003); }
+  #items.less { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 34px), #0003); mask-image: linear-gradient(270deg, #000 calc(100% - 34px), #0003); }
+  #items.more.less { -webkit-mask-image: linear-gradient(90deg, #0003, #000 34px calc(100% - 34px), #0003); mask-image: linear-gradient(90deg, #0003, #000 34px calc(100% - 34px), #0003); }
+  :is(#items, #spells) .item { margin: 0; width: var(--tool); height: var(--tool); box-sizing: border-box; padding: 0; display: grid; place-items: center; align-content: center; gap: 1px;
     background: #2a2347e6; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 14px; box-shadow: 3px 3px 0 #0e0b1c;
     touch-action: manipulation; animation: pop .45s cubic-bezier(.3,1.8,.5,1); }
   :is(#items, #spells) .item .ic { font-size: 22px; line-height: 1; }
@@ -79,10 +96,8 @@
   :is(#items, #spells) .item .nm { font-size: 10.5px; font-weight: 700; line-height: 1.1; }
   :is(#items, #spells) .item { position: relative; }
   :is(#items, #spells) .item .cnt { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #ff6f91; color: #fff; font-size: 11px; font-weight: 900; line-height: 18px; text-align: center; box-shadow: 0 2px 0 #0e0b1c66; }
-  #items .lvq { width: 52px; height: 52px; display: grid; place-items: center; align-content: center; gap: 0; border-radius: 12px;
-    background: #2a2347d9; color: #ffd59e; border: 2px solid #ffd59e; box-shadow: 3px 3px 0 #0e0b1c; pointer-events: none; }
-  #items .lvq .n { font-size: 22px; font-weight: 900; line-height: 1; }
-  #items .lvq .t { font-size: 10.5px; font-weight: 700; line-height: 1.1; color: #f4eeff; }
+  #stage { color: #ffd59e; border-color: #ffd59e; font-size: 13px; font-weight: 800; } #stage b { font-size: 20px; font-weight: 900; }
+  @media (max-width: 560px) { #stage { font-size: 11.5px; gap: 1px; } #stage b { font-size: 17px; } }
   :is(#items, #spells) .item.on { background: #ffd59e; color: #2a2347; border-color: #fff; }
   #spells .item::after { content: ''; position: absolute; inset: 0 0 auto; height: var(--need, 0%); background: #0e0b1cb0; pointer-events: none; }
   #spells .item { overflow: hidden; }
@@ -91,9 +106,11 @@
   @keyframes charged { 40% { transform: scale(1.18); box-shadow: 0 0 0 6px #59b7ff88; } }
   #gauges .mp.shake { animation: manalow .4s; }
   @keyframes manalow { 25%, 75% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
-  #spells { position: fixed; left: 12px; bottom: calc(88px + env(safe-area-inset-bottom)); display: flex; flex-direction: column-reverse; gap: 10px; }
-  @media (max-width: 560px) { #spells { bottom: calc(140px + env(safe-area-inset-bottom)); } }
-  #spells .item { border-radius: 50%; width: 56px; height: 56px; background: #4b2f8ae6; border-color: #ffd84d; }
+  /* 게이지 아래부터 도구 위까지. 자리가 모자라면 옆 줄로 넘어감 */
+  #spells { position: fixed; left: var(--el); bottom: var(--low); z-index: 1; display: flex; flex-flow: column-reverse wrap; align-content: flex-start; gap: 8px; pointer-events: none;
+    max-height: calc(100vh - var(--low) - var(--under) - 96px); max-height: calc(100dvh - var(--low) - var(--under) - 96px); }
+  #spells .item { pointer-events: auto; }
+  #spells .item { border-radius: 50%; background: #4b2f8ae6; border-color: #ffd84d; }
   #select { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
   #select[hidden] { display: none; }
   #select h2 { margin: calc(32px + env(safe-area-inset-top)) 16px 0; font-size: 26px; font-weight: 900; text-shadow: 0 3px 0 #0e0b1c; }
@@ -107,8 +124,7 @@
   #select-go:disabled { opacity: .6; }
   @media (max-height: 520px) { #select h2 { margin-top: 10px; font-size: 20px; } #select .pick { max-width: 170px; padding-bottom: 2px; } #select .pick span { padding: 4px 14px; font-size: 15px; }
     #select-go { margin: 6px 0 calc(12px + env(safe-area-inset-bottom)); padding: 8px 20px; font-size: 17px; } }
-  #closetq, #giftbar { position: fixed; top: 16px; margin: 0; height: 44px; background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; z-index: 2; }
-  #gauges { position: fixed; left: 16px; top: 70px; z-index: 1; display: grid; gap: 5px; padding: 7px 10px 7px 8px; background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; pointer-events: none; }
+  #gauges { position: fixed; left: var(--el); top: var(--under); z-index: 1; display: grid; gap: 5px; padding: 7px 10px 7px 8px; background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; pointer-events: none; }
   #gauges div { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; line-height: 1; color: #f4eeff; } #gauges span { width: 35px; }
   #gauges i { display: block; width: 78px; height: 9px; border-radius: 6px; background: #0e0b1c; overflow: hidden; } #gauges b { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--c); transition: width .25s; }
   #gauges .hp { --c: #ff8fb8; } #gauges .atk { --c: #ffc65c; } #gauges .def { --c: #8fe08a; } #gauges .mp { --c: #59b7ff; } #gauges .low { --c: #ff4f5e; }
@@ -116,34 +132,34 @@
   @keyframes glow { 0%, 100% { box-shadow: 3px 3px 0 #0e0b1c, 0 0 0 0 #ffe99a00; } 45% { box-shadow: 3px 3px 0 #0e0b1c, 0 0 22px 7px #ffe99acc; } }
   @keyframes sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
   @media (prefers-reduced-motion: reduce) { #gauges.surge, #gauges.surge .up b { animation: none; } }
-  @media (max-height: 420px) { #gauges { top: 66px; padding: 4px 8px 4px 6px; gap: 3px; } }
-  #closetq { left: 68px; width: 44px; padding: 0; display: grid; place-items: center; }
+  @media (max-height: 460px) { #gauges { padding: 4px 8px 4px 6px; gap: 3px; } }
+  #closetq { margin: 0; width: var(--tool); height: var(--tool); box-sizing: border-box; padding: 0; display: grid; place-items: center; align-content: center; gap: 2px; font-size: 10.5px; font-weight: 700; line-height: 1.1;
+    background: #3a3163; color: #f4eeff; border: 2px solid #ffd59e; border-radius: 14px; box-shadow: 3px 3px 0 #0e0b1c; }
   #closetq svg { width: 26px; height: 26px; }
   .fresh { position: relative; }
-  #closetq.fresh { position: fixed; }
   .fresh::after { content: attr(data-n); position: absolute; top: -9px; right: -9px; min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; border-radius: 11px;
     background: #ff3f6c; color: #fff; border: 2px solid #fff; font: 900 12px/18px system-ui, sans-serif; text-align: center; box-shadow: 0 2px 0 #0e0b1c; pointer-events: none; }
   #closetq.hop { animation: hop 0.7s ease 3; } #closetq.fresh { border-color: #ff9db9; }
   @keyframes hop { 0%, 100% { transform: none; } 25% { transform: translateY(-7px) rotate(-7deg); } 50% { transform: none; } 70% { transform: translateY(-4px) rotate(6deg); } }
   @media (prefers-reduced-motion: reduce) { #closetq.hop { animation: none; } }
-  #giftbar { right: 16px; padding: 0 12px; display: flex; align-items: center; gap: 4px; }
-  #giftbar svg { width: 20px; height: 20px; } #giftbar .box { width: 24px; height: 24px; margin-right: 4px; }
+  #giftbar svg { width: 20px; height: 20px; } #giftbar .box { width: 22px; height: 22px; margin-right: 2px; }
   #giftbar .star { fill: #0e0b1c; stroke: #c9b8ff88; stroke-width: 1.5; } #giftbar .star.on { fill: #ffd84d; stroke: #fff; }
-  #purse { position: fixed; right: 16px; top: 70px; margin: 0; height: 40px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 6px; background: #2a2347d9; color: #ffe9b0; border: 2px solid #ffcf4d; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; z-index: 2; }
-  #purse.fresh { position: fixed; }
+  #purse { color: #ffe9b0; border-color: #ffcf4d; }
   #purse svg { width: 24px; height: 24px; } #purse b { font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; } #purse.up svg { animation: pop .3s cubic-bezier(.3,1.8,.5,1); }
   /* 라이프 하트. 문 위 시계가 안 보일 때(timed)만 남은 시간이 옆에 붙음 */
-  #lives { position: fixed; right: 16px; top: 120px; height: 34px; padding: 0 9px; display: flex; align-items: center; gap: 3px; z-index: 1; box-sizing: border-box;
-    background: #2a2347d9; color: #ffe9b0; border: 2px solid #ff9db9; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; pointer-events: none; }
+  #lives { color: #ffe9b0; border-color: #ff9db9; pointer-events: none; }
   #lives svg { width: 20px; height: 20px; fill: #ff5f86; stroke: #fff; stroke-width: 1.8; transition: fill .3s; } #lives svg.off { fill: #0e0b1c; stroke: #c9b8ff88; }
   #lives b { display: none; min-width: 44px; margin-right: 3px; text-align: center; font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; } #lives.timed b { display: block; }
   #lives.hurry b { color: #ff8a99; } #lives.lose { animation: lose .7s ease; }
   @keyframes lose { 0%, 100% { transform: none; } 15% { transform: scale(1.25); } 30%, 60% { transform: scale(1.15) translateX(-5px); } 45%, 75% { transform: scale(1.1) translateX(5px); } }
   @media (prefers-reduced-motion: reduce) { #lives.lose { animation: none; } }
-  @media (max-width: 560px) { #lives { height: 30px; padding: 0 7px; gap: 2px; } #lives svg { width: 17px; height: 17px; } #gauges i { width: 64px; } } /* 문 위 시계와 기운 칸을 덜 가리게 */
+  @media (max-width: 560px) { #lives svg { width: 16px; height: 16px; } #lives b { min-width: 38px; font-size: 14px; } #gauges i { width: 64px; } /* 폰: 한 줄에 다 들어가게 */
+    #giftbar svg { width: 15px; height: 15px; } #giftbar .box { width: 17px; height: 17px; } #purse svg { width: 18px; height: 18px; } #purse b { font-size: 14px; } }
+  @media (max-width: 380px) { #top { gap: 4px; } .chip { padding: 0 5px; } #lives { gap: 1px; } #lives svg { width: 14px; height: 14px; } #giftbar { gap: 1px; } #giftbar svg { width: 13px; height: 13px; } #giftbar .box { width: 15px; height: 15px; margin-right: 1px; } }
   #giftbar.up { animation: pop .5s cubic-bezier(.3,1.8,.5,1); }
   #giftcard { position: fixed; left: 50%; transform: translateX(-50%); top: calc(150px + env(safe-area-inset-top)); z-index: 2; display: flex; align-items: center; gap: 12px; box-sizing: border-box;
     width: min(340px, calc(100vw - 32px)); padding: 10px 12px; background: #fffaf0; color: #3a2a2e; border: 3px solid var(--r, #c9b8ff); border-radius: 18px; box-shadow: 4px 4px 0 #0e0b1c; }
+  @media (max-width: 560px) { #giftcard { left: var(--el); right: calc(var(--er) + var(--btn) + 10px); transform: none; width: auto; } } /* 오른쪽 버튼을 가리지 않게 */
   #giftcard[hidden], #closet[hidden], #giftcard [hidden] { display: none; }
   #giftcard .pic { flex: none; width: 72px; height: 72px; display: grid; place-items: center; font-size: 40px; background: #4a4176; border-radius: 12px; }
   #giftcard .pic img { width: 66px; height: 66px; } #giftcard .pic .swatch { width: 46px; height: 46px; }
@@ -183,7 +199,8 @@
   body.closet-open > :not(canvas):not(#closet):not(script) { visibility: hidden; }
   @media (orientation: landscape) { #closet .sheet { left: auto; top: 0; height: auto; width: min(52%, 460px); border-radius: 22px 0 0 22px; border-top: 0; border-left: 2px solid #c9b8ff; }
     #closet header { right: calc(min(52%, 460px) + 16px); } /* 닫기 버튼이 도감에 가려지지 않게 인형 쪽에 */
-    #giftcard { left: auto; right: 16px; transform: none; } }
+    #giftcard { left: auto; right: calc(var(--er) + var(--btn) + 14px); transform: none; } }
+  @media (max-height: 460px) { #giftcard { top: calc(var(--under) + 4px); } }
   body.selecting > :not(canvas):not(#select):not(script) { visibility: hidden; }
 </style>
 </head>
@@ -197,23 +214,43 @@
   </div>
   <button id="select-go" disabled>불러오는 중…</button>
 </div>
+<!-- 상단: 진행 상황 -->
+<div id="top">
+<div id="stage" class="chip" role="img" aria-label="1단계"><b>1</b>단계</div>
+<div id="lives" class="chip" role="img" aria-label="라이프 3개"><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500C5 15.500 2.500 12 2.500 8.500A5 5 0 0 1 12 6.500a5 5 0 0 1 9.500 2c0 3.500-2.500 7-9.500 12z" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500C5 15.500 2.500 12 2.500 8.500A5 5 0 0 1 12 6.500a5 5 0 0 1 9.500 2c0 3.500-2.500 7-9.500 12z" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500C5 15.500 2.500 12 2.500 8.500A5 5 0 0 1 12 6.500a5 5 0 0 1 9.500 2c0 3.500-2.500 7-9.500 12z" stroke-linejoin="round"/></svg></div>
+<span class="gap"></span>
+<button id="giftbar" class="chip" aria-label="이 공간의 선물">
+  <svg class="box" viewBox="0 0 24 24" fill="none" stroke="#ff9db9" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 6 7 4.500S10.500 2.500 12 7c1.500-4.500 5-4 5-2.500S15 7 12 7z"/></svg>
+  <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>
+</button>
+<button id="purse" class="chip" aria-label="금화">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.500" fill="#ffcf4d" stroke="#fff3c4" stroke-width="1.500"/><path d="M12 6.500l1.700 3.500 3.800.5-2.800 2.700.7 3.800-3.400-1.800-3.400 1.800.7-3.800-2.800-2.700 3.800-.5z" fill="#d98a1f"/></svg><b>0</b>
+</button>
+</div>
+<!-- 왼쪽: 주인공의 힘 (게이지와 마법) -->
+<div id="gauges" role="img" aria-label="체력, 공격력, 방어력, 마나"><div class="hp"><span>체력</span><i><b></b></i></div><div class="atk"><span>공격력</span><i><b></b></i></div><div class="def"><span>방어력</span><i><b></b></i></div><div class="mp"><span>마나</span><i><b></b></i></div></div>
+<div id="spells" aria-label="모은 마법"></div>
+<!-- 오른쪽: 설정과 화면 조작 -->
+<div id="side">
 <button id="gear" aria-label="설정 패널 열기" aria-expanded="false" aria-controls="panel" title="설정">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
   </svg>
 </button>
+<button id="bgmq" aria-label="배경 음악 끄기" aria-pressed="true" title="배경 음악">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="17.500" cy="16" r="2.5" fill="currentColor"/><path class="off" stroke-width="3" d="M3 3l18 18"/></svg>
+</button>
+<button id="soundq" aria-label="소리 켜기" aria-pressed="true">🔊</button>
+<button id="speedq" aria-label="게임 속도 바꾸기" aria-pressed="false">x1</button>
+</div>
+<button id="peek" aria-label="누르는 동안 멀리 보기">멀리 보기</button>
+<!-- 하단: 가방과 도구 -->
+<div id="dock">
 <button id="closetq" aria-label="가방 열기" title="가방">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6V4.500a3 3 0 0 1 6 0V6M5 11a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v8.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 19.500zM8.500 21v-6h7v6M8.500 17.500h7M10 10.500h4"/></svg>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6V4.500a3 3 0 0 1 6 0V6M5 11a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v8.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 19.500zM8.500 21v-6h7v6M8.500 17.500h7M10 10.500h4"/></svg><span>가방</span>
 </button>
-<div id="gauges" role="img" aria-label="체력, 공격력, 방어력, 마나"><div class="hp"><span>체력</span><i><b></b></i></div><div class="atk"><span>공격력</span><i><b></b></i></div><div class="def"><span>방어력</span><i><b></b></i></div><div class="mp"><span>마나</span><i><b></b></i></div></div>
-<button id="giftbar" aria-label="이 공간의 선물">
-  <svg class="box" viewBox="0 0 24 24" fill="none" stroke="#ff9db9" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 6 7 4.500S10.500 2.500 12 7c1.500-4.500 5-4 5-2.500S15 7 12 7z"/></svg>
-  <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>
-</button>
-<button id="purse" aria-label="금화">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.500" fill="#ffcf4d" stroke="#fff3c4" stroke-width="1.500"/><path d="M12 6.500l1.700 3.500 3.800.5-2.800 2.700.7 3.800-3.400-1.800-3.400 1.800.7-3.800-2.800-2.700 3.800-.5z" fill="#d98a1f"/></svg><b>0</b>
-</button>
-<div id="lives" role="img" aria-label="라이프 3개"><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500C5 15.500 2.500 12 2.500 8.500A5 5 0 0 1 12 6.500a5 5 0 0 1 9.500 2c0 3.500-2.500 7-9.500 12z" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500C5 15.500 2.500 12 2.500 8.500A5 5 0 0 1 12 6.500a5 5 0 0 1 9.500 2c0 3.500-2.500 7-9.500 12z" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500C5 15.500 2.500 12 2.500 8.500A5 5 0 0 1 12 6.500a5 5 0 0 1 9.500 2c0 3.500-2.500 7-9.500 12z" stroke-linejoin="round"/></svg></div>
+<div id="items" aria-label="얻은 도구"></div>
+</div>
 <div id="giftcard" role="status" hidden>
   <div class="pic"></div>
   <div><div class="name"></div><div class="sub"></div><button class="wear">입어 보기</button> <button class="go">가방</button></div>
@@ -229,15 +266,15 @@
     바닥을 톡: 그곳으로 걸어가요<br />
     가챠 캡슐을 톡: 열어서 도구를 얻어요 (기운 상자는 망치로만 깨져요)<br />
     기운 상자를 톡: 찾아가서 깨고 기운을 받아요<br />
-    왼쪽 아래 도구 칸: 한 번 누르면 들고, 또 누르면 써요<br />
+    맨 아래 도구 칸: 옆으로 밀면 더 보여요. 한 번 누르면 들고, 또 누르면 써요<br />
     에너지 음료 칸을 톡: 마시면 체력이 30% 차요<br />
     기운을 흡수하면 종류마다 다른 게이지 두 개가 차올라요: 분홍·번개는 체력과 공격력, 하늘·초록·바람은 체력과 방어력, 노랑·보라는 공격력과 방어력<br />
-    동그란 마법 버튼: 누른 다음 물건을 톡 하면 마법이 걸려요 (바람 마법은 누르면 바로). 마나가 가득 차야 쓸 수 있고, 쓰면 다시 처음부터 차요<br />
+    왼쪽 동그란 마법 버튼: 누른 다음 물건을 톡 하면 마법이 걸려요 (바람 마법은 누르면 바로). 마나가 가득 차야 쓸 수 있고, 쓰면 다시 처음부터 차요<br />
     마법은 체력이 많을수록 넓게(100%면 공간 전체), 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
     기운 상자를 직접 깨면 선물 별이 늘고, 공간을 깰 때 더 귀한 꾸미기가 나와요<br />
-    오른쪽 아래 <b>멀리 보기</b>: 누르는 동안 둘러보기
+    오른쪽 아래 <b>동그란 버튼</b>: 누른 채 끌면 둘러보기
   </div>
   <div class="auto-note">3초 동안 손을 떼면 몰랑이가 스스로 기운 상자를 찾아 깨고, 문 위 칸을 다 채우면 문으로 들어가요</div>
   <div class="speed" role="group" aria-label="게임 속도">속도
@@ -252,14 +289,6 @@
 <div id="banner" aria-live="polite"></div>
 <div id="fade"></div>
 <div id="status" role="status" aria-live="polite">…</div>
-<button id="soundq" aria-label="소리 켜기" aria-pressed="true">🔊</button>
-<button id="bgmq" aria-label="배경 음악 끄기" aria-pressed="true" title="배경 음악">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="17.500" cy="16" r="2.5" fill="currentColor"/><path class="off" stroke-width="3" d="M3 3l18 18"/></svg>
-</button>
-<button id="speedq" aria-label="게임 속도 바꾸기" aria-pressed="false">x1</button>
-<button id="peek" aria-label="누르는 동안 멀리 보기">멀리 보기</button>
-<div id="spells" aria-label="모은 마법"></div>
-<div id="items" aria-label="얻은 도구"></div>
 <script>
   // 톱니 버튼: 누르면 패널이 펼쳐지고, 다시 누르면 닫힘 (상태는 저장)
   (() => {
@@ -275,6 +304,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223zp"></script>
+<script src="play.js?v=20261223zq"></script>
 </body>
 </html>

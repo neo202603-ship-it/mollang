@@ -2703,7 +2703,7 @@ async function start() {
   // 상자 30 (1단계에서 망치 세 번), 공중 상자도 30 (뛰어서 내려치면 더 세서 두 번), 빈 공은 크기만큼 5~16, 캡슐 든 공 20 (송곳 두 번), 반짝 공 10
   // 도구 수치는 단계 방어력이 가장 높을 때(두 배)까지 보고 맞춤: 망치 3 → 5번, 뛰어 치기 2 → 4번, 송곳은 작은 공이면 언제나 한 번
   const ATK = { kick: 16, homi: 8, hammer: 12, hammerJump: 18, homiJump: 12, lift: 35, liftHard: 14, squash: 45, squashHard: 24, gust: 24, gustHard: 12, awl: 12, gun: 4, gunHard: 2, laser: 20, bolt: 32, fire: 32, hand: 0 };
-  const hpMax = (o) => (o.hpMax ??= o.mesh ? (o.heavy ? 20 : Math.round(THREE.MathUtils.clamp(o.r * 32, 5, 16))) : o.sky ? 10 : 30);
+  const hpMax = (o) => (o.hpMax ??= o.mesh ? (o.heavy ? 14 : Math.round(THREE.MathUtils.clamp(o.r * 32, 5, 16))) : o.sky ? 10 : 30);
   const hpOf = (o) => (o.hpNow ??= hpMax(o));
   const hpBars = new Map();
   function hpAnchor(o) {
@@ -2745,8 +2745,8 @@ async function start() {
     scene.add(sp); dmgPops.push({ sp, life: 0.9 });
   }
   // 맞힘: 공격력만큼 깎고, 0이 되면 true
-  // 실제로 깎이는 양 = 도구 공격력 × (몰랑이 공격력 / 10) ÷ 단계 방어력. 방어력은 단계마다 5%씩, 21단계에서 두 배로 멈춤
-  const defense = () => Math.min(2, 1 + level * 0.05);
+  // 실제로 깎이는 양 = 도구 공격력 × (몰랑이 공격력 / 10) ÷ 단계 방어력. 방어력은 단계마다 2.5%씩, 21단계에서 1.5배로 멈춤
+  const defense = () => Math.min(1.5, 1 + level * 0.025);
   const power = () => heroStats().atk / BASE.atk / defense();
   // 공 무게: 방어력과 함께 무거워져 덜 밀리고, 공격력이 높으면 다시 수월해짐. 0.45 아래로는 안 내려가서 언제나 밀림
   const heft = () => THREE.MathUtils.clamp(power(), 0.45, 1.15);

@@ -17,6 +17,8 @@ import pestBytes from './pests.glb';
 import { createSfx } from './sfx.js';
 import { createBgm } from './bgm.js';
 import { themeFor, rng, makeProp } from './worlds.js';
+import { makeLand, makeDecor, dustTexture, SEASONS } from './scenery.js';
+import { stageFor, GUST, CHILL_STOP, SEASON_T } from './stages.js';
 import { createPests } from './pests.js';
 import { ENERGIES, SHAPES, createCluster, createNature, CLUSTER_READY } from './energies.js';
 
@@ -158,29 +160,11 @@ async function start() {
       if (n.material && !n.userData.isOutline) { if (n.material.map) n.material.map.dispose(); n.material.dispose(); }
     });
   }
-  // ── 단계표: 단계마다 공과 모을 기운이 늘고, 새 재미 요소가 하나씩 등장
-  //  need: 문을 여는 데 필요한 기운 수, area/cap: 공이 덮는 바닥 비율과 최대 개수
-  //  tools: 캡슐에 든 쓸모 있는 도구, junk: 쓸모없는 물건 수, floats: 공중 상자 수,
-  //  empty: 꽝 상자(깨 보면 비어 있음) 수, storm: 번개 기운 등장
-  const STAGES = [
-    { need: 3, area: 1 / 7, cap: 42, tools: ['hammer'], magic: ['lift'], junk: 1, floats: 0, empty: 0, storm: false,
-      intro: '기운 3개를 모아 문을 열자', tip: '망치 캡슐을 찾아 상자를 깨 봐' },
-    { need: 4, area: 1 / 4, cap: 75, tools: ['hammer', 'awl', 'homi'], magic: ['lift', 'squash'], junk: 1, floats: 0, empty: 0, storm: false,
-      intro: '기운 4개를 모아 문을 열자', tip: '좋은 도구는 공 속에! 송곳으로 펑' },
-    { need: 5, area: 1 / 2.8, cap: 110, tools: ['hammer', 'awl', 'springs', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 1, floats: 1, empty: 0, storm: false, wind: true,
-      intro: '기운 5개를 모아 문을 열자', tip: '새 기운: 바람! 새 도전: 공중 상자, 구슬공기총' },
-    { need: 6, laser: true, area: 1 / 2.1, cap: 150, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 0, storm: true, wind: true,
-      intro: '기운 6개를 모아 문을 열자', tip: '새 기운: 번개! 새 도구: 송풍기. 하늘에 반짝이는 공도!' },
-    { need: 7, laser: true, area: 1 / 1.7, cap: 185, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 1, storm: true, wind: true,
-      intro: '기운 7개를 모아 문을 열자', tip: '일곱 빛깔 기운이 모두 모이는 곳! 꽝 상자는 조심' },
-    { need: 7, laser: true, area: 1 / 1.6, cap: 195, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 2, empty: 2, storm: true, wind: true,
-      intro: '기운 7개를 모아 문을 열자', tip: '공중 상자 2개, 꽝 상자 2개!' },
-  ];
-  const stageFor = (lv) => STAGES[Math.min(lv, STAGES.length - 1)];
+  // 단계마다 나오는 것과 기후는 stages.js
   // 제한 시간: 모든 단계 5분 (Neo). 못 깨는 단계가 없게, 아무것도 안 입은 자동 진행이 이 안에 끝나야 함.
   // 오래 걸리는 단계가 생기면 시간이 아니라 난이도를 낮춤
   const LIMIT_MIN = 5, LIMIT = LIMIT_MIN * 60;
-  let stage = STAGES[0];
+  let stage = stageFor(0);
   // ── 문 위의 시계 모양: 기운 칸 위에 다리 두 개로 선 전광판. 숫자와 줄어드는 막대
   const CLOCK = { w: 0.86, h: 0.36, y: 2.43 };
   function makeClock(frame) {
@@ -213,9 +197,8 @@ async function start() {
     const tc = document.createElement('canvas');
     tc.width = tc.height = 256;
     const tg = tc.getContext('2d');
-    // 단계마다 다른 바닥 무늬 (모두 이음새 없이 반복되게 256 칸 안에서 그림)
-    const FLOOR_PATTERNS = ['soft', 'hex', 'scale', 'cloud', 'plank', 'stripe', 'diamond', 'brick', 'wave', 'flower'];
-    const floorPat = FLOOR_PATTERNS[(level + Math.floor(level / FLOOR_PATTERNS.length) * 3) % FLOOR_PATTERNS.length];
+    // 공간마다 다른 바닥 무늬 (모두 이음새 없이 반복되게 256 칸 안에서 그림)
+    const floorPat = th.floor;
     const [T0, T1, T2] = th.tiles;
     const wrap = (fn) => { for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) { tg.save(); tg.translate(ox, oy); fn(); tg.restore(); } };
     tg.fillStyle = T0; tg.fillRect(0, 0, 256, 256);
@@ -282,6 +265,24 @@ async function start() {
         tg.fillStyle = c; for (let i = 0; i < 5; i++) { const a = i * Math.PI * 2 / 5; tg.beginPath(); tg.arc(x + Math.cos(a) * 16, y + Math.sin(a) * 16, 11, 0, 7); tg.fill(); }
         tg.fillStyle = T0; tg.beginPath(); tg.arc(x, y, 8, 0, 7); tg.fill();
       }
+    } else if (floorPat === 'crack') {
+      // 갈라진 땅: 울퉁불퉁한 조각들. 틈은 T0
+      const n = 4, s = 256 / n, at = (i, j) => { const k = ((i % n + n) % n) * 7 + ((j % n + n) % n) * 13; return [i * s + Math.sin(k * 2.3) * 15, j * s + Math.cos(k * 1.7) * 15]; };
+      for (let i = -1; i <= n; i++) for (let j = -1; j <= n; j++) {
+        const c = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], mx = c.reduce((a, p) => a + p[0], 0) / 4, my = c.reduce((a, p) => a + p[1], 0) / 4;
+        tg.fillStyle = tg.strokeStyle = (((i + n) % n) * 3 + (j + n) % n) % 2 ? T1 : T2; tg.lineJoin = 'round'; tg.lineWidth = 6;
+        tg.beginPath(); for (const [x, y] of c) tg.lineTo(mx + (x - mx) * 0.82, my + (y - my) * 0.82); tg.closePath(); tg.fill(); tg.stroke();
+      }
+    } else if (floorPat === 'leaf') {
+      // 낙엽이 깔린 길
+      wrap(() => { for (let i = 0; i < 22; i++) { const x = (i * 97 + Math.sin(i * 5) * 40 + 256) % 256, y = (i * 47 + Math.cos(i * 3) * 50 + 256) % 256, a = i * 2.4; tg.save(); tg.translate(x, y); tg.rotate(a); tg.fillStyle = i % 2 ? T1 : T2; tg.beginPath(); tg.ellipse(0, 0, 21, 11, 0, 0, 7); tg.fill(); tg.strokeStyle = T0; tg.lineWidth = 2; tg.beginPath(); tg.moveTo(-19, 0); tg.lineTo(24, 0); tg.stroke(); tg.restore(); } });
+    } else if (floorPat === 'crater') {
+      // 달 표면의 크고 작은 구덩이
+      wrap(() => { for (const [x, y, r] of [[60, 62, 34], [190, 80, 22], [120, 180, 28], [222, 206, 36], [30, 200, 14], [128, 36, 11], [160, 128, 9]]) { tg.fillStyle = T2; tg.beginPath(); tg.arc(x, y, r, 0, 7); tg.fill(); tg.fillStyle = T1; tg.beginPath(); tg.arc(x + r * 0.14, y + r * 0.14, r * 0.78, 0, 7); tg.fill(); } });
+    } else if (floorPat === 'rainbow') {
+      // 무지개 타일: 칸마다 일곱 색이 돌아가며
+      const C7 = ['#ffb3b8', '#ffd2a6', '#fff0a8', '#bdeec0', '#b0e3f7', '#bcc4fa', '#dfc0f5', '#ffc6e6'];
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { tg.fillStyle = C7[(i + j * 2) % 8]; tg.beginPath(); tg.roundRect(i * 64 + 4, j * 64 + 4, 56, 56, 12); tg.fill(); }
     }
     const tileTex = new THREE.CanvasTexture(tc);
     tileTex.colorSpace = THREE.SRGBColorSpace;
@@ -292,7 +293,7 @@ async function start() {
     floorMat.map = tileTex;
     const floor = new THREE.Mesh(new THREE.CircleGeometry(FLOOR_R, 64), floorMat);
     floor.rotation.x = -Math.PI / 2;
-    group.add(floor);
+    group.add(floor); group.userData.tileMat = floorMat;
     const edge = new THREE.Mesh(new THREE.RingGeometry(FLOOR_R, FLOOR_R + 0.06, 96), new THREE.MeshBasicMaterial({ color: th.edge }));
     edge.rotation.x = -Math.PI / 2; edge.position.y = 0.003;
     group.add(edge);
@@ -425,7 +426,7 @@ async function start() {
     }
 
     // 날리는 입자 (빛가루, 모래, 거품, 반딧불, 눈…)
-    const N = 260;
+    const N = th.dust.n || 260;
     const dust = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
       const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 7;
@@ -433,19 +434,19 @@ async function start() {
     }
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dust, 3));
-    const dustMat = new THREE.PointsMaterial({ color: th.dust.color, size: th.dust.size, transparent: true, opacity: 0.85, depthWrite: false });
+    const dustMat = new THREE.PointsMaterial({ color: th.dust.color, size: th.dust.size, transparent: true, opacity: th.dust.opacity ?? 0.85, depthWrite: false, map: dustTexture(th.dust.kind) });
     group.add(new THREE.Points(dustGeo, dustMat));
+    // 바닥에 납작하게 깔린 것(연잎, 발자국)과 별 바깥 먼 풍경. 부딪히지 않음
+    for (const kind of th.decor || []) for (let i = 0; i < 7; i++) { const m = makeDecor(kind, rand); const a = i / 7 * 6.28 + rand() * 0.7, d = 1.6 + rand() * 3.8; m.position.set(Math.cos(a) * d, 0.006 + i * 0.0008, Math.sin(a) * d); m.rotation.y = rand() * 6.28; group.add(m); }
+    for (const [kind, x, y, z, s] of th.land || []) { const m = makeLand(kind, th, chara, rand, assets); m.position.set(x, y, z); m.scale.setScalar(s); group.add(m); }
 
     // 바닥에 뒹구는 공 (줄무늬 비치볼)
     const balls = [];
-    // 크기가 제각각인 공이 바닥의 1/3쯤을 덮도록 (그 사이에 기운 상자가 숨어 있음)
-    // (공 수를 1.5배로 늘림: 바닥의 절반쯤)
+    // 크기가 제각각인 공을 단계표의 수만큼 (그 사이에 기운 상자가 숨어 있음)
     const st = stageFor(level);
-    const AREA_GOAL = Math.PI * FLOOR_R * FLOOR_R * st.area;
-    let area = 0;
     // 바닥이 꽉 차면 남은 공은 위에서 쏟아져 내려옴 → 밀치락달치락하다 일부는 가장자리 밖으로 흘러내림
     let fails = 0;
-    for (let i = 0; area < AREA_GOAL && i < 500 && balls.length < st.cap; i++) {
+    for (let i = 0; i < 700 && balls.length < st.balls; i++) {
       const u = rand();
       const r = u < 0.5 ? 0.14 + rand() * 0.14 : u < 0.88 ? 0.28 + rand() * 0.14 : 0.42 + rand() * 0.12;
       // Blender 비치볼(반지름 0.25)을 크기에 맞춰 줄이고 공간 색으로 물들임
@@ -470,7 +471,6 @@ async function start() {
           if (Math.hypot(x - door.position.x, z - (door.position.z + 1.0)) > 1.4 + r) break;
         }
       }
-      area += Math.PI * r * r * (pour ? 0.5 : 1);
       mesh.position.set(x, r, z);
       mesh.quaternion.setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, rand() * 6));
       group.add(mesh);
@@ -479,7 +479,7 @@ async function start() {
       balls.push({ mesh, r, vx: 0, vz: 0, y: y0, vy: 0, cool: 0, pour });
     }
 
-    env = { group, theme: th, ring, door, clockSign, doorGlow, doorBeam, hinge, floaters, dustGeo, dustMat, open: 0, balls, sockets, cubes: [], shards: [], capsules: [] };
+    env = { group, theme: th, ring, door, clockSign, doorGlow, doorBeam, hinge, floaters, dustGeo, dustMat, dust: th.dust, open: 0, balls, sockets, cubes: [], shards: [], capsules: [] };
     return th;
   }
 
@@ -1152,6 +1152,9 @@ async function start() {
     box: '선물상자네? 뭐가 들었을까', ico: '반짝반짝 보석이다!', octa: '반짝이는 수정 조각이네', torus: '도넛…? 맛있겠다', pyramid: '계단 모양 피라미드네',
     sphere: '고리 달린 행성이야!', crystal: '수정이 반짝반짝 빛나…', star: '별이 날 보고 웃고 있어!', cloud: '푹신한 구름이다~',
     cactus: '선인장! 만지면 따끔하겠지?', tree: '나무다~ 그늘이 시원해', mushroom: '버섯이 날 보고 웃네?', coral: '산호가 살랑살랑',
+    stonebridge: '작은 돌다리네. 건너 볼까?', paperlamp: '종이 등이 은은해', lotus: '연꽃이 활짝 피었어!', frog: '개구리 돌상이다. 개굴?', spire: '뾰족뾰족한 바위야', rod: '번개를 부르는 막대인가 봐', snag: '번개 맞은 나무네…', log: '통나무다! 앉아 보고 싶어', acorn: '커다란 도토리! 귀여워', stalactite: '거꾸로 자라는 돌이야', cart: '수정이 가득 실린 수레다!',
+    palm: '야자수다! 시원한 그늘', vine: '덩굴이 빙글빙글 감겼어', bigflower: '꽃이 날 보고 웃네?', icepillar: '얼음 기둥이야. 차가워!', penguin: '펭귄 친구 안녕!', igloo: '얼음집이다. 똑똑, 누구 있어요?', lavapool: '앗 뜨거워! 용암이 부글부글', smokerock: '바위에서 연기가 나…', tub: '따끈따끈 온천이다~', bucket: '나무 물통에 수건까지!', stonelamp: '돌등에 불이 켜졌어',
+    bentpalm: '바람에 휘어 버렸네', shell: '조개 안녕! 바다 소리가 들려', lighthouse: '등대가 길을 비춰 줘', deer: '순록이다! 코가 반짝여', icearch: '얼음으로 만든 문이네', planet: '고리가 있는 별이다!', rocket: '로켓이다! 타 볼까?', flag: '누가 꽂아 둔 깃발이지?', wall: '튼튼한 성벽이야', flagtower: '깃발이 펄럭이는 탑이다!',
     candy: '사탕이다! 달콤해 보여', lolli: '막대사탕! 빙글빙글 무늬', snowman: '눈사람 친구 안녕!', pine: '전나무에 눈이 소복소복',
     jelly: '해파리가 둥실둥실…',
   };
@@ -1279,6 +1282,7 @@ async function start() {
   // 깨진 상자의 기운이 아직 몸에 들어오는 중이면 끝까지 받고 나서 판정 (마지막 기운을 아슬아슬하게 깨면 성공)
   const energyComing = () => !!(spill || fxPending || spillQueue.length);
   function updateClock(dt, t) {
+    updateClimate(dt);
     if (ticking && filled.length < stage.need && phase !== 'timeUp' && !window.__dbg.noTime) {
       const before = Math.ceil(timeLeft); timeLeft = Math.max(0, timeLeft - dt); const now = Math.ceil(timeLeft);
       if (now !== before && now <= HURRY && now > 0) {
@@ -1435,8 +1439,8 @@ async function start() {
     const n = closet.bags.coins - coinsOut.reduce((sum, c) => sum + c.n, 0);
     purseN.textContent = n.toLocaleString('ko-KR'); purse.setAttribute('aria-label', `금화 ${n}개, 가방 가게 열기`); purse.classList.toggle('fresh', closet.bags.canGrow || closet.bags.goodsNew); purse.dataset.n = '!';
   };
-  function dropCoins(at, n) {
-    closet.bags.earn(n); gainXp(byHand ? n * HAND_XP : n);
+  function dropCoins(at, n, xp = true) {
+    closet.bags.earn(n); if (xp) gainXp(byHand ? n * HAND_XP : n);
     const show = Math.min(n, Math.max(1, 90 - coinsOut.length));
     for (let i = 0; i < show; i++) {
       const m = new THREE.Mesh(coinGeo, COIN_FLOOR[0]), edge = new THREE.Mesh(coinGeo, COIN_FLOOR[1]); edge.scale.setScalar(1.24); m.add(edge);
@@ -1666,7 +1670,7 @@ async function start() {
   function placeCubes(r) {
     const C = env.cubes;
     // 공중 상자가 있는 단계엔 물벼락 꽝 상자를 하나 더 띄움 (필요한 기운 수와는 별개)
-    const water = stage.floats > 0 ? 1 : 0;
+    const water = stage.water;
     const total = stage.need + stage.empty;
     // 공중 상자와 꽝 상자를 어느 칸에 둘지 정함 (꽝 상자는 땅에만)
     const idx = [...Array(total).keys()].sort(() => r() - 0.5);
@@ -2039,7 +2043,7 @@ async function start() {
     placeCubes(r);
     placeCapsules(r);
     placeMagic(r);
-    pests.spawn(level); pestKx = pestKz = pestEyes = 0;
+    pests.spawn(level, stage.pests); startClimate(); pestKx = pestKz = pestEyes = 0;
     updateHoles();
     levelEl.textContent = `${level + 1}단계 · ${th.name} · 기운 ${stage.need}개`; renderItems();
     showBanner(`${level + 1}단계 · ${th.name}\n${LIMIT_MIN}분 안에 ${stage.intro}\n${shopOpens ? '가게에 마법 카드와 특수 아이템이 들어왔어!' : env.capsules.some((c) => MAGIC.includes(c.kind)) ? '반짝이는 캡슐에 마법서 조각이 들어 있어!' : stage.tip}`);
@@ -2057,6 +2061,26 @@ async function start() {
   const prevPos = new THREE.Vector3();
   const axis = new THREE.Vector3();
   const qr = new THREE.Quaternion();
+  // ── 기후: 단계표(stages.js)의 climate. 바람은 GUST.every 초마다 잠깐 불고, 사계절 공간은 SEASON_T 초마다 바뀜
+  let climate = {}, airT = 0, season = -1, airTold = false;
+  const wind = { on: false, x: 0, z: 0 };
+  const dress = (d) => { const m = env.dustMat; m.map?.dispose(); m.map = dustTexture(d.kind); m.color.set(d.color); m.size = d.size; m.opacity = d.opacity ?? 0.85; m.needsUpdate = true; env.dust = d; };
+  function startClimate() { climate = stage.climate; airT = 0; season = -1; airTold = false; wind.on = false; if (climate.seasons) turnSeason(0); }
+  function turnSeason(i) { season = i; climate = stage.climate.seasons[i]; airTold = false; const S = SEASONS[climate.id]; dress(S.dust); sun.color.set(S.sun); env.group.userData.tileMat.color.set(S.floor); }
+  function updateClimate(dt) {
+    if (!ticking || filled.length >= stage.need) { wind.on = false; return; }
+    airT += dt;
+    if (stage.climate.seasons) { const i = Math.floor(airT / SEASON_T) % stage.climate.seasons.length; if (i !== season) turnSeason(i); }
+    if (phase === 'play') {
+      if (climate.heal) gain(climate.heal * dt);
+      if (climate.chill && energy > CHILL_STOP) energy = Math.max(CHILL_STOP, energy - climate.chill * dt);
+    }
+    const w = airT % GUST.every, on = !!climate.gust && w >= GUST.from && w < GUST.from + GUST.len;
+    if (on && !wind.on) { const a = Math.random() * 6.28; wind.x = Math.cos(a); wind.z = Math.sin(a); sfx.whoosh?.(0.4 + climate.gust * 0.2); }
+    wind.on = on;
+    if (!airTold && climate.tell && (stage.climate.seasons || airT > 5) && performance.now() > bannerUntil) { airTold = true; tell(climate.tell); }
+  }
+  window.__dbg.climate = () => ({ ...climate, airT, season, wind: wind.on });
   function updateBalls(dt, dvx, dvz) {
     const B = env.balls;
     const DOLL_R = 0.27, w = heft(); let drag = 0; // 이번 프레임에 받은 공의 저항
@@ -2110,7 +2134,8 @@ async function start() {
       if (b.held) continue;
       // 굴러가며 서서히 멈춤
       const sp = Math.hypot(b.vx, b.vz);
-      const fr = Math.max(0, 1 - dt * (b.ice > 0 ? 2.2 : 0.5)); // 잘 굴러가게 (밀린 공이 금방 서지 않음)
+      const fr = Math.max(0, 1 - dt * (b.ice > 0 ? 2.2 : climate.roll ?? 0.5)); // 잘 굴러가게 (밀린 공이 금방 서지 않음)
+      if (wind.on && !b.cap && !b.falling) { const k = climate.gust * dt / Math.max(0.6, b.r / 0.25); b.vx += wind.x * k; b.vz += wind.z * k; }
       b.vx *= fr; b.vz *= fr;
       b.mesh.position.x += b.vx * dt;
       b.mesh.position.z += b.vz * dt;
@@ -2745,8 +2770,8 @@ async function start() {
     scene.add(sp); dmgPops.push({ sp, life: 0.9 });
   }
   // 맞힘: 공격력만큼 깎고, 0이 되면 true
-  // 실제로 깎이는 양 = 도구 공격력 × (몰랑이 공격력 / 10) ÷ 단계 방어력. 방어력은 단계마다 2.5%씩, 21단계에서 1.5배로 멈춤
-  const defense = () => Math.min(1.5, 1 + level * 0.025);
+  // 실제로 깎이는 양 = 도구 공격력 × (몰랑이 공격력 / 10) ÷ 단계 방어력. 방어력은 단계표(stages.js)의 def, 0.84배에서 20단계 2배까지
+  const defense = () => stage.def;
   const power = () => heroStats().atk / BASE.atk / defense();
   // 공 무게: 방어력과 함께 무거워져 덜 밀리고, 공격력이 높으면 다시 수월해짐. 0.45 아래로는 안 내려가서 언제나 밀림
   const heft = () => THREE.MathUtils.clamp(power(), 0.45, 1.15);
@@ -4289,8 +4314,8 @@ async function start() {
   // 마법은 spells 에 담겨 혼자 진행되므로, 몰랑이가 다른 연출에 들어가도 물건이 공중에 멈춰 있지 않음
   const MAGIC_CAP = { lift: ['#4aa8ff', '#d8efff'], squash: ['#ff5fae', '#ffe0f0'], gust: ['#22c9a8', '#d6fff4'] };
   const MAGIC_INK = { lift: '#3f9cff', squash: '#ff4fa3', gust: '#12b896' };
-  const DROP_BREAK = { snowman: '눈사람이 와르르… 미안해!', crystal: '수정이 쨍그랑!', ico: '보석이 산산조각!', octa: '수정 조각이 쨍그랑!', candy: '사탕이 와작!', lolli: '막대사탕이 와작!', coral: '산호가 와르르…' };
-  const DROP_BOUNCE = { torus: 0.62, cloud: 0.5, mushroom: 0.6, star: 0.55, jelly: 0.66, box: 0.35, sphere: 0.5 }; // 여기 없는 것(나무, 선인장, 피라미드…)은 쿵 하고 그대로
+  const DROP_BREAK = { snowman: '눈사람이 와르르… 미안해!', crystal: '수정이 쨍그랑!', ico: '보석이 산산조각!', octa: '수정 조각이 쨍그랑!', candy: '사탕이 와작!', lolli: '막대사탕이 와작!', coral: '산호가 와르르…', icepillar: '얼음 기둥이 쨍그랑!', icearch: '얼음 문이 와르르…', stalactite: '돌고드름이 와르르…', shell: '조개가 와작!', acorn: '도토리가 톡!' };
+  const DROP_BOUNCE = { torus: 0.62, cloud: 0.5, mushroom: 0.6, star: 0.55, jelly: 0.66, box: 0.35, sphere: 0.5, paperlamp: 0.5, planet: 0.55, lotus: 0.4, bigflower: 0.4 }; // 여기 없는 것(나무, 선인장, 피라미드…)은 쿵 하고 그대로
   // 마나: 가득 차야 마법을 쓸 수 있고, 쓰면 다 소진됨. 30초에 가득 참. 처음 시작하거나 라이프를 잃으면 0부터, 다음 단계로 넘어갈 때는 그대로 이어짐 (Neo)
   const MANA = { max: 100, perSec: 100 / 30 };
   const CHANT_T = { lift: 1.35, squash: 1.35, gust: 1.9 }; // 준비 동작 시간
@@ -4439,9 +4464,9 @@ async function start() {
   // 마법의 힘 (Neo): 체력이 많을수록 닿는 범위가 넓고, 공격력이 높을수록 세고 치명타도 잦고 강함. 쓰는 순간 남은 체력의 절반이 깎임
   //  범위는 깎이기 전 체력으로 정함
   //  만렙에 체력 100%면 공간 전체 (Neo). 최대 체력이 얼마든 %로만 셈
-  //  마법 레벨 (Neo): 지금 단계가 곧 레벨이고 MAGIC_MAX 단계가 만렙. 만렙 숫자만 바꾸면 아래가 모두 따라감
+  //  마법 레벨: 두 단계마다 하나씩 올라 19단계에 만렙 (stages.js 의 magicLv, Neo: 마법이 너무 강해서 4단계부터 하나씩)
   //  닿는 지름은 체력 %에 그대로 비례 (체력 반이면 지름도 반). 레벨은 넓이로 레벨/만렙, 위력과 치명타 확률은 40%에서 시작해 만렙에서 100%
-  const magicLv = () => Math.min(level + 1, MAGIC_MAX);
+  const magicLv = () => stage.magicLv;
   function magicForce() {
     const a = THREE.MathUtils.clamp((heroStats().atk - BASE.atk) / (BEST.atk - BASE.atk), 0, 1), lv = magicLv();
     const pow = MAGIC_MAX > 1 ? 0.4 + 0.6 * (lv - 1) / (MAGIC_MAX - 1) : 1;
@@ -4762,7 +4787,7 @@ async function start() {
   function updateMagic(dt, t) {
     manaOn ||= phase === 'play'; // 떨어져 내려와 걸을 수 있게 된 때부터 차기 시작
     tickCool(dt);
-    if (manaOn && mana < MANA.max) { mana = Math.min(MANA.max, mana + MANA.perSec * dt); showMana(); }
+    if (manaOn && mana < MANA.max) { mana = Math.min(MANA.max, mana + (climate.mana ?? 1) * MANA.perSec * dt); showMana(); }
     if (chant) { if (phase === 'useItem' && useKind === chant.k) chantStep(dt); else { const k = chant.k; endChant(true); if (byHand) wish = { k, until: clock + WISH_T }; } } // 끊기면 마나를 돌려받고, 직접 쓴 것이면 다시 씀. 도중에 놀라거나 넘어지면 마나를 돌려받음
     updateBlast(dt); updateMarks(dt); updateWish(dt); updateAim();
     // 상자가 깨지며 마법 몸짓이 먼저 끝난 경우에도 자세와 조각을 정리
@@ -5041,7 +5066,7 @@ async function start() {
   function placeCapsules(r) {
     // 쓸모 있는 4개는 늘 들어 있고, 쓸모없는 것 2개가 섞임 (망치·스프링은 공간마다 꼭 있음)
     const junk = USELESS.slice().sort(() => r() - 0.5).slice(0, 2);
-    const kinds = [...stage.tools, 'drink', ...junk.slice(0, 1)].sort(() => r() - 0.5);
+    const kinds = [...stage.tools, 'drink', ...junk.slice(0, stage.junk)].sort(() => r() - 0.5);
     for (let i = 0; i < kinds.length; i++) {
       const cols = [env.theme.colors[i % env.theme.colors.length], env.theme.colors[(i + 1) % env.theme.colors.length]];
       const m = fromTemplate('capsule', cols, () => 0, { Prop_capglass: '#e8f6ff' });
@@ -5061,22 +5086,22 @@ async function start() {
       const hide = env.capsules.filter((c) => !['awl', 'springs', 'drink'].includes(c.kind) && !USELESS.includes(c.kind));
       const big = env.balls.filter((b) => !b.pour && b.r >= 0.3 && Math.hypot(b.mesh.position.x - env.door.position.x, b.mesh.position.z - env.door.position.z) > 2.2)
         .sort((a, b) => b.r - a.r);
-      for (const c of hide) {
-        const b = big.find((x) => !x.cap && big.filter((y) => y.cap).every((y) => y.mesh.position.distanceTo(x.mesh.position) > 2.5)) || big.find((x) => !x.cap);
+      // 3단계부터 꼭 필요한 것은 가까이: 송곳은 밖에 있는 캡슐 가운데 시작하는 자리에서 가장 가까운 것에, 스프링은 그 송곳에서 가장 가까운 것에,
+      // 망치는 송곳에서 가장 가까운 공에 (망치를 맨 나중에 찾느라 공을 수십 개 터뜨리며 자꾸 쓰러지지 않게)
+      const swap = (kind, from) => {
+        const out = env.capsules.filter((c) => !hide.includes(c) && c.kind !== (kind === 'springs' ? 'awl' : '')).sort((a, b) => a.g.position.distanceTo(from) - b.g.position.distanceTo(from)), was = out.find((c) => c.kind === kind);
+        if (was) { was.kind = out[0].kind; out[0].kind = kind; }
+      };
+      const near = level >= 2 && env.capsules.find((c) => c.kind === 'awl');
+      if (near) { swap('awl', new THREE.Vector3()); swap('springs', env.capsules.find((c) => c.kind === 'awl').g.position); }
+      const awlAt = env.capsules.find((c) => c.kind === 'awl').g.position, awlFar = (b) => Math.hypot(b.mesh.position.x - awlAt.x, b.mesh.position.z - awlAt.z);
+      for (const c of hide.sort((a, b) => (b.kind === 'hammer') - (a.kind === 'hammer'))) {
+        const b = (near && c.kind === 'hammer' && big.filter((x) => awlFar(x) > 0.9).sort((x, y) => awlFar(x) - awlFar(y))[0])
+          || big.find((x) => !x.cap && big.filter((y) => y.cap).every((y) => y.mesh.position.distanceTo(x.mesh.position) > 2.5)) || big.find((x) => !x.cap);
         if (!b || !c) continue;
         b.cap = c; b.heavy = true; c.inBall = b; c.g.visible = false;
         if (b.r < 0.45) { b.mesh.scale.multiplyScalar(0.48 / b.r); b.mesh.position.y += 0.48 - b.r; b.r = 0.48; } // 캡슐이 들어갈 만큼 크게
         b.rt = 1 + r() * 2;
-      }
-      // 스프링이 나오는 3단계부터는 상자를 깨는 데 꼭 필요한 망치를 송곳 가까이 있는 공에 먼저 담음 (망치를 맨 나중에 찾느라 공을 수십 개 터뜨리며 자꾸 쓰러지지 않게)
-      // 송곳은 밖에 있는 캡슐 가운데 시작하는 자리에서 가장 가까운 것에
-      const out = env.capsules.filter((c) => !c.inBall).sort((a, b) => a.g.position.length() - b.g.position.length());
-      const was = out.find((c) => c.kind === 'awl');
-      if (level >= 2 && was) { was.kind = out[0].kind; out[0].kind = 'awl'; }
-      const awl = env.capsules.find((c) => c.kind === 'awl');
-      if (level >= 2 && awl) {
-        const near = hide.filter((c) => c.inBall).sort((a, b) => a.inBall.mesh.position.distanceTo(awl.g.position) - b.inBall.mesh.position.distanceTo(awl.g.position));
-        const kinds = near.map((c) => c.kind).sort((a, b) => (b === 'hammer') - (a === 'hammer')); near.forEach((c, i) => { c.kind = kinds[i]; });
       }
     }
     // 스포츠 공과 그 속 스페셜 가챠는 뺐음 (Neo, 2026-12-22: 특별할 게 없다). 다시 켜려면 SPORTS_ON = true
@@ -5452,7 +5477,7 @@ async function start() {
         const backTool = !goal && !specialBusy && floorItems.find((f) => f.back && !f.dropping);
         if (backTool && !needTool) { cap = null; setGoal({ kind: 'item', it: backTool }); say(`${eul(ITEMS[backTool.k].name)} 다시 집어야지`); }
         if (needTool && !cap) { setGoal({ kind: 'item', it: needTool }); }
-        const wantBalls = needCap ? hiddenCaps() : hiddenCaps().filter((h) => h.special);
+        const wantBalls = needCap ? hiddenCaps() : hiddenCaps().filter((h) => h.special && farOf(h.inBall.mesh) < boxFar); // 무한 배터리 공은 상자보다 가까울 때만 들름
         const capBall = !needTool && !cap && wantBalls.length && inv.includes('awl') && !goal
           ? wantBalls.map((h) => h.inBall).sort((a, b2) => farOf(a.mesh, a.cap.kind) - farOf(b2.mesh, b2.cap.kind))[0] : null;
         const c = cap || capBall ? null : nearestCube();
@@ -5574,7 +5599,7 @@ async function start() {
         let crowd = 0;
         for (const b of env.balls) { if (b.held || b.falling || b.ice > 0) continue; const dd = Math.hypot(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z); if (dd < b.r + 0.55) crowd++; }
         flail += ((crowd >= 2 ? Math.min(1, (crowd - 1) / 3) : 0) - flail) * (1 - Math.exp(-dt * 6));
-        const speed = (goal ? 1.3 : autoMode ? 1.25 : 1.4) * facing * (1 - 0.28 * flail);
+        const speed = (climate.walk ?? 1) * (goal ? 1.3 : autoMode ? 1.25 : 1.4) * facing * (1 - 0.28 * flail);
         pos.x += (ix / len) * speed * dt;
         pos.z += (iz / len) * speed * dt;
         const r = Math.hypot(pos.x, pos.z), maxR = FLOOR_R - 0.5;
@@ -5993,6 +6018,7 @@ async function start() {
         if (!(gift && gift.done && pt < GIFT.open + 1.5) && chara.state.name !== 'idle') chara.setState('idle');
         if (pt > 1.0 && !doorOpening) {
           doorOpening = true; exMark.visible = false; gainXp(clearXp(level + 1));
+          dropCoins(new THREE.Vector3(pos.x + toC.x * 0.6, 0.9, pos.z + toC.z * 0.6), stage.coins, false); // 문을 연 상금 (경험치는 clearXp 로 따로)
           sfx.doorOpen();
           say('문이 열린다…!');
           showBanner('문이 열렸어요');
@@ -6166,17 +6192,20 @@ async function start() {
       if (m.userData.jelly) { m.userData.jelly(t, m.userData.base); continue; }
       if (m.userData.grounded) { m.rotation.z = Math.sin(t * 1.1 + m.userData.phase) * 0.04; continue; }
       m.position.y = m.userData.base + Math.sin(t * 0.8 + m.userData.phase) * 0.15;
+      if (m.userData.upright) { m.rotation.y += m.userData.spin.y * 0.4 * dt; m.rotation.z = Math.sin(t + m.userData.phase) * 0.06; continue; } // 등불처럼 바로 서 있어야 하는 것
       m.rotation.x += m.userData.spin.x * dt;
       m.rotation.y += m.userData.spin.y * dt;
     }
-    const dd = env.theme.dust;
+    const dd = env.dust, blow = wind.on ? 2 + climate.gust * 2 : 0; // 바람이 불면 날리는 것도 함께 쓸려 감
     const arr = env.dustGeo.attributes.position.array;
     for (let i = 0; i < arr.length; i += 3) {
       arr[i + 1] += dt * dd.dir;
       if (dd.wind) arr[i] += dt * dd.wind * (0.6 + Math.sin(i) * 0.4);
       if (arr[i + 1] > 6) arr[i + 1] = 0;
       if (arr[i + 1] < 0) arr[i + 1] = 6;
-      if (arr[i] > 7) arr[i] = -7;
+      if (blow) { arr[i] += wind.x * blow * dt; arr[i + 2] += wind.z * blow * dt; }
+      if (arr[i] > 7) arr[i] = -7; else if (arr[i] < -7) arr[i] = 7;
+      if (arr[i + 2] > 7) arr[i + 2] = -7; else if (arr[i + 2] < -7) arr[i + 2] = 7;
     }
     env.dustGeo.attributes.position.needsUpdate = true;
     if (dd.blink) env.dustMat.opacity = 0.55 + Math.sin(t * 3) * 0.35;

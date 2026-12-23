@@ -5,16 +5,7 @@ import { rng } from './worlds.js';
 //  유성: 바닥에 빨간 동그라미가 뜬 자리에 떨어짐 / 해파리: 다가와서 촉수로 찰싹 / 선인장: 닿으면 따끔
 //  밤송이: 굴러다니다 닿으면 따끔, 도구로 깨거나 발로 찰 수 있음 / 먹구름: 따라다니다 번개, 바람(마법, 송풍기)으로 날려 보냄
 export const PEST_DMG = { meteor: 18, jelly: 10, storm: 11, bur: 8, cactus: 6 };
-// 단계(1부터)마다 나오는 수. gap: 유성 사이 시간(초)
-const at = (lv, table) => table.reduce((v, [from, n]) => (lv >= from ? n : v), 0);
-export const pestPlan = (lv) => ({
-  gap: at(lv, [[1, 40], [2, 30], [4, 24], [7, 19], [12, 16]]),
-  bur: at(lv, [[2, 1], [4, 2], [7, 3], [11, 4]]),
-  jelly: at(lv, [[3, 1], [9, 2]]),
-  cactus: at(lv, [[4, 1], [8, 2]]),
-  storm: at(lv, [[5, 1], [16, 2]]),
-  power: Math.min(1.25, 1 + (lv - 1) * 0.015), // 단계가 올라갈수록 조금씩 아프게
-});
+// 단계마다 나오는 수와 세기는 단계표 (stages.js 의 pests)
 const WARN = { meteor: 1.7, jelly: 1.4, storm: 1.4 }; // 때리기 전에 보여 주는 시간
 const REACH = { meteor: 0.8, jelly: 1.15, storm: 0.55 };
 const SAFE_T = 2.2; // 한 번 맞은 뒤 다시 안 맞는 시간
@@ -48,9 +39,9 @@ export function createPests(X) {
   function unmark(M) { const i = marks.indexOf(M); if (i < 0) return; marks.splice(i, 1); quiet = 2.5; M.g.parent?.remove(M.g); M.ring.material.dispose(); M.disc.material.dispose(); }
   function stepMark(M, dt) { M.t += dt; const u = Math.min(M.t / M.T, 1); M.disc.scale.setScalar(Math.max(0.01, M.r * u)); M.ring.material.opacity = 0.65 + 0.3 * Math.sin(M.t * 16); return u; }
 
-  function spawn(level) {
-    env = X.env(); plan = pestPlan(level + 1); rand = rng(level * 53 + 11); list = []; marks = []; safe = quiet = naps = 0; meteorT = Math.max(12, plan.gap * 0.6); told = {}; count = {};
-    // 선인장: 사막에는 원래 있고, 다른 공간에는 몇 개 더 심음
+  function spawn(level, pests) {
+    env = X.env(); plan = pests; rand = rng(level * 53 + 11); list = []; marks = []; safe = quiet = naps = 0; meteorT = Math.max(12, plan.gap * 0.6); told = {}; count = {};
+    // 선인장: 단계표의 수만큼 심음. 사막에 원래 있는 것은 장식이라 찌르지 않음 (tame)
     if (!env.floaters.some((m) => m.userData.kind === 'cactus')) for (let i = 0; i < plan.cactus; i++) {
       const [x, z] = X.findSpot(rand, { rMin: 3, gapCube: 1.5, gapCap: 1.4 });
       X.addProp('cactus', x, 0, z, 0.8 + rand() * 0.2);
@@ -194,7 +185,7 @@ export function createPests(X) {
     if (X.calm()) { for (const M of [...marks]) unmark(M); for (const o of list) { o.M = null; if (o.rock) { o.rock.parent?.remove(o.rock); o.gone = true; } } list = list.filter((o) => !o.gone); return; } // 문이 열리면 모두 얌전해짐
     pace = (X.late() ? 0.4 : 1) * Math.max(0.15, 0.6 ** naps); // 남은 시간이 적으면 뜸하게 (못 깨는 단계가 없게)
     if (X.free()) meteorT -= dt * pace;
-    if (meteorT < 0 && turn()) {
+    if (plan.gap && meteorT < 0 && turn()) {
       meteorT = plan.gap * (0.8 + Math.random() * 0.4);
       // 셋에 둘은 주인공 근처, 나머지는 아무 데나
       const a = Math.random() * 6.28, near = Math.random() < 0.67, r = near ? Math.random() * 0.35 : 1.5 + Math.random() * 3.5; let x = (near ? X.pos.x : 0) + Math.cos(a) * r, z = (near ? X.pos.z : 0) + Math.sin(a) * r;
@@ -202,7 +193,7 @@ export function createPests(X) {
     }
     for (const o of [...list]) if (!STEP[o.kind](o, dt, t)) list.splice(list.indexOf(o), 1);
     // 선인장: 스치기만 해도 따끔
-    if (safe <= 0 && X.pos.y < 0.5) for (const m of env.floaters) if (m.userData.kind === 'cactus' && !m.userData.mag && !(m.userData.prick > t) && dist(m.position) < X.propR(m) + 0.34) { if (hit('cactus', m.position, pick(['따끔! 선인장이다!', '아야, 가시에 찔렸어!']))) { m.userData.prick = t + 15; once('cactus', '선인장은 돌아서 가요'); } // 옆에서 일해도 계속 찔리지 않게 한참 쉼
+    if (safe <= 0 && X.pos.y < 0.5 && !plan.tame) for (const m of env.floaters) if (m.userData.kind === 'cactus' && !m.userData.mag && !(m.userData.prick > t) && dist(m.position) < X.propR(m) + 0.34) { if (hit('cactus', m.position, pick(['따끔! 선인장이다!', '아야, 가시에 찔렸어!']))) { m.userData.prick = t + 15; once('cactus', '선인장은 돌아서 가요'); } // 옆에서 일해도 계속 찔리지 않게 한참 쉼
       break; }
   }
   // 도구로 때림 (x, z 둘레 r). 맞은 것이 있으면 true. dmg가 0이면 발로 뻥

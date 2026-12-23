@@ -14,7 +14,7 @@ export const GOODS = [
   { id: 'magnetCard', type: 'card', name: '자석 카드', short: '자석', price: 150, line: `가까운 가챠 공과 캡슐을 ${PULL.n}개까지 끌어와요.`, hint: '한 번 더 누르면 가챠를 끌어와요' },
   { id: 'starCard', type: 'card', name: '별똥별 카드', short: '별똥별', price: 300, line: `별이 쏟아져 가까운 상자를 ${STARS.n}개까지 한꺼번에 때려요.`, hint: '한 번 더 누르면 별이 쏟아져요' },
   { id: 'sandglass', type: 'item', name: '모래시계', short: '모래시계', price: 200, line: '남은 시간이 1분 늘어나요.', hint: '한 번 더 누르면 1분 늘어요' },
-  { id: 'guard', type: 'item', name: '방패', short: '방패', price: 250, line: '이 단계가 끝날 때까지 방어력이 두꺼워져요. 시간이 다 돼서 다시 해도 남아 있어요.', hint: '한 번 더 누르면 방어력이 올라요' },
+  { id: 'guard', type: 'item', name: '방패', short: '방패', price: 250, line: '이 단계 동안 방어력이 두꺼워져요. 같은 단계를 다시 해도 남아요.', hint: '한 번 더 누르면 방어력이 올라요' },
   { id: 'lifeHeart', type: 'item', name: '하트', short: '하트', price: 400, line: '라이프를 1개 채워요. 라이프는 3개까지예요.', hint: '한 번 더 누르면 라이프가 차요' },
 ];
 export const GOODS_BY_ID = Object.fromEntries(GOODS.map((g) => [g.id, g]));
@@ -105,8 +105,9 @@ export function createGoods(g) {
         const s = shows[i]; s.t += dt; const u = s.t / 1.5;
         if (u >= 1 || s.room !== room) { drop(s.m); shows.splice(i, 1); continue; }
         const k = Math.min(1, u * 6), out = Math.max(0, (u - 0.8) / 0.2);
-        s.m.position.set(pos.x, pos.y + 1.75 + 0.18 * k, pos.z); s.m.scale.setScalar(1.25 * k * (1 + 0.25 * Math.sin(k * Math.PI)) * (1 - out));
-        s.m.rotation.y = g.facing() + (s.card ? (1 - Math.min(1, u * 2.2)) ** 2 * 9 : Math.sin(u * 9) * 0.25);
+        const f = g.facing(), side = 0.72; // 말풍선에 가리지 않게 머리 옆(화면 오른쪽)에
+        s.m.position.set(pos.x + Math.cos(f) * side, pos.y + 0.85 + 0.2 * k, pos.z - Math.sin(f) * side); s.m.scale.setScalar(1.25 * k * (1 + 0.25 * Math.sin(k * Math.PI)) * (1 - out));
+        s.m.rotation.y = f + (s.card ? (1 - Math.min(1, u * 2.2)) ** 2 * 9 : Math.sin(u * 9) * 0.25);
         if (Math.random() < dt * 18) g.sparkle(s.m.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0)), '#ffe9a3', 0, 0.5, 0, 0.13);
       }
       for (const [b, f] of [...frozen]) {

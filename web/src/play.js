@@ -1030,7 +1030,7 @@ async function start() {
     if (phase !== 'play' || !env) return;
     const ballMeshes = env.balls.map((b) => b.mesh);
     const cubeGroups = env.cubes.filter((c) => !c.broken).map((c) => c.g);
-    const capGroups = env.capsules.filter((c) => !c.opened && !c.inBall).map((c) => c.g);
+    const capGroups = env.capsules.filter((c) => !c.opened && !c.inBall && !c.away && !c.falling).map((c) => c.g);
     const itemGroups = floorItems.map((f) => f.m);
     const cands = [...itemGroups, ...capGroups, ...cubeGroups, ...ballMeshes, ...env.floaters, env.door];
     const h = ray.intersectObjects(cands, true).find((x) => !x.object.userData.isOutline || true);
@@ -1685,7 +1685,7 @@ async function start() {
     stage = stageFor(level);
     const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
-    handCount = 0; gift = null; energy = 1; drawStars();
+    handCount = 0; gift = null; energy = 1; clearBack(); drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     const r = rng(level * 31 + 5);
     // 기운 순서는 공간마다 다름. 번개 기운은 4단계부터 한 번 꼭 들어가고, 모자라면 색이 겹침
@@ -1808,12 +1808,13 @@ async function start() {
         }
       }
       for (const c of env.capsules) {
-        if (c.opened || c.inBall) continue; // 공 속에 숨은 캡슐은 아직 없는 것과 같음
+        if (c.opened || c.inBall || c.away || c.falling) continue; // 공 속에 숨은 캡슐은 아직 없는 것과 같음
         const dx = b.mesh.position.x - c.g.position.x, dz = b.mesh.position.z - c.g.position.z, d = Math.hypot(dx, dz), min = b.r + 0.22;
         if (d < min && d > 1e-4) {
           const nx = dx / d, nz = dz / d;
           b.mesh.position.x = c.g.position.x + nx * min; b.mesh.position.z = c.g.position.z + nz * min;
           const vn = b.vx * nx + b.vz * nz;
+          if (vn < 0 && c !== opening) { const k = 0.35 * w * Math.min(1, b.r / 0.35); c.vx = (c.vx || 0) + vn * nx * k; c.vz = (c.vz || 0) + vn * nz * k; } // 가챠도 조금 밀림
           if (vn < 0) { b.vx -= 1.6 * vn * nx; b.vz -= 1.6 * vn * nz; }
         }
       }
@@ -1826,9 +1827,8 @@ async function start() {
       // 가장자리에 닿은 공은 바깥으로 기울어 굴러가다가, 중심이 넘어가면 떨어짐
       const r = Math.hypot(b.mesh.position.x, b.mesh.position.z), maxR = FLOOR_R - b.r - 0.05;
       if (r > maxR && !b.falling && b.heavy) {
-        const nx = b.mesh.position.x / r, nz = b.mesh.position.z / r, vn = b.vx * nx + b.vz * nz;
-        b.mesh.position.x = nx * maxR; b.mesh.position.z = nz * maxR;
-        if (vn > 0) { b.vx -= 1.7 * vn * nx; b.vz -= 1.7 * vn * nz; }
+        // 오뚝이 공: 경사에 저절로 끌려가지는 않고, 중심이 넘어갈 만큼 밀리면 떨어짐 (잠시 뒤 가운데로 돌아옴)
+        if (r > FLOOR_R - b.r * 0.25) { b.falling = true; b.vy = 0; lastFallSay = clock; say('앗, 가챠 공이 떨어졌다!'); sfx.fallAway(b.r); }
       } else if (r > maxR && !b.falling) {
         const nx = b.mesh.position.x / r, nz = b.mesh.position.z / r;
         const vn = b.vx * nx + b.vz * nz;
@@ -1842,9 +1842,11 @@ async function start() {
           sfx.fallAway(b.r);
         }
       }
-      // 캡슐이 든 공: 오뚝이. 밀리면 기우뚱 밀려났다가 흔들흔들 제자리로 돌아옴
+      // 캡슐이 든 공: 오뚝이. 밀리면 기우뚱했다가 흔들흔들 일어서는데, 설 자리도 민 쪽으로 조금씩 옮겨 감
       if (b.cap && !b.falling) {
         if (!b.home) { b.home = { x: b.mesh.position.x, z: b.mesh.position.z }; b.tx = 0; b.tz = 0; b.tvx = 0; b.tvz = 0; }
+        { const mx = b.mesh.position.x - b.home.x, mz = b.mesh.position.z - b.home.z;
+          if (Math.hypot(mx, mz) > 0.06) { const k = 1 - Math.exp(-dt * 2.6 * w); b.home.x += mx * k; b.home.z += mz * k; } }
         const ox = b.mesh.position.x - b.home.x, oz = b.mesh.position.z - b.home.z;
         b.vx -= ox * 24 * dt; b.vz -= oz * 24 * dt;          // 제자리로 끌어당김
         const dmp = Math.exp(-dt * 2.4); b.vx *= dmp; b.vz *= dmp; // 몇 번 흔들리다 멈춤
@@ -1872,11 +1874,83 @@ async function start() {
     }
     // 저 아래로 사라진 공은 정리
     for (const b of gone) {
+      if (b.cap) { sendBack(b); continue; } // 가챠를 품은 공은 가운데로 돌아옴
       const i = B.indexOf(b); if (i >= 0) B.splice(i, 1);
       env.group.remove(b.mesh);
       if (goal && goal.kind === 'ball' && goal.ball === b) goal = null;
       if (spreeTarget === b) spreeTarget = null;
     }
+  }
+  // ── 바닥의 가챠 캡슐: 밀리면 조금 미끄러지고, 밖으로 나가면 떨어짐
+  function updateCaps(dt) {
+    const L = env.capsules.filter((c) => !c.opened && !c.inBall && !c.away && c !== opening);
+    for (const c of L) {
+      const p = c.g.position; c.vx ??= 0; c.vz ??= 0;
+      if (c.falling) {
+        const r = Math.hypot(p.x, p.z) || 1; c.vy -= 9 * dt;
+        p.x += (p.x / r) * 0.8 * dt; p.z += (p.z / r) * 0.8 * dt; p.y += c.vy * dt; c.g.rotation.x += dt * 4;
+        if (p.y < -9) sendBack(c);
+        continue;
+      }
+      const sp = Math.hypot(c.vx, c.vz);
+      if (sp > 1.5) { c.vx *= 1.5 / sp; c.vz *= 1.5 / sp; }
+      const k = Math.exp(-dt * 3); c.vx *= k; c.vz *= k;
+      p.x += c.vx * dt; p.z += c.vz * dt;
+      pushFromProps(p, 0.2);
+      const apart = (q, min) => { const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz); if (d < min) { const a = d > 1e-3 ? 1 / d : 0; p.x = q.x + (a ? dx * a : 1) * min; p.z = q.z + dz * a * min; } };
+      for (const q of env.cubes) if (!q.broken && !q.float) apart(q.g.position, 0.48);
+      for (const q of L) if (q !== c && !q.falling) apart(q.g.position, 0.44);
+      if (Math.hypot(p.x, p.z) > FLOOR_R - 0.12) {
+        c.falling = true; c.vy = 0; if (goal && goal.cap === c) goal = null;
+        lastFallSay = clock; say('앗, 가챠가 떨어졌다!'); sfx.fallAway(0.25);
+      }
+    }
+  }
+  // ── 떨어진 가챠(오뚝이 공, 캡슐)가 돌아오는 길: 가운데에 빛기둥이 열리고 → 위에서 툭 → 빛이 닫힘. 한 번에 하나씩
+  const backQueue = []; let back = null;
+  const backLight = (() => {
+    const g = new THREE.Group(), mk = (geo, o) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#fff2c4', transparent: true, opacity: o, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false })); m.userData.o = o; g.add(m); return m; };
+    mk(new THREE.CylinderGeometry(0.75, 0.75, 9, 40, 1, true), 0.22).position.y = 4.5;
+    mk(new THREE.CylinderGeometry(0.45, 0.45, 9, 40, 1, true), 0.25).position.y = 4.5;
+    const disc = mk(new THREE.CircleGeometry(0.8, 40), 0.55); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.012;
+    g.visible = false; scene.add(g); return g;
+  })();
+  const lightOpen = (k) => { backLight.visible = k > 0.01; backLight.scale.set(Math.max(k, 0.01), 1, Math.max(k, 0.01)); backLight.children.forEach((m) => (m.material.opacity = m.userData.o * k)); };
+  function clearBack() { backQueue.length = 0; back = null; lightOpen(0); }
+  function sendBack(o) {
+    const m = o.mesh || o.g;
+    if (o.mesh) { o.held = true; o.falling = false; if (goal && goal.ball === o) goal = null; if (spreeTarget === o) spreeTarget = null; }
+    else { o.away = true; o.falling = false; }
+    o.vx = o.vz = o.vy = 0; m.visible = false; m.position.set(0, 9, 0);
+    backQueue.push(o);
+  }
+  function updateBack(dt) {
+    if (!back) {
+      if (!backQueue.length) return;
+      back = { o: backQueue.shift(), t: 0, y: 8, vy: 0, landed: -1 };
+      sfx.part('tag');
+      if (phase === 'play' && !goal) gaze({ x: 0, z: 0 }, 1.6);
+    }
+    const o = back.o, m = o.mesh || o.g, base = o.mesh ? o.r : 0;
+    back.t += dt;
+    lightOpen(back.landed < 0 ? ease(Math.min(back.t / 0.6, 1)) : 1 - ease(THREE.MathUtils.clamp((back.t - back.landed - 0.35) / 0.6, 0, 1)));
+    if (back.landed >= 0) { if (back.t > back.landed + 0.95) { back = null; lightOpen(0); } return; }
+    if (o.mesh ? !env.balls.includes(o) : o.opened) { back.landed = back.t; return; } // 오는 길에 터졌으면 빛만 닫음
+    if (back.t < 0.6) return;
+    m.visible = true; m.rotation.set(0, m.rotation.y, 0);
+    back.vy -= 14 * dt; back.y = Math.max(0, back.y + back.vy * dt);
+    m.position.set(0, base + back.y, 0);
+    if (back.y > 0) return;
+    back.landed = back.t;
+    if (o.mesh) { o.held = false; o.y = 0; o.home = { x: 0, z: 0 }; o.tx = o.tz = 0; o.tvx = 1.5; o.tvz = 1; } else o.away = false;
+    // 가운데 있던 빈 공은 옆으로 비켜남
+    for (const b of env.balls) {
+      if (b.heavy || b.held || b.falling) continue;
+      const d = Math.hypot(b.mesh.position.x, b.mesh.position.z);
+      if (d < 1.2 && d > 1e-3) { const k = (1.2 - d) * 2.5; b.vx += b.mesh.position.x / d * k; b.vz += b.mesh.position.z / d * k; }
+    }
+    sfx.thud(0.8); if (Math.hypot(pos.x, pos.z) < 1) chara.poke(0.8);
+    say('툭! 가챠가 돌아왔다!');
   }
   function shockwave(strength) {
     // 몰랑이가 뚝 떨어지면 근처 공들이 밀려남
@@ -3551,7 +3625,7 @@ async function start() {
       }
     }
   }
-  const capsulesLeft = () => env.capsules.filter((c) => !c.opened && !c.inBall);
+  const capsulesLeft = () => env.capsules.filter((c) => !c.opened && !c.inBall && !c.away && !c.falling);
   const hiddenCaps = () => env.capsules.filter((c) => !c.opened && c.inBall);
   function placeCapsules(r) {
     // 쓸모 있는 4개는 늘 들어 있고, 쓸모없는 것 2개가 섞임 (망치·스프링은 공간마다 꼭 있음)
@@ -3628,7 +3702,7 @@ async function start() {
     }
   }
   function startOpen(c) {
-    if (!c || c.opened || c.inBall || phase !== 'play') return;
+    if (!c || c.opened || c.inBall || c.away || c.falling || phase !== 'play') return;
     opening = c; phase = 'openCapsule'; pt = 0; goal = null;
     chara.setState('idle');
     say('가챠 캡슐이다! 열어 볼까?');
@@ -4066,8 +4140,14 @@ async function start() {
       // 가챠 캡슐에 닿으면 열기
       for (const c of env.capsules) {
         if (c.opened || c.inBall) continue; // 공 속 캡슐은 공을 터뜨려야 나옴 (원래 자리에 닿아도 열리지 않게)
+        if (c.away || c.falling) continue;
         const dx = pos.x - c.g.position.x, dz = pos.z - c.g.position.z, d = Math.hypot(dx, dz), min = 0.42;
-        if (d < min && d > 1e-4) { pos.x = c.g.position.x + (dx / d) * min; pos.z = c.g.position.z + (dz / d) * min; }
+        if (d < min && d > 1e-4) {
+          // 다른 곳으로 가는 길이면 몸으로 조금씩 밀고 감
+          const k = 0.45 * heft() * (min - d) / d; c.g.position.x -= dx * k; c.g.position.z -= dz * k;
+          const ex_ = pos.x - c.g.position.x, ez_ = pos.z - c.g.position.z, e = Math.hypot(ex_, ez_) || 1;
+          pos.x = c.g.position.x + ex_ / e * min; pos.z = c.g.position.z + ez_ / e * min;
+        }
         if (d < min + 0.06 && phase === 'play' && (!goal || goal.kind === 'capsule')) startOpen(c);
       }
       // 장식물: 통과하지 않고 비켜 감 (밀려난 만큼 옆으로 미끄러지며 돌아감)
@@ -4555,6 +4635,7 @@ async function start() {
     }
     const dvx = dt > 0 ? (pos.x - prevPos.x) / dt : 0, dvz = dt > 0 ? (pos.z - prevPos.z) / dt : 0;
     if (Math.hypot(pos.x - prevPos.x, pos.z - prevPos.z) < 1) updateBalls(dt, dvx, dvz); // 공간 이동 순간은 건너뜀
+    updateCaps(dt); updateBack(dt);
     prevPos.copy(pos);
     chara.root.position.copy(pos);
     chara.root.position.y += hopY;
@@ -4878,6 +4959,8 @@ async function start() {
   window.__dbg.pt = () => pt;
   window.__dbg.stats = () => ({ ...closet.stats(), energy, power: power() });
   window.__dbg.tire = tire;
+  window.__dbg.back = () => (back ? { t: back.t, y: back.y, landed: back.landed } : null);
+  window.__dbg.walk = (x, z) => { pos.x = x; pos.z = z; };
   window.__dbg.worn = () => worn;
   window.__dbg.chara = chara;
   window.__dbg.yawSet = (y) => { yaw = y; };

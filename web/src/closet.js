@@ -59,6 +59,11 @@ const POWER = {
   color: { hp: [20, 30, 40], atk: [1, 1, 2] },
 };
 for (const it of LIST) { it.hp = POWER[it.slot].hp[it.rare]; it.atk = POWER[it.slot].atk[it.rare]; }
+// 마법서 조각: 조각마다 마법이 다름. 가챠에서 한 번 얻으면 가방에 계속 남음
+export const MAGIC_LIST = [
+  { id: 'lift', name: '둥실 쿵', line: '물건을 들어 올렸다가 떨어뜨려요. 깨지기도 하고 튀어 오르기도 해요.' },
+  { id: 'squash', name: '쪼글 펑', line: '물건을 쪼글쪼글 쪼그라트렸다가 펑 터뜨려요.' },
+];
 export const BASE = { hp: 100, atk: 10 }; // 아무것도 안 입었을 때
 export const COSMETICS = Object.fromEntries(LIST.map((it) => [it.id, it]));
 
@@ -78,12 +83,13 @@ function read(key) {
   try { const s = JSON.parse(localStorage.getItem(key)); return s && typeof s === 'object' ? s : null; } catch (e) { return null; }
 }
 function clean(s) {
-  if (!s || typeof s !== 'object') return { owned: ['ribbon'], wear: {}, fresh: ['ribbon'] }; // 첫 선물
+  if (!s || typeof s !== 'object') return { owned: ['ribbon'], wear: {}, fresh: ['ribbon'], magic: [], freshMagic: [] }; // 첫 선물
   const known = (a) => (Array.isArray(a) ? a.filter((id) => COSMETICS[id]) : []);
+  const spells = (a) => MAGIC_LIST.map((m) => m.id).filter((id) => Array.isArray(a) && a.includes(id));
   const wear = {};
   // wear[칸]: 이름이면 입은 것, null이면 직접 벗은 것, 없으면 아직 고른 적 없음
   for (const { id } of SLOTS) if (s.wear && id in s.wear) wear[id] = COSMETICS[s.wear[id]]?.slot === id ? s.wear[id] : null;
-  return { owned: [...new Set(known(s.owned))], wear, fresh: known(s.fresh) };
+  return { owned: [...new Set(known(s.owned))], wear, fresh: known(s.fresh), magic: spells(s.magic), freshMagic: spells(s.freshMagic) };
 }
 function loadSaves(kinds, main) {
   const now = read(SAVE_KEY), old = read(OLD_KEY);
@@ -221,6 +227,10 @@ export async function createCloset(kinds, main) {
     attach(chara, kind) { const d = { chara, kind, parts: {}, on: {}, swing: null }; dolls.push(d); dress(d); return d; },
     detach(d) { for (const s of SLOTS) strip(d, s.id); dolls.splice(dolls.indexOf(d), 1); },
     has: (id) => save.owned.includes(id),
+    knows: (id) => save.magic.includes(id),
+    /** 마법서 조각을 가방에 넣음 */
+    learn(id) { if (save.magic.includes(id)) return; save.magic.push(id); save.freshMagic.push(id); changed(); },
+    seenMagic() { if (save.freshMagic.length) { save.freshMagic = []; changed(); } },
     /** 지금 노는 캐릭터의 능력치: 기본 + 입은 것 */
     stats() {
       const s = { ...BASE };
@@ -268,11 +278,11 @@ export async function createCloset(kinds, main) {
   };
 }
 
-// ───────────────────────── 옷장 화면: 위에는 인형, 아래에는 도감. 여는 동안 게임은 멈춤
-export function createClosetScreen({ closet, chara, renderer, canvas, name, onClose }) {
+// ───────────────────────── 가방 화면: 위에는 인형, 아래에는 꾸미기 도감과 마법 조각 모음. 여는 동안 게임은 멈춤
+export function createClosetScreen({ closet, chara, renderer, canvas, name, onClose, magicIcon, magicUses }) {
   const el = document.querySelector('#closet');
   const tabs = el.querySelector('.tabs'), gridEl = el.querySelector('.grid'), info = el.querySelector('.info'), count = el.querySelector('.count'), stats = el.querySelector('.stats');
-  el.querySelector('h2').textContent = `${name} 옷장`;
+  el.querySelector('h2').textContent = `${name} 가방`;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#3b3166');
   const sun = new THREE.DirectionalLight('#fff3fb', 2.1); sun.position.set(2, 5, 4);
   scene.add(sun, new THREE.AmbientLight('#efe6fb', 1.15));
@@ -298,10 +308,28 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
 
   function tell(id, locked) {
     info.replaceChildren();
-    if (!id) { info.textContent = '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
+    if (!id) { info.textContent = tab === 'magic' ? '가챠에서 나온 마법서 조각이 모여요. 조각마다 마법이 달라요.' : '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
     const it = COSMETICS[id], b = document.createElement('b');
     b.textContent = locked ? '???' : it.name;
     info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''} · 체력 +${it.hp}, 공격력 +${it.atk}`);
+  }
+  const TABS = [...SLOTS, { id: 'magic', name: '마법' }];
+  // 마법 조각 모음: 조각을 누르면 무슨 마법인지 알려 줌
+  function drawMagic(save) {
+    count.textContent = `조각 ${save.magic.length} / ${MAGIC_LIST.length}`;
+    gridEl.replaceChildren(...MAGIC_LIST.map((it) => {
+      const have = closet.knows(it.id), b = document.createElement('button');
+      b.className = `cell magic${have ? '' : ' locked'}${save.freshMagic.includes(it.id) ? ' fresh' : ''}`; b.dataset.n = 'N'; b.dataset.id = it.id;
+      b.setAttribute('aria-label', have ? `${it.name} 마법서 조각` : '아직 못 찾은 마법서 조각');
+      const n = document.createElement('span'); n.className = 'nm'; n.textContent = have ? it.name : '???';
+      const p = document.createElement('span'); p.className = 'pw'; p.textContent = have ? `공간마다 ${magicUses(it.id)}번` : '가챠에서 나와요';
+      b.append(Object.assign(document.createElement('img'), { src: magicIcon(it.id) || '', alt: '', draggable: false }), n, p);
+      b.addEventListener('click', () => {
+        const t = document.createElement('b'); t.textContent = have ? it.name : '???';
+        info.replaceChildren(t, have ? ` ${it.line}` : ' 아직 못 찾은 조각이에요. 반짝이는 가챠 캡슐을 열어 보세요.'); chara.poke(0.4);
+      });
+      return b;
+    }));
   }
   function draw() {
     const { save, list } = closet;
@@ -311,14 +339,15 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       stats.querySelector(`.${k} b`).textContent = st[k];
       stats.querySelector(`.${k} small`).textContent = st[k] > BASE[k] ? `+${st[k] - BASE[k]}` : '';
     }
-    tabs.replaceChildren(...SLOTS.map((s) => {
+    tabs.replaceChildren(...TABS.map((s) => {
       const b = document.createElement('button'); b.textContent = s.name; b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(s.id === tab));
-      const n = save.fresh.filter((id) => COSMETICS[id].slot === s.id).length;
-      if (s.id !== tab && n) { b.classList.add('fresh'); b.dataset.n = n; b.setAttribute('aria-label', `${s.name}, 새 꾸미기 ${n}개`); }
+      const n = s.id === 'magic' ? save.freshMagic.length : save.fresh.filter((id) => COSMETICS[id].slot === s.id).length;
+      if (s.id !== tab && n) { b.classList.add('fresh'); b.dataset.n = n; b.setAttribute('aria-label', `${s.name}, 새것 ${n}개`); }
       b.addEventListener('click', () => { leaveTab(); tab = s.id; draw(); tell(); gridEl.scrollTop = 0; });
       return b;
     }));
+    if (tab === 'magic') { drawMagic(save); return; }
     const none = document.createElement('button'); none.className = 'cell'; none.setAttribute('aria-pressed', String(!save.wear[tab]));
     { const x = document.createElement('span'); x.className = 'none'; const n = document.createElement('span'); n.className = 'nm'; n.textContent = tab === 'color' ? '원래 색' : '없음'; none.append(x, n); }
     none.addEventListener('click', () => { closet.takeOff(tab); chara.poke(0.4); draw(); tell(); });
@@ -339,7 +368,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       return b;
     }));
   }
-  const leaveTab = () => closet.seen(closet.list.filter((it) => it.slot === tab).map((it) => it.id));
+  const leaveTab = () => tab === 'magic' ? closet.seenMagic() : closet.seen(closet.list.filter((it) => it.slot === tab).map((it) => it.id));
 
   canvas.addEventListener('pointerdown', (e) => { if (!open) return; e.stopImmediatePropagation(); drag = { id: e.pointerId, x: e.clientX }; }, true);
   window.addEventListener('pointermove', (e) => { if (drag && drag.id === e.pointerId) { spin += (e.clientX - drag.x) * 0.012; drag.x = e.clientX; } });
@@ -352,6 +381,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     if (open) return;
     open = true; time = at; spin = 0; waveUntil = 0;
     if (slot) tab = slot;
+    else if (closet.save.freshMagic.length) tab = 'magic';
     else { const f = closet.save.fresh.at(-1); if (f) tab = COSMETICS[f].slot; }
     const { root, extra } = chara;
     // 게임 속 자세를 적어 두고, 손에 든 것과 신발은 잠깐 숨김

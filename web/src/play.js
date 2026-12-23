@@ -1519,7 +1519,9 @@ async function start() {
   }
   const solidProps = () => env.floaters.filter((m) => m.userData.grounded);
   // 원(x, z, rad)이 장식물에 박혔으면 밖으로 밀어 냄. 밀린 방향(법선)을 돌려줌
+  let ghostUntil = -1, wedgeX = 0, wedgeZ = 0, wedgeT = 0; // 장식물 사이에 갇혔을 때 폴짝 넘어 나오는 동안
   function pushFromProps(p, rad, y = 0) {
+    if (p === pos && clock < ghostUntil) return null;
     let hit = null;
     for (const m of solidProps()) {
       const c = propCol(m); if (y > c.h) continue;
@@ -5183,7 +5185,7 @@ async function start() {
         if (goal.kind === 'orb' && !orb.visible) goal = null;
         if (goal && goal.kind === 'cube' && goal.cube.broken) goal = null;
         if (goal && goal.kind === 'capsule' && goal.cap.opened) goal = null;
-        if (goal && goal.kind === 'pest' && !pests.alive(goal.pest)) goal = null;
+        if (goal && goal.kind === 'pest' && (!pests.alive(goal.pest) || goal === selfGoal && goal.stage === 'walk' && goal.t > 2.5)) goal = null;
       }
       if (goal && goal.spell) {
         const { k, T } = goal.spell;
@@ -5296,11 +5298,17 @@ async function start() {
       const alone = auto || (goal && goal === selfGoal && goal.stage === 'walk');
       if (alone) {
         const near = auto && !goal && t > pestHitAt && chopTool() && phase === 'play' ? pests.burs().find((o) => Math.hypot(o.mesh.position.x - pos.x, o.mesh.position.z - pos.z) < 1.1) : null;
-        if (near) { pestHitAt = t + 8; setGoal({ kind: 'pest', pest: near }); goal.stage = 'walk'; selfGoal = goal; ix = iz = 0; }
+        if (near) { pestHitAt = t + 15; setGoal({ kind: 'pest', pest: near }); byHand = false; goal.stage = 'walk'; selfGoal = goal; ix = iz = 0; }
         else if (phase === 'play') { [ix, iz] = pests.steer(ix, iz); const out = pests.dodge(); if (out) [ix, iz] = out; }
       }
       // 앞길에 장식물이 있으면 미리 옆으로 비켜 돌아감 (부딪혀 멈추지 않게)
-      if (Math.hypot(ix, iz) > 0.05 && pos.y < 1) {
+      // 장식물 사이 구석에 10초 넘게 갇히면 (바람이나 방해꾼에 밀려 들어감) 폴짝폴짝 넘어서 가운데로 나옴
+      if (Math.hypot(ix, iz) > 0.05 && (goal || autoMode)) {
+        if (Math.hypot(pos.x - wedgeX, pos.z - wedgeZ) > 0.9) { wedgeX = pos.x; wedgeZ = pos.z; wedgeT = 0; }
+        else if ((wedgeT += dt) > 10) { wedgeT = 0; ghostUntil = t + 1.8; say('끼였다! 폴짝 넘어가자!'); }
+        if (t < ghostUntil) { ix = -pos.x; iz = -pos.z; if (hopY <= 0) hopV = Math.max(hopV, 3.2); }
+      }
+      if (Math.hypot(ix, iz) > 0.05 && pos.y < 1 && t >= ghostUntil) {
         const L = Math.hypot(ix, iz), ux = ix / L, uz = iz / L;
         for (const m of solidProps()) {
           const cr = propCol(m).r + 0.4;

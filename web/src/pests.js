@@ -245,8 +245,8 @@ export function createPests(X) {
       const L = Math.hypot(ix, iz) || 1, ux = ix / L, uz = iz / L;
       for (const o of list) {
         if (o.kind !== 'bur' || o.daze > 0) continue;
-        const rx = o.mesh.position.x - X.pos.x, rz = o.mesh.position.z - X.pos.z, along = rx * ux + rz * uz, side = rx * -uz + rz * ux, w = 0.8;
-        if (along > -0.1 && along < 1.5 && Math.abs(side) < w) { const k = (w - Math.abs(side)) / w * 1.4 * (side >= 0 ? -1 : 1); ix += -uz * k * L; iz += ux * k * L; }
+        const rx = o.mesh.position.x - X.pos.x, rz = o.mesh.position.z - X.pos.z, along = rx * ux + rz * uz, side = rx * -uz + rz * ux, w = 0.68;
+        if (along > -0.1 && along < Math.min(1.3, L - 0.2) && Math.abs(side) < w) { const k = (w - Math.abs(side)) / w * 1.4 * (side >= 0 ? -1 : 1); ix += -uz * k * L; iz += ux * k * L; }
       }
       return [ix, iz];
     },

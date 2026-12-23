@@ -4,7 +4,7 @@ import { rng } from './worlds.js';
 // ── 방해꾼 (Neo): 주인공의 체력을 깎는 것들. 모두 때리기 전에 티를 내서 피할 수 있고, 데미지는 hurt() 하나로만 줌 (방어력 먼저, 그다음 체력)
 //  유성: 바닥에 빨간 동그라미가 뜬 자리에 떨어짐 / 해파리: 다가와서 촉수로 찰싹 / 선인장: 닿으면 따끔
 //  밤송이: 굴러다니다 닿으면 따끔, 도구로 깨거나 발로 찰 수 있음 / 먹구름: 따라다니다 번개, 바람(마법, 송풍기)으로 날려 보냄
-export const PEST_DMG = { meteor: 22, jelly: 14, storm: 14, bur: 10, cactus: 8 };
+export const PEST_DMG = { meteor: 18, jelly: 10, storm: 11, bur: 8, cactus: 6 };
 // 단계(1부터)마다 나오는 수. gap: 유성 사이 시간(초)
 const at = (lv, table) => table.reduce((v, [from, n]) => (lv >= from ? n : v), 0);
 export const pestPlan = (lv) => ({
@@ -119,7 +119,7 @@ export function createPests(X) {
     if (o.M) {
       const k = stepMark(o.M, dt); tilt = 0.7 * k; long = 1 - 0.15 * k; m.position.x = o.M.x + Math.sin(o.M.t * 45) * 0.02 * k;
       if (k >= 1) {
-        const M = o.M; unmark(M); o.M = null; o.lash = 0.55; o.rest = 10 + Math.random() * 4; sfx.whoosh(1);
+        const M = o.M; unmark(M); o.M = null; o.lash = 0.55; o.rest = 14 + Math.random() * 5; sfx.whoosh(1);
         if (dist(M) < M.r) { if (hit('jelly', M, pick(['찌릿! 촉수에 맞았어!', '아얏, 따끔따끔해!', '찰싹! 으으, 저려…']))) { o.rest += 8; X.arc(m.position.clone(), new THREE.Vector3(X.pos.x, 0.8, X.pos.z)); } } // 맞혔으면 한참 쉼
       }
     } else if (o.lash > 0) { o.lash -= dt; const k = Math.sin(Math.min(1, (0.55 - o.lash) / 0.55) * Math.PI); tilt = -1.15 * k; long = 1 + 0.55 * k; }
@@ -168,7 +168,7 @@ export function createPests(X) {
     if (o.M) {
       k = stepMark(o.M, dt); p.x += Math.sin(t * 60) * 0.012;
       if (k >= 1) {
-        const M = o.M; unmark(M); o.M = null; o.rest = 9 + Math.random() * 4; o.near = 0;
+        const M = o.M; unmark(M); o.M = null; o.rest = 14 + Math.random() * 5; o.near = 0;
         X.bolt(new THREE.Vector3(M.x, 0, M.z)); sfx.zap(0.8); X.ring(M.x, M.z, '#ffe14d', 0.8);
         if (dist(M) < M.r) { if (X.umbrella()) X.say('우산이 번개를 막아 줬어!'); else if (hit('storm', M, pick(['찌리릿! 번개 맞았어!', '으갸갸갹!', '머리가 뽀글뽀글해졌어…']))) o.rest += 7; }
       }

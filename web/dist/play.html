@@ -112,6 +112,11 @@
   :is(#items, #spells) .item.on { background: #ffd59e; color: #2a2347; border-color: #fff; }
   #spells .item::after { content: ''; position: absolute; inset: 0 0 auto; height: var(--need, 0%); background: #0e0b1cb0; pointer-events: none; }
   #spells .item { overflow: hidden; }
+  #spells .item .cd { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: #fff; font-size: 19px; font-weight: 900; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #0e0b1c, 0 0 3px #0e0b1c, 0 2px 0 #0e0b1c; pointer-events: none; }
+  #spellnote { position: fixed; z-index: 3; transform: translateY(-50%) scale(.8); transform-origin: 0 50%; max-width: 220px; padding: 7px 12px; border-radius: 12px; background: #fff8ea; border: 2px solid #3a2a4a; color: #3a2a4a; font-size: 14px; font-weight: 800; line-height: 1.25; word-break: keep-all; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; }
+  #spellnote::before { content: ''; position: absolute; left: -7px; top: 50%; width: 10px; height: 10px; background: inherit; border: solid #3a2a4a; border-width: 0 0 2px 2px; transform: translateY(-50%) rotate(45deg); }
+  #spellnote.on { opacity: 1; transform: translateY(-50%); }
+  #spells .item.cooling :is(.ic, .ic3d, .nm) { opacity: .35; }
   #spells .item.empty { border-color: #a99bd0; }
   #spells .item.charged { animation: charged .5s cubic-bezier(.3,1.8,.5,1); }
   @keyframes charged { 40% { transform: scale(1.18); box-shadow: 0 0 0 6px #59b7ff88; } }
@@ -279,6 +284,7 @@
 <!-- 왼쪽: 주인공의 힘 (게이지와 마법) -->
 <div id="gauges" role="img" aria-label="체력, 공격력, 방어력, 마나"><div class="hp"><span>체력</span><i><b></b></i></div><div class="atk"><span>공격력</span><i><b></b></i></div><div class="def"><span>방어력</span><i><b></b></i></div><div class="mp"><span>마나</span><i><b></b></i></div></div>
 <div id="spells" aria-label="모은 마법"></div>
+<div id="spellnote" role="status"></div>
 <!-- 오른쪽: 설정과 화면 조작 -->
 <div id="side">
 <button id="gear" aria-label="설정 패널 열기" aria-expanded="false" aria-controls="panel" title="설정">
@@ -329,7 +335,7 @@
     <span style="color:#4aa8ff">●</span> 물 (체력, 방어력): 물결이 빈 공을 밀어내요<br />
     <span style="color:#7f84ff">●</span> 바람 (체력, 방어력): 빈 공이 휘몰아쳐 날아가요<br />
     <span style="color:#c07aff">●</span> 달빛 (공격력, 방어력): 빈 공이 두둥실 떠올라요<br />
-    왼쪽 동그란 마법 버튼: 누른 다음 물건을 톡 하면 마법이 걸려요 (바람 마법은 누르면 바로). 마나가 가득 차야 쓸 수 있고, 쓰면 다시 처음부터 차요<br />
+    왼쪽 동그란 마법 버튼: 한 번 누르면 주인공 둘레에 바로 마법이 걸려요. 꾹 누르면 닿는 범위가 보여요. 마나가 가득 차야 쓸 수 있고, 쓰면 다시 처음부터 차요. 한 번 쓴 마법은 90초 동안 쉬어요<br />
     단계가 오를수록 마법 레벨이 올라요(10단계에서 만렙). 마법은 주인공 둘레에 걸리고, 레벨과 체력이 높을수록 넓게(만렙에 체력 100%면 공간 전체), 레벨과 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
@@ -373,6 +379,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223zzg"></script>
+<script src="play.js?v=20261223zzh"></script>
 </body>
 </html>

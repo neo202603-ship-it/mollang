@@ -81,10 +81,10 @@ function absorbStep(e, p, w, dt, chest) {
   const q = p.q;
   let speed = 3 + w * 9, side = 0; // side: 옆으로 휘는 세기 (가까워질수록 줄어 꼭 가슴에 닿음)
   _to.copy(chest);
-  if (e.id === 'fire') { side = 1.3; if (w < 0.3) _to.y = 0.1; } // 발밑에서 몸을 감고 타오름
+  if (e.id === 'fire') { side = 1.3; if (w < 0.3) _to.y -= 0.45; } // 발밑에서 몸을 감고 타오름
   else if (e.id === 'sun') { if (!p.up) { _to.y += 1.5; speed = 6 + w * 9; if (q.distanceTo(_to) < 0.35) p.up = true; } else speed = 5; } // 머리 위에 해로 모였다가 내리쬠
   else if (e.id === 'bolt') { speed = (p.jag -= dt) < 0 ? 40 : 1; if (p.jag < 0) { p.jag = 0.09; q.x += rnd(-0.2, 0.2); q.y += rnd(-0.2, 0.2); } } // 뚝뚝 끊기며 순식간에
-  else if (e.id === 'forest') { side = 0.9; if (w < 0.35) _to.y = 0.15; } // 바닥에 깔렸다가 뿌리처럼 타고 오름
+  else if (e.id === 'forest') { side = 0.9; if (w < 0.35) _to.y -= 0.4; } // 바닥에 깔렸다가 뿌리처럼 타고 오름
   else if (e.id === 'water') q.y += Math.sin(w * 14 + p.ph * 0.3) * dt * 1.6; // 물결치며 흘러듦
   else if (e.id === 'wind') side = 2.4; // 크게 맴돌며
   else if (!p.up) { _to.y += 1.1; speed = 2.5 + w * 7; if (q.distanceTo(_to) < 0.5) p.up = true; } else speed = 2.2 + w * 1.5; // 달빛: 위에서 사뿐히 내려앉음
@@ -194,7 +194,7 @@ export function createNature({ scene, glowTex, tex, sfx, floorR, balls, heft, bu
   additive.push(shaftMat);
   const shaft = add(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.4, 5, 28, 1, true), shaftMat));
   const shaftSun = add(new THREE.Sprite(mat(tex.sun, '#ffb02e', { blending: THREE.NormalBlending }))); // 햇살 위의 작은 해: 태양 기운이 비추는 빛임을 알아보게
-  let shaftT = 0, shaftCube = null;
+  let shaftT = 0, shaftCube = null, sunDue = false;
 
   // 숲: 새싹과 일곱 색 꽃
   const SP = 30, ball = (r, sx, sy, sz, x, y, z, rz = 0) => new THREE.SphereGeometry(r, 10, 8).scale(sx, sy, sz).rotateZ(rz).translate(x, y, z);
@@ -245,7 +245,7 @@ export function createNature({ scene, glowTex, tex, sfx, floorR, balls, heft, bu
     },
     sun(dt, t, k, pos) {
       overhead(sunDisc, sunGlow, pos, Math.max(2.9, pos.y + 1.8), 1.05, k * clamp((t - 0.4) / 0.8, 0, 1), t); sunDisc.material.rotation = t * 0.7;
-      if (t > 1.2 && !shaftCube) { shaftCube = nextCube(); shaftT = shaftCube ? SUN_T : 0; }
+      sunDue = true; // 햇살은 흡수가 다 끝난 뒤에 비춤 (update)
     },
     forest(dt, t, k, pos) {
       if (growT >= 0) return;
@@ -295,9 +295,11 @@ export function createNature({ scene, glowTex, tex, sfx, floorR, balls, heft, bu
     // 회오리가 도는 동안 매 프레임. t: 지난 시간, k: 세기 0~1
     step(e, dt, t, k, pos) { WORK[e.id]?.(dt, t, k, pos); },
     end: hideSwirl,
-    clear() { hideSwirl(); shaftT = 0; shaftCube = null; shaft.visible = shaftSun.visible = false; growT = -1; for (const p of plants) p.visible = false; drops.visible = false; },
+    clear() { hideSwirl(); sunDue = false; shaftT = 0; shaftCube = null; shaft.visible = shaftSun.visible = false; growT = -1; for (const p of plants) p.visible = false; drops.visible = false; },
     // 회오리가 끝난 뒤에도 남는 것: 햇살, 새싹, 튄 물방울
-    update(dt, t) {
+    // calm: 기운을 흡수하는 장면이 아님. 그때 햇살이 시작되어야 무슨 빛인지 보임
+    update(dt, t, calm = true) {
+      if (sunDue && calm) { sunDue = false; shaftCube = nextCube(); shaftT = shaftCube ? SUN_T : 0; }
       if (shaftCube) {
         shaftT -= dt; if (shaftCube.broken) shaftT = Math.min(shaftT, 0.4);
         const p = shaftCube.g.position; shaft.position.set(p.x, 2.4, p.z);

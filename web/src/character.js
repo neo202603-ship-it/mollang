@@ -141,7 +141,6 @@ export function createPlushCharacter(model, options = {}) {
     resolution: { value: new THREE.Vector2(1280, 720) },
     fuzz: { value: options.fuzz ?? 1 },
   };
-  const lineMat = makeOutlineMaterial(options.lineColor || '#3a2a2e', uniforms);
   const cache = new Map();
   const convert = (src) => {
     const key = src.name + src.uuid;
@@ -157,19 +156,24 @@ export function createPlushCharacter(model, options = {}) {
   };
 
   const doll = model.getObjectByName('Mollang') || model;
+  const lineMat = makeOutlineMaterial(options.lineColor || doll.userData.line_color || '#3a2a2e', uniforms);
+  // 오목한 천 조각(line_back이 적힌 메시)은 뒤집힌 외곽선 조각이 점처럼 비치지 않게 외곽선을 조금 뒤로 물림
+  const lineBackMat = makeOutlineMaterial(lineMat.uniforms.uColor.value, uniforms);
+  Object.assign(lineBackMat, { polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 });
   const meshes = [];
   doll.traverse((o) => { if (o.isMesh) meshes.push(o); });
   for (const o of meshes) {
     const flat = FLAT.test(o.material.name);
     o.material = convert(o.material);
-    if (!flat) addOutline(o, lineMat);
+    if (!flat) addOutline(o, o.userData.line_back ? lineBackMat : lineMat);
   }
   const J = (n) => doll.getObjectByName(n);
   const hips = J('hips'), head = J('head');
   const arms = { L: J('arm_L'), R: J('arm_R') };
   const legs = [J('leg_L'), J('leg_R')];
+  const tail = J('tail'); // 꼬리가 있는 인형만
   const eyes = ['eye_L', 'eye_R', 'eye_hi_L', 'eye_hi_R'].map(J);
-  for (const j of [hips, head, arms.L, arms.R, ...legs]) j.userData.rest = j.quaternion.clone();
+  for (const j of [hips, head, arms.L, arms.R, ...legs, ...(tail ? [tail] : [])]) j.userData.rest = j.quaternion.clone();
   let TOP = doll.userData.keyring_top_z ?? 1.59; // 모자를 쓰면 키링 고리가 올라가서 함께 커짐
 
   // 키링 체인을 마디(경첩)로 나눠 휘어질 수 있게 함: 링 → 체인3 → 고리
@@ -300,6 +304,9 @@ export function createPlushCharacter(model, options = {}) {
       -breathe - extra.armR + hb * (0.2 - swZ.x * 0.7) + sq.x * 1.5 * (1 - 0.8 * extra.holdR) - fall * (2.3 - fl * 0.4) - lie * 1.1);
     turn(head, -sq.x * 0.4 - fall * 0.2, extra.headYaw, headW.x + wave * 0.12 + walk * Math.cos(ph) * 0.05 + extra.headTilt);
 
+    // 꼬리: 가만히 있을 땐 살랑, 걷거나 손을 흔들 땐 크게, 허우적거릴 땐 파닥파닥
+    if (tail) turn(tail, walk * Math.cos(ph) * 0.1, Math.sin(t * 2.1) * 0.12 + walk * Math.sin(ph) * 0.3 + wave * Math.sin(t * 9) * 0.25 + fall * fl * 0.3, Math.sin(t * 2.1 + 0.8) * 0.05 - headW.x * 0.5 - sq.x * 0.6);
+
     // 머리 쓰다듬기: 머리가 살짝 납작, 볼은 빨갛게 커짐
     head.scale.set(1 + extra.headPress * 0.07, 1 - extra.headPress * 0.13, 1 + extra.headPress * 0.07);
     for (const b of blushes) {
@@ -342,8 +349,8 @@ export function createPlushCharacter(model, options = {}) {
   }
   update(0);
 
-  // 꾸미기 색을 입는 재질: 마시멜로는 몸 전체, 몰랑이는 윗옷
-  const tintMats = [...cache.values()].filter((m) => m.name === 'Plush_marsh');
+  // 꾸미기 색을 입는 재질: 마시멜로는 몸 전체, 몽실이는 털, 몰랑이는 윗옷
+  const tintMats = [...cache.values()].filter((m) => m.name === 'Plush_marsh' || m.name === 'Plush_fur');
   if (!tintMats.length) tintMats.push(...[...cache.values()].filter((m) => m.name === 'Plush_top'));
   const tintBase = tintMats.map((m) => ({ color: m.color.clone(), glow: m.emissive.clone() }));
   function setTint(t) {

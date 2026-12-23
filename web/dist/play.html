@@ -155,9 +155,9 @@
   #select[hidden] { display: none; }
   #select h2 { margin: calc(32px + env(safe-area-inset-top)) 16px 0; font-size: 26px; font-weight: 900; text-shadow: 0 3px 0 #0e0b1c; }
   #select .pair { flex: 1; align-self: stretch; display: flex; justify-content: center; }
-  #select .pick { pointer-events: auto; flex: 1; max-width: 340px; margin: 0; padding: 0 6px 12px; display: flex; align-items: flex-end; justify-content: center;
+  #select .pick { pointer-events: auto; flex: 1; max-width: 340px; margin: 0; padding: 0 2px 12px; display: flex; align-items: flex-end; justify-content: center;
     background: none; border: 0; border-radius: 24px; color: #f4eeff; touch-action: manipulation; }
-  #select .pick span { padding: 8px 18px; font-size: 18px; font-weight: 800; background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 999px; box-shadow: 3px 3px 0 #0e0b1c; }
+  #select .pick span { padding: 8px 14px; white-space: nowrap; font-size: 18px; font-weight: 800; background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 999px; box-shadow: 3px 3px 0 #0e0b1c; }
   #select .pick small { display: block; font-size: 13px; font-weight: 800; opacity: .8; }
   #select .pick[aria-pressed="true"] span { background: #ffd59e; color: #2a2347; border-color: #fff; }
   #select-go { pointer-events: auto; margin: 10px 0 calc(30px + env(safe-area-inset-bottom)); min-width: 220px; padding: 14px 24px; font-size: 20px; font-weight: 900;
@@ -309,6 +309,7 @@
   <div class="pair" role="group" aria-label="캐릭터 고르기">
     <button class="pick" data-char="marshmallow" aria-pressed="true"><span>마시멜로</span></button>
     <button class="pick" data-char="mollang" aria-pressed="false"><span>몰랑이</span></button>
+    <button class="pick" data-char="monkey" aria-pressed="false"><span>몽실이</span></button>
   </div>
   <button id="select-go" disabled>불러오는 중…</button>
 </div>
@@ -442,6 +443,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261224e"></script>
+<script src="play.js?v=20261224f"></script>
 </body>
 </html>

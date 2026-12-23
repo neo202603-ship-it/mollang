@@ -1035,9 +1035,9 @@ async function start() {
   let pressing = false, knocked = false, pressPart = 'body', hopY = 0, hopV = 0;
   // 누른 부위: 메시 이름으로 구분
   const partOf = (name) =>
-    /^(hair|bang_|tuft|ear_)/.test(name) ? 'head'
-    : /^(face|eye|mouth|blush)/.test(name) ? 'cheek'
-    : /^pocket/.test(name) ? 'tummy'
+    /^(hair|bang_|tuft|ear_|head_)/.test(name) ? 'head'
+    : /^(face|eye|mouth|nose|blush)/.test(name) ? 'cheek'
+    : /^(pocket|tummy|banana)/.test(name) ? 'tummy'
     : /_L(_mesh)?$/.test(name) && /^(hand|sleeve|arm)/.test(name) ? 'armL'
     : /^(hand|sleeve|arm)/.test(name) ? 'armR'
     : /^(leg_|pants)/.test(name) ? 'leg'

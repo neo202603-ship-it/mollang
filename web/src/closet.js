@@ -73,14 +73,30 @@ export const BASE = { hp: 100, atk: 10, def: 10 }; // 아무것도 안 입었을
 export const BEST = Object.fromEntries(['hp', 'atk', 'def'].map((k) => [k, BASE[k] + Object.values(POWER).reduce((n, p) => n + p[k][2], 0)])); // 가장 좋은 차림
 export const COSMETICS = Object.fromEntries(LIST.map((it) => [it.id, it]));
 
-// 마시멜로 치수로 만든 모양을 몰랑이에게 맞추는 값 (크기, 자리)
+// 마시멜로 치수로 만든 모양을 다른 캐릭터에게 맞추는 값 (크기, 자리). 칸 이름이나 꾸미기 이름으로 적고, 꾸미기 이름이 먼저
 const FIT = {
   mollang: {
     hat: { s: [1.05, 1.03, 1.1], p: [0, 0.0, -0.045] },
     face: { s: [0.98, 1, 0.98], p: [0, -0.04, 0.004] },
     charm: { s: [1, 1, 1], p: [0.005, -0.03, 0] },
   },
+  monkey: {
+    hat: { s: [0.96, 1, 0.94], p: [0, -0.05, 0] },
+    face: { s: [0.95, 1, 1], p: [0, 0, 0] },
+    // 깊게 눌러쓰는 모자는 눈을 가리지 않게 조금 위로, 토끼 귀는 머리띠가 머리에 붙게
+    beanie: { s: [0.96, 0.917, 0.94], p: [0, 0.02, 0] },
+    berry: { s: [0.96, 0.917, 0.94], p: [0, 0.02, 0] },
+    frog: { s: [0.96, 0.917, 0.94], p: [0, 0.02, 0] },
+    bunny: { s: [0.92, 1, 0.94], p: [0, -0.085, 0] },
+  },
 };
+
+// 이 꾸미기를 입으면 잠깐 숨기는 것 (물체 이름): 겹쳐서 뚫고 나오는 털이나 주머니
+const UNDER = {
+  monkey: { beret: ['tuft'], beanie: ['tuft'], berry: ['tuft'], frog: ['tuft'], crown: ['tuft'], wizard: ['tuft'], overall: ['banana'], tutu: ['banana'], raincoat: ['banana'] },
+};
+// 제 어깨끈이 이미 있으면 복주머니 끈은 숨김 (끈 두 개가 X자로 겹치지 않게)
+const OWN_STRAP = { monkey: 'banana' };
 
 // ───────────────────────── 저장: 캐릭터마다 가진 것, 입은 것, 아직 안 본 새것을 따로 둠
 const SAVE_KEY = 'mollang-closet-2'; // { 캐릭터: { owned, wear, fresh, held } }
@@ -177,6 +193,8 @@ export async function createCloset(kinds, main) {
       if (it) mount(d, slot, `cos_${id}`);
       if (slot === 'charm' && !d.parts.charm.length) d.swing = null;
     }
+    const under = UNDER[d.kind] || {};
+    for (const n of new Set(Object.values(under).flat())) d.chara.root.getObjectByName(n).visible = !SLOTS.some((s) => under[d.on[s.id]]?.includes(n));
     dressBag(d);
   }
   // 메는 가방: 소풍 가방 꾸미기를 입으면 그것이 대신 보이고, 망토를 입으면 망토 위로 조금 물러나서 멤
@@ -184,9 +202,11 @@ export async function createCloset(kinds, main) {
     const body = saves[d.kind].wear.body, id = trying || (body === 'backpack' ? null : bags.worn(d.kind));
     if (d.on.bag !== id) { strip(d, 'bag'); d.on.bag = id; if (id) mount(d, 'bag', `bag_${id}`); }
     for (const g of d.parts.bag || []) if (g.name.endsWith('__pack')) g.position.z = body === 'cape' ? -0.085 : 0;
+    const own = d.chara.root.getObjectByName(OWN_STRAP[d.kind] || '');
+    if (own) for (const g of d.parts.bag || []) if (g.name === 'wear_pouch__hips') g.visible = !own.visible;
   }
   function mount(d, slot, name) {
-    const fit = FIT[d.kind]?.[slot];
+    const fit = FIT[d.kind]?.[name.replace(/^(cos|bag)_/, '')] || FIT[d.kind]?.[slot];
     for (const src of tpl.getObjectByName(name).children) {
       const joint = src.name.split('__')[1], g = new THREE.Group();
       g.name = `wear_${src.name}`;

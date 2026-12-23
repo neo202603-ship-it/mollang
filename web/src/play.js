@@ -2398,13 +2398,13 @@ async function start() {
   const SURGE_T = 1.2, gaugesEl = document.querySelector('#gauges');
   let surge = null; // { t, from, mana }
   function startSurge(delay) { if (surge && surge.t < 0) return; surge = { t: -delay, from: null }; }
-  function endSurge() { surge = null; gaugesEl.classList.remove('surge'); manaEl.classList.remove('surge'); }
+  function endSurge() { surge = null; gaugesEl.classList.remove('surge'); }
   const surgeAt = (i) => (surge && surge.t >= 0 ? ease(THREE.MathUtils.clamp((surge.t - i * 0.18) / (SURGE_T - 0.36), 0, 1)) : 1);
   function updateSurge(dt) {
     if (!surge) return;
     surge.t += dt;
     if (surge.t < 0) return;
-    if (surge.from === null) { surge.from = energy; surge.mana = mana; down = false; gaugesEl.classList.add('surge'); manaEl.classList.add('surge'); }
+    if (surge.from === null) { surge.from = energy; surge.mana = mana; down = false; gaugesEl.classList.add('surge'); }
     energy = Math.max(energy, surge.from + (1 - surge.from) * surgeAt(0));
     mana = Math.max(mana, surge.mana + (MANA.max - surge.mana) * surgeAt(1)); showMana(); // 마나도 함께 가득
     for (let i = 0; i < 3; i++) { const at = SURGE_T - 0.36 + i * 0.18; if (surge.t >= at && surge.t - dt < at) sfx.fill(i * 2, 'star'); }
@@ -2892,7 +2892,7 @@ async function start() {
       b.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); tapItem(k); });
       (MAGIC.includes(k) ? spellsEl : itemsEl).append(b); // 모은 마법은 도구 위 왼쪽에 따로
     }
-    if (spellsEl.children.length) { spellsEl.append(manaEl); showMana(true); } // 마나 막대는 마법 버튼 위
+    showMana(true);
   }
   function equip(k) {
     if (equipped === k) return;
@@ -3686,11 +3686,10 @@ async function start() {
   const CHANT_T = 1.35; // 준비 동작 시간
   let mana = MANA.max, manaShown = -1, chant = null;
   const hasMana = (k) => mana >= MANA.cost[k];
-  const manaEl = document.createElement('div'); manaEl.className = 'mana'; manaEl.setAttribute('role', 'meter'); manaEl.setAttribute('aria-label', '마나'); manaEl.setAttribute('aria-valuemin', '0'); manaEl.setAttribute('aria-valuemax', '100');
-  { const t = document.createElement('span'), f = document.createElement('i'), b = document.createElement('div'); t.textContent = '마나'; b.className = 'bar'; b.append(f); manaEl.append(t, b); }
+  const manaEl = document.querySelector('#gauges .mp'); // 체력 막대들과 함께 늘 보임 (마법 조각이 없어도)
   function showMana(force) {
     const v = Math.floor(mana); if (v === manaShown && !force) return;
-    manaShown = v; manaEl.setAttribute('aria-valuenow', String(v)); manaEl.querySelector('i').style.width = v + '%';
+    manaShown = v; manaEl.querySelector('b').style.width = v + '%';
     for (const b of spellsEl ? spellsEl.children : []) {
       const k = b.dataset.k; if (!k) continue;
       const was = b.classList.contains('empty'), low = !hasMana(k);
@@ -3699,7 +3698,7 @@ async function start() {
     }
   }
   function lowMana() {
-    manaEl.classList.remove('low'); void manaEl.offsetWidth; manaEl.classList.add('low');
+    manaEl.classList.remove('shake'); void manaEl.offsetWidth; manaEl.classList.add('shake');
     say('마나가 모자라… 조금만 기다리면 다시 차올라!'); chara.poke(0.3);
   }
   const spells = []; let magicReady = false, magicAt = 0, pageM = null, pageGlow = 0;

@@ -349,7 +349,7 @@ export function createPlushCharacter(model, options = {}) {
   }
   update(0);
 
-  // 꾸미기 색을 입는 재질: 마시멜로는 몸 전체, 몽실이는 털, 몰랑이는 윗옷
+  // 꾸미기 색을 입는 재질: 마시멜로는 몸 전체, 몽실이와 뭉게는 털, 몰랑이는 윗옷
   const tintMats = [...cache.values()].filter((m) => m.name === 'Plush_marsh' || m.name === 'Plush_fur');
   if (!tintMats.length) tintMats.push(...[...cache.values()].filter((m) => m.name === 'Plush_top'));
   const tintBase = tintMats.map((m) => ({ color: m.color.clone(), glow: m.emissive.clone() }));

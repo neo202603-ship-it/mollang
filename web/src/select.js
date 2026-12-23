@@ -4,6 +4,7 @@ import { createPlushCharacter } from './character.js';
 import mollangBytes from './mollang.glb';
 import marshBytes from './marshmallow.glb';
 import monkeyBytes from './monkey.glb';
+import sheepBytes from './sheep.glb';
 
 // 게임을 시작할 때 캐릭터를 고르는 화면. 고른 캐릭터의 인형(createPlushCharacter 결과)을 돌려줌
 
@@ -11,6 +12,7 @@ export const CHARACTERS = [
   { id: 'marshmallow', name: '마시멜로', bytes: marshBytes }, // 주인공 (처음에 골라져 있음)
   { id: 'mollang', name: '몰랑이', bytes: mollangBytes },
   { id: 'monkey', name: '몽실이', bytes: monkeyBytes },
+  { id: 'sheep', name: '뭉게', bytes: sheepBytes },
 ];
 const SAVE_KEY = 'mollang-character-2'; // 주인공이 마시멜로로 바뀌면서 예전 기억은 쓰지 않음
 
@@ -52,7 +54,6 @@ export async function selectCharacter(renderer, canvas, closet) {
   const GAP = 0.86; // 캐릭터 사이 거리
   const stands = dolls.map((chara, i) => {
     const g = new THREE.Group();
-    g.position.x = (i - (dolls.length - 1) / 2) * GAP;
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.07, 48), chara.makeToon('#c9b8ff'));
     disc.position.y = -0.04;
     chara.addOutline(disc);
@@ -67,14 +68,25 @@ export async function selectCharacter(renderer, canvas, closet) {
     renderer.setSize(w, h, false);
     dolls.forEach((d) => d.setResolution(w * pr, h * pr));
     camera.aspect = w / h;
-    // 모든 캐릭터가 폭에도 높이에도 들어오는 거리
     const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const low = h < 520; // 가로로 눕힌 휴대폰: 아래 버튼 자리를 비우려고 더 멀리, 조금 위로
-    const dist = Math.max(((dolls.length - 1) / 2 * GAP + 0.5) / (half * camera.aspect), (low ? 1.5 : 1.15) / half);
-    const mid = low ? 0.2 : 0.6;
+    // 세로 화면에서는 두 줄로 나눠 크게 보여 줌
+    const cols = h > w * 1.2 ? Math.ceil(dolls.length / 2) : dolls.length, rows = Math.ceil(dolls.length / cols);
+    const pair = buttons[0].parentElement, cell = pair.clientHeight / rows;
+    const wide = ((cols - 1) / 2 * GAP + 0.5) / (half * camera.aspect); // 폭에 들어오는 거리
+    // 두 줄일 때는 한 칸 높이에 캐릭터(1.5)와 이름 단추(92px)가 함께 들어오는 거리
+    const dist = Math.max(wide, rows > 1 ? h * 1.5 / (2 * half * (cell - 92)) : (low ? 1.5 : 1.15) / half);
+    const unit = h / (2 * half * dist); // 거리 1이 화면에서 몇 픽셀인지
+    const step = cell / unit;
+    stands.forEach(({ g }, i) => {
+      const row = Math.floor(i / cols), n = Math.min(cols, dolls.length - row * cols);
+      g.position.set((i % cols - (n - 1) / 2) * GAP, -row * step, 0);
+    });
     // 이름 단추가 저마다 자기 캐릭터 바로 아래에 오게
-    buttons.forEach((b) => { b.style.maxWidth = `${GAP * h / (2 * half * dist)}px`; });
-    camera.position.set(0, mid + dist * 0.14, dist);
+    pair.style.gridTemplateColumns = `repeat(${cols}, ${GAP * unit}px)`;
+    // 두 줄일 때는 첫 줄 발판이 첫 칸 이름 단추 바로 위에 오도록 맞춤
+    const mid = rows > 1 ? (pair.offsetTop + cell - 92 - h / 2) / unit : low ? 0.2 : 0.6;
+    camera.position.set(0, mid + dist * (rows > 1 ? 0.12 : 0.14), dist);
     camera.lookAt(0, mid, 0);
     camera.updateProjectionMatrix();
   }

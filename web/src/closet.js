@@ -89,14 +89,24 @@ const FIT = {
     frog: { s: [0.96, 0.917, 0.94], p: [0, 0.02, 0] },
     bunny: { s: [0.92, 1, 0.94], p: [0, -0.085, 0] },
   },
+  sheep: {
+    // 모자는 뿔 사이 털에 폭 얹히게, 깊게 눌러쓰는 모자는 눈을 가리지 않게
+    hat: { s: [0.96, 1, 0.94], p: [0, -0.06, 0] },
+    beanie: { s: [0.96, 0.95, 0.96], p: [0, 0, 0] },
+    berry: { s: [0.96, 0.95, 0.96], p: [0, 0, 0] },
+    frog: { s: [0.96, 0.95, 0.96], p: [0, 0, 0] },
+    bunny: { s: [0.88, 1, 0.94], p: [0, -0.085, 0] },
+    overall: { s: [1.07, 1, 1.08], p: [0, 0, 0] },
+  },
 };
 
 // 이 꾸미기를 입으면 잠깐 숨기는 것 (물체 이름): 겹쳐서 뚫고 나오는 털이나 주머니
 const UNDER = {
+  sheep: { overall: ['lucky'], tutu: ['lucky'], raincoat: ['lucky', 'collar'], scarf: ['collar'], bowtie: ['collar'], bell: ['collar'], cape: ['collar'] },
   monkey: { beret: ['tuft'], beanie: ['tuft'], berry: ['tuft'], frog: ['tuft'], crown: ['tuft'], wizard: ['tuft'], overall: ['banana'], tutu: ['banana'], raincoat: ['banana'] },
 };
 // 제 어깨끈이 이미 있으면 복주머니 끈은 숨김 (끈 두 개가 X자로 겹치지 않게)
-const OWN_STRAP = { monkey: 'banana' };
+const OWN_STRAP = { monkey: 'banana', sheep: 'lucky' };
 
 // ───────────────────────── 저장: 캐릭터마다 가진 것, 입은 것, 아직 안 본 새것을 따로 둠
 const SAVE_KEY = 'mollang-closet-2'; // { 캐릭터: { owned, wear, fresh, held } }

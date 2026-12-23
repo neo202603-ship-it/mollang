@@ -154,8 +154,8 @@
   #select { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
   #select[hidden] { display: none; }
   #select h2 { margin: calc(32px + env(safe-area-inset-top)) 16px 0; font-size: 26px; font-weight: 900; text-shadow: 0 3px 0 #0e0b1c; }
-  #select .pair { flex: 1; align-self: stretch; display: flex; justify-content: center; }
-  #select .pick { pointer-events: auto; flex: 1; max-width: 340px; margin: 0; padding: 0 2px 12px; display: flex; align-items: flex-end; justify-content: center;
+  #select .pair { flex: 1; align-self: stretch; min-height: 0; display: grid; grid-auto-rows: 1fr; justify-content: center; }
+  #select .pick { pointer-events: auto; min-width: 0; margin: 0; padding: 0 2px 12px; display: flex; align-items: flex-end; justify-content: center;
     background: none; border: 0; border-radius: 24px; color: #f4eeff; touch-action: manipulation; }
   #select .pick span { padding: 8px 14px; white-space: nowrap; font-size: 18px; font-weight: 800; background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 999px; box-shadow: 3px 3px 0 #0e0b1c; }
   #select .pick small { display: block; font-size: 13px; font-weight: 800; opacity: .8; }
@@ -163,7 +163,7 @@
   #select-go { pointer-events: auto; margin: 10px 0 calc(30px + env(safe-area-inset-bottom)); min-width: 220px; padding: 14px 24px; font-size: 20px; font-weight: 900;
     background: #ffd59e; color: #2a2347; border: 2px solid #0e0b1c; border-radius: 18px; box-shadow: 4px 4px 0 #0e0b1c; }
   #select-go:disabled { opacity: .6; }
-  @media (max-height: 520px) { #select h2 { margin-top: 10px; font-size: 20px; } #select .pick { max-width: 170px; padding-bottom: 2px; } #select .pick span { padding: 4px 14px; font-size: 15px; }
+  @media (max-height: 520px) { #select h2 { margin-top: 10px; font-size: 20px; } #select .pick { padding-bottom: 2px; } #select .pick span { padding: 4px 14px; font-size: 15px; }
     #select-go { margin: 6px 0 calc(12px + env(safe-area-inset-bottom)); padding: 8px 20px; font-size: 17px; } }
   #gauges { position: fixed; left: var(--el); top: var(--under); z-index: 1; display: grid; gap: 5px; padding: 7px 10px 7px 8px; background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; pointer-events: none; }
   #gauges div { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; line-height: 1; color: #f4eeff; } #gauges span { width: 42px; white-space: nowrap; }
@@ -310,6 +310,7 @@
     <button class="pick" data-char="marshmallow" aria-pressed="true"><span>마시멜로</span></button>
     <button class="pick" data-char="mollang" aria-pressed="false"><span>몰랑이</span></button>
     <button class="pick" data-char="monkey" aria-pressed="false"><span>몽실이</span></button>
+    <button class="pick" data-char="sheep" aria-pressed="false"><span>뭉게</span></button>
   </div>
   <button id="select-go" disabled>불러오는 중…</button>
 </div>
@@ -443,6 +444,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261224f"></script>
+<script src="play.js?v=20261224g"></script>
 </body>
 </html>

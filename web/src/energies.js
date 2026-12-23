@@ -99,7 +99,23 @@ function absorbStep(e, p, w, dt, chest) {
 
 // ── 기운 뭉치 (Neo): 상자가 깨지면 기운이 쏟아져 나와 얼굴 높이에 뭉쳐 떠 있다가, 차례가 되면 몰랑이에게 옮겨 감
 //  out 방출 → float 뭉쳐서 떠 있음 → go 이동 → absorb 몸에 스며듦 → done
+//  뭉치가 여럿이면 주인공 머리 높이로 떠올라 주위를 빙글빙글 돌다가 하나씩 흡수됨 (Neo)
 export const CLUSTER_READY = 1.7; // 깨진 뒤 이만큼은 떠 있다가 출발 (초)
+const RING = { r: 1.25, y: 1.1, speed: 1.7, join: 0.9, wait: 1.8 }; // 도는 반지름, 발에서 머리까지 높이, 빠르기(라디안/초), 고리에 드는 데 걸리는 시간, 첫 뭉치가 출발하기 전에 도는 시간
+// 기다리는 뭉치들을 주인공 둘레에 고르게 벌려 놓음. 하나가 빠지거나 끼어들면 남은 것들이 스르르 간격을 맞춤
+export function orbitClusters(list, center, clock, dt) {
+  const spin = clock * RING.speed, n = list.length, lo = Math.min(...list.map((K) => K.off ?? Infinity));
+  for (const K of list) if (K.off == null) {
+    K.off = Math.atan2(K.c.z - center.z, K.c.x - center.x) - spin; // 지금 있는 쪽에서 가까운 자리로
+    if (lo < Infinity) K.off = lo + (((K.off - lo) % TAU) + TAU) % TAU;
+  }
+  const line = [...list].sort((a, b) => a.off - b.off), mid = line.reduce((m, K, i) => m + K.off - i * TAU / n, 0) / n;
+  line.forEach((K, i) => {
+    K.off += (mid + i * TAU / n - K.off) * (1 - Math.exp(-dt * 3));
+    const a = K.off + spin;
+    (K.ring ??= new THREE.Vector3()).set(center.x + Math.cos(a) * RING.r, Math.max(0, center.y) + RING.y + Math.sin(clock * 2.4 + K.off) * 0.07, center.z + Math.sin(a) * RING.r);
+  });
+}
 const GRAINS = 60;
 // 이동하는 길: s 0~1, side는 옆으로, up은 위로 벗어난 거리
 const PATH = {
@@ -126,8 +142,9 @@ export function createCluster({ e, at, faceY, glowTex, blending }) {
   // 바람 알갱이는 방출할 때 a, r 로 상자를 돎
   if (e.id === 'wind') parts.forEach((p, i) => { p.a = i * 0.7; });
   const from = new THREE.Vector3(), slot = new THREE.Vector3();
-  const K = { e, g, at, c, mode: 'out', t: 0, w: 0, dur: 1 };
+  const K = { e, g, at, c, mode: 'out', t: 0, w: 0, dur: 1, ring: null, off: null, ringT: 0 }; // ring: 돌 자리 (혼자면 없음)
   let size = 0;
+  K.ready = () => K.mode === 'float' && (K.ring ? K.ringT >= RING.wait : K.t >= CLUSTER_READY);
   K.go = (face) => { if (K.mode !== 'float') return; K.mode = 'go'; K.w = 0; from.copy(c); K.dur = clamp(from.distanceTo(face) / 4.5, 0.5, 1.2) * (e.id === 'moon' ? 1.25 : 1); };
   // moving: 지금 몰랑이에게 가는 차례인지. 몰랑이가 다른 일을 당하는 동안에는 그 자리에 떠서 기다림
   K.step = (dt, clock, face, chest, moving) => {
@@ -140,7 +157,10 @@ export function createCluster({ e, at, faceY, glowTex, blending }) {
       const tx = face.x + dx / d * stop, tz = face.z + dz / d * stop;
       c.set(from.x + (tx - from.x) * kk - dz / d * (o.side || 0), from.y + (face.y - from.y) * kk + (o.up || 0), from.z + (tz - from.z) * kk + dx / d * (o.side || 0));
       if (s >= 1) { K.mode = 'absorb'; K.w = 0; }
-    } else if (K.mode === 'float') c.y = home.y + Math.sin(clock * 2.4 + home.x) * 0.05;
+    } else if (K.mode === 'float') {
+      c.copy(home); c.y += Math.sin(clock * 2.4 + home.x) * 0.05;
+      if (K.ring) { K.ringT += dt; const u = Math.min(1, K.ringT / RING.join); c.lerp(K.ring, u * u * (3 - 2 * u)); }
+    }
     else if (K.mode === 'absorb') K.w += dt;
     const want = K.mode === 'absorb' ? 0 : clamp((K.t - OUT_T * 0.7) / 0.5, 0, 1);
     size += (want - size) * (1 - Math.exp(-dt * 12));

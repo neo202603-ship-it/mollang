@@ -14,7 +14,7 @@
   :root { --el: calc(12px + env(safe-area-inset-left)); --er: calc(12px + env(safe-area-inset-right)); --et: calc(10px + env(safe-area-inset-top)); --eb: calc(12px + env(safe-area-inset-bottom));
     --bar: 40px; --under: calc(var(--et) + var(--bar) + 10px); --tool: 54px; --above: calc(var(--eb) + var(--tool) + 12px); --low: var(--above); --btn: 42px; --peek: 76px; }
   @media (max-width: 560px) { :root { --el: calc(8px + env(safe-area-inset-left)); --er: calc(8px + env(safe-area-inset-right)); --et: calc(8px + env(safe-area-inset-top)); --bar: 34px;
-    --low: calc(var(--above) + 48px); --peek: 68px; } } /* 폰 세로: 안내 말이 가운데 한 줄을 다 쓰므로 양옆 버튼은 그 위로 */
+    --low: calc(var(--above) + 48px); --peek: 68px; } } /* 폰 세로: 게임 안내가 가운데 한 줄을 다 쓰므로 양옆 버튼은 그 위로 */
   @media (max-height: 460px) { :root { --et: calc(6px + env(safe-area-inset-top)); --eb: calc(8px + env(safe-area-inset-bottom)); --bar: 34px; --under: calc(var(--et) + var(--bar) + 6px); --tool: 50px; --above: calc(var(--eb) + var(--tool) + 8px); --btn: 36px; --peek: 58px; } }
   #top, #side, #dock { position: fixed; display: flex; z-index: 1; pointer-events: none; }
   #top > *, #side > *, #dock > * { pointer-events: auto; flex: none; }
@@ -55,8 +55,19 @@
   #side #speedq { font-weight: 900; font-size: 16px; }
   #side #speedq[aria-pressed="true"] { background: #ffd59e; color: #2a2347; border-color: #ffd59e; }
   #status { position: fixed; left: 50%; bottom: var(--above); box-sizing: border-box; transform: translateX(-50%); padding: 8px 16px;
-    background: #fffaf0; color: #3a2a2e; border: 2px solid #3a2a2e; border-radius: 999px; font-weight: 700; font-size: 15px;
-    box-shadow: 3px 3px 0 #0e0b1c; white-space: nowrap; max-width: calc(100vw - 200px); overflow: hidden; text-overflow: ellipsis; }
+    background: #1a1430e6; color: #f4eeff; border: 2px solid #8f80c9; border-radius: 10px; font-weight: 700; font-size: 15px;
+    white-space: nowrap; max-width: calc(100vw - 200px); overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #status.on { opacity: 1; }
+  #status::before { content: 'i'; display: inline-block; width: 18px; height: 18px; margin-right: 8px; border-radius: 50%; background: #8fd0ff; color: #1a1430; font: 900 13px/18px system-ui, sans-serif; text-align: center; vertical-align: 1px; } /* 게임이 알려 주는 정보라는 표시 */
+  /* 주인공이 하는 말: 머리 위를 따라다니는 말풍선 (자리는 play.js placeSpeech) */
+  #speech { position: fixed; left: 0; top: 0; box-sizing: border-box; width: max-content; max-width: min(250px, calc(100vw - 110px)); opacity: 0; pointer-events: none; transition: opacity .15s; }
+  #speech.on { opacity: 1; } #speech.away { opacity: 0; }
+  #speech span { display: block; padding: 8px 13px; background: #fffaf0; color: #3a2a2e; border: 2.5px solid #3a2a2e; border-radius: 18px; font-weight: 800; font-size: 15px; line-height: 1.35; text-align: center; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+  #speech.on span { animation: talk .22s cubic-bezier(.3,1.7,.5,1); transform-origin: var(--tail, 50%) 100%; }
+  #speech::after { content: ''; position: absolute; left: var(--tail, 50%); bottom: -6px; width: 12px; height: 12px; margin-left: -6px; background: #fffaf0; border: solid #3a2a2e; border-width: 0 2.5px 2.5px 0; box-sizing: border-box; transform: rotate(45deg); }
+  #speech.side::after { left: auto; right: -5px; bottom: calc(50% - 6px); transform: rotate(-45deg); }
+  @keyframes talk { from { transform: scale(.7); } to { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { #speech.on span { animation: none; } }
   a { color: #c9b8ff; font-size: 12px; }
   .speed { display: flex; align-items: center; gap: 6px; font-size: 12.5px; margin-top: 8px; }
   .speed button { margin: 0; padding: 3px 10px; font-weight: 700; }
@@ -334,7 +345,9 @@
 </dialog>
 <div id="banner" aria-live="polite"></div>
 <div id="fade"></div>
-<div id="status" role="status" aria-live="polite">…</div>
+<!-- 주인공의 말은 #speech(머리 위), 게임 안내는 #status(아래) -->
+<div id="speech" aria-live="polite"><span></span></div>
+<div id="status" role="status" aria-live="polite"></div>
 <script>
   // 톱니 버튼: 누르면 패널이 펼쳐지고, 다시 누르면 닫힘 (상태는 저장)
   (() => {
@@ -350,6 +363,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223zy"></script>
+<script src="play.js?v=20261223zz"></script>
 </body>
 </html>

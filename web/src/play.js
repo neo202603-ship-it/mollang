@@ -13,7 +13,7 @@ import drinkBytes from './drink.glb';
 import { createSfx } from './sfx.js';
 import { createBgm } from './bgm.js';
 import { themeFor, rng, makeProp } from './worlds.js';
-import { ENERGIES, SHAPES, createNature, emit, flowStep } from './energies.js';
+import { ENERGIES, SHAPES, createCluster, createNature, CLUSTER_READY } from './energies.js';
 
 // 의문의 공간: 몰랑이가 떨어지고 → 일어나 두리번거리고 → WASD로 걷는다
 
@@ -907,8 +907,20 @@ async function start() {
   const keys = new Set();
   let lastInput = 0; // 마지막 키 입력 시각
   let clock = 0;
-  const status = document.querySelector('#status');
-  const say = (t) => (status.textContent = t);
+  // 문구는 두 가지 (Neo): say = 주인공이 하는 말(머리 위 말풍선), tell = 게임이 알려 주는 정보(화면 아래 안내).
+  // 새 문구를 더할 때: 주인공의 느낌, 혼잣말, 소리는 say. 숫자, 얻은 것, 조작 방법은 tell이고 '~해요'로 씀
+  const status = document.querySelector('#status'), speechEl = document.querySelector('#speech'), speechText = speechEl.querySelector('span');
+  const readTime = (t) => Math.min(5200, 1700 + t.length * 95); // 읽을 시간 (밀리초)
+  const speech = { until: 0, w: 0, h: 0, side: false };
+  let statusUntil = 0;
+  function say(t) {
+    if (speechText.textContent !== t || !speechEl.classList.contains('on')) {
+      speechText.textContent = t; speech.w = 0; // 크기는 다음 프레임에 다시 잼
+      speechEl.classList.remove('on'); void speechEl.offsetWidth; speechEl.classList.add('on');
+    }
+    speech.until = performance.now() + readTime(t);
+  }
+  function tell(t) { status.textContent = t; status.classList.add('on'); statusUntil = performance.now() + readTime(t) + 1300; }
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     if (['z', 'w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
@@ -1144,7 +1156,7 @@ async function start() {
     else if (g.kind === 'orb') say(`${orbEnergy.name}이다!`);
     else if (g.kind === 'cube') say(g.cube.seen ? `${g.cube.label}!` : '저 무늬 상자는…?');
     else if (g.kind === 'capsule') say('가챠 캡슐이다!');
-    else if (g.kind === 'item') say(`${ITEMS[g.it.k].name}다!`);
+    else if (g.kind === 'item') { const n = ITEMS[g.it.k].name; say(`${n}${(n.charCodeAt(n.length - 1) - 0xac00) % 28 ? '이' : ''}다!`); }
     else if (g.kind === 'door') say(env.open >= 1 ? '문이다!' : '문이네…?');
     chara.poke(0.3);
   }
@@ -1226,7 +1238,7 @@ async function start() {
     if (ticking && filled.length < stage.need && phase !== 'timeUp' && !window.__dbg.noTime) {
       const before = Math.ceil(timeLeft); timeLeft = Math.max(0, timeLeft - dt); const now = Math.ceil(timeLeft);
       if (now !== before && now <= HURRY && now > 0) {
-        if (now === HURRY) { livesEl.classList.add('hurry'); if (phase === 'play') say(`${HURRY}초 남았어! 서두르자!`); }
+        if (now === HURRY) { livesEl.classList.add('hurry'); if (phase === 'play') { tell(`${HURRY}초 남았어요`); say('서두르자!'); }; }
         sfx.tick(now <= 10);
       }
     }
@@ -1239,7 +1251,7 @@ async function start() {
     setLives(lives - 1);
     if (!lives) localStorage.setItem(SAVE_KEY, '0');
     livesEl.classList.remove('lose'); void livesEl.offsetWidth; livesEl.classList.add('lose');
-    sfx.timeUp(); chara.poke(1); say('땡! 시간이 다 됐다…');
+    sfx.timeUp(); chara.poke(1); tell('시간이 다 됐어요'); say('앗, 벌써…?');
     showBanner(lives ? `시간 끝!\n라이프가 ${lives}개 남았어\n${level + 1}단계를 다시 해 보자` : '라이프를 다 썼어!\n꾸미기와 금화는 그대로 있어\n1단계부터 다시 가 보자');
   }
   // 고개를 푹 숙이고 있다가 화면이 하얘지고, 다시 공간으로 떨어짐
@@ -1263,7 +1275,7 @@ async function start() {
     const before = giftStars(); handCount++; drawStars();
     if (giftStars() > before) { giftBar.classList.remove('up'); void giftBar.offsetWidth; giftBar.classList.add('up'); sfx.part('key'); }
   }
-  giftBar.addEventListener('click', (e) => { e.currentTarget.blur(); say(giftStars() < 3 ? '상자를 직접 깨면 선물 별이 늘어나!' : '별 3개! 귀한 선물이 나올 거야'); });
+  giftBar.addEventListener('click', (e) => { e.currentTarget.blur(); tell(giftStars() < 3 ? '상자를 직접 깨면 선물 별이 늘어나요' : '별 3개! 귀한 선물이 나와요'); });
   function giftBox() {
     const g = new THREE.Group();
     g.add(assets.prop('box', ['#ff8fb0', '#fff0c9', '#ffd84d'], () => 0));
@@ -1326,7 +1338,7 @@ async function start() {
   // 마법서 조각을 배움. 가방이 꽉 차서 꾸미기 하나가 가게로 갔으면 바로 알림
   function learnMagic(k) {
     const moved = closet.learn(k);
-    if (moved) { showGiftCard({ ...moved, held: true }); setTimeout(() => say(`가방이 꽉 차서 ${moved.name}, 가게에 맡겼어!`), 1600); }
+    if (moved) { showGiftCard({ ...moved, held: true }); setTimeout(() => tell('가방이 꽉 차서 가게에 맡겼어요'), 1600); }
   }
   giftCard.querySelector('.go').addEventListener('click', () => { const id = giftCard.dataset.id; giftCard.hidden = true; closetScreen.show(clock, giftCard.dataset.shop ? 'bag' : closet.list.find((it) => it.id === id)?.slot); });
   // ── 금화: 공이 터지거나 상자가 깨지면 튀어나와 바닥에 깔렸다가, 자석에 끌리듯 화면의 금화 칸으로 빨려 들어감
@@ -1650,59 +1662,50 @@ async function start() {
     if (scare.kind === 'snake') { sfx.spring(1.4); sfx.horn && sfx.horn(); chara.poke(1.6); hopV = Math.max(hopV, 3.4); say('으아악!! 뱀이다!!'); }
     else { sfx.pop(0.5); sfx.pop(0.3); chara.poke(1.2); hopV = Math.max(hopV, 1.8); say('펑! 우왓?!'); }
   }
-  // ── 깨진 상자에서 기운이 왈칵 쏟아져 나옴 → 몰랑이에게 빨려 들어간 뒤 회오리(기운 연출) 시작
-  let spill = null;
-  const spillQueue = []; // 다른 기운 연출 중에 깨진 상자의 기운은 줄 세웠다가 차례로 (사라지지 않게)
-  let rescueCheck = 0;
+  // ── 깨진 상자의 기운은 얼굴 높이에 뭉치로 떠 있다가 몰랑이에게 옮겨 감 → 닿으면 게이지가 차고 회오리(기운 연출) 시작
+  // 여러 상자가 함께 깨지면 저마다 떠서 기다리다가 깨진 순서대로 하나씩 옴
+  let spill = null; // 지금 차례인 뭉치
+  const spillQueue = []; // 떠서 차례를 기다리는 뭉치들
+  let rescueCheck = 0, lastRelease = -9;
+  const FACE_Y = 0.75; // 서 있는 주인공의 얼굴 높이
   function startSpill(c) {
-    if (spill || fxPending || phase === 'spill' || phase === 'energy' || phase === 'drop') { if (!spillQueue.includes(c)) spillQueue.push(c); return; }
-    const e = c.e, at = c.g.position.clone();
-    const g = new THREE.Group(); env.group.add(g);
-    const mat = new THREE.SpriteMaterial({ map: e.tex, color: e.color, transparent: true, depthWrite: false, blending: nature.blending, fog: false });
-    const parts = [];
-    for (let i = 0; i < 70; i++) {
-      const sp = new THREE.Sprite(mat); sp.scale.setScalar(0.15 + Math.random() * 0.15);
-      sp.position.copy(at);
-      parts.push({ sp, ...emit(e, i, 70) });
-      sp.visible = false; g.add(sp);
-    }
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: e.color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-    glow.position.copy(at); glow.scale.setScalar(1.4); g.add(glow);
-    spill = { e, at, g, parts, glow, mat };
-    startSurge(e, 0.95); // 기운이 몸에 빨려 들기 시작할 때부터 게이지가 차오름
-    phase = 'spill'; pt = 0; chara.setState('idle');
-    sfx.appear && sfx.appear(e.shape); sfx.spread && sfx.spread(e.shape);
-    say(e.out);
+    const e = c.e, K = createCluster({ e, at: c.g.position.clone(), faceY: FACE_Y, glowTex, blending: nature.blending });
+    K.onGrain = () => chara.poke(0.05);
+    env.group.add(K.g);
+    if (clock - lastRelease > 0.15) { sfx.appear(e.shape); sfx.spread(e.shape); } // 한꺼번에 깨질 때 소리가 겹쳐 커지지 않게
+    lastRelease = clock;
     // 번개 기운이 나오면 쥐고 있던 레이저 총도 완충 (마지막 충전으로 깼어도 버리기 전에 채워짐)
     if (e.storm && inv.includes('laser')) {
       ammo.laser = CHARGES.laser; laserTick = -1; renderItems(); sfx.zap && sfx.zap(0.5);
-      setTimeout(() => say('찌릿! 레이저 총이 완충됐다!'), 900);
+      setTimeout(() => tell('레이저 총이 완전히 충전됐어요'), 900);
     }
+    if (spill || fxPending || phase === 'energy' || phase === 'drop') { spillQueue.push(K); tell(`기운 뭉치 ${spillQueue.length + (spill ? 1 : 0)}개가 떠 있어요`); } else takeSpill(K);
   }
+  function takeSpill(K) {
+    spill = K; phase = 'spill'; pt = 0; chara.setState('idle');
+    say(K.t < 0.1 ? K.e.out : `이번엔 ${K.e.name}!`);
+  }
+  // 차례인 뭉치를 바라보며 기다렸다가 받음
   function spillStep(dt, t) {
-    const S = spill;
-    yaw += wrap(angTo(S.at.x, S.at.z) - yaw) * (1 - Math.exp(-dt * 6));
-    const k = Math.min(pt / 0.3, 1);
-    ex.armL = ex.armR = 1.6 * k; ex.eyes = 1 + 0.35 * k; ex.headTilt = -0.25 * k;
-    S.glow.material.opacity = pt < 0.25 ? pt / 0.25 * 0.7 : Math.max(0, 0.7 - (pt - 0.25) * 0.6);
-    S.glow.scale.setScalar(1.2 + pt * 0.8);
-    const chest = new THREE.Vector3(pos.x, pos.y + 0.55, pos.z);
-    let left = 0;
-    for (const p of S.parts) {
-      if (pt < p.delay) continue;
-      if (p.done) continue;
-      p.sp.visible = true;
-      const u = pt - p.delay;
-      if (flowStep(S.e, p, u, dt, S.at, chest)) { p.done = true; p.sp.visible = false; chara.poke(0.05); continue; }
-      left++;
-    }
-    if ((pt > 0.9 && left === 0) || pt > 2.4) {
-      env.group.remove(S.g); S.mat.dispose(); S.glow.material.dispose();
-      spill = null; ex.armL = ex.armR = 0; ex.eyes = 1; ex.headTilt = 0;
+    const S = spill, near = S.mode === 'absorb';
+    if (!near) yaw += wrap(angTo(S.c.x, S.c.z) - yaw) * (1 - Math.exp(-dt * 6));
+    const k = 1 - Math.exp(-dt * 8), arms = S.mode === 'go' || near ? 1.6 : 0.5;
+    ex.armL += (arms - ex.armL) * k; ex.armR += (arms - ex.armR) * k; ex.eyes += (1.35 - ex.eyes) * k; ex.headTilt += (-0.15 - ex.headTilt) * k;
+    if (S.mode === 'float' && S.t >= CLUSTER_READY) { S.go(new THREE.Vector3(pos.x, pos.y + FACE_Y, pos.z)); sfx.whoosh(0.5); }
+    if (near && !S.touched) { S.touched = true; startSurge(S.e, 0.2); chara.poke(0.5); sfx.touch(S.e.shape); } // 닿는 순간부터 게이지가 차오름
+    if (S.mode === 'done') {
+      S.dispose(); spill = null; ex.armL = ex.armR = 0; ex.eyes = 1; ex.headTilt = 0;
       phase = 'play'; pt = 0; lastInput = t;
       fxPending = S.e; // 이어서 회오리, 번개, 바람 연출
     }
   }
+  function updateClusters(dt, t) {
+    if (!spill && !spillQueue.length) return;
+    const face = new THREE.Vector3(pos.x, pos.y + FACE_Y, pos.z), chest = new THREE.Vector3(pos.x, pos.y + 0.55, pos.z);
+    if (spill) spill.step(dt, t, face, chest, phase === 'spill');
+    for (const K of spillQueue) K.step(dt, t, face, chest, false);
+  }
+  function clearClusters() { for (const K of [spill, ...spillQueue]) K?.dispose(); spill = null; spillQueue.length = 0; }
   // ── 깜짝 장난감들
   let scare = null;
   const surprises = [];
@@ -1893,7 +1896,7 @@ async function start() {
     if (springModel) { springModel.parent.remove(springModel); springModel = null; }
     for (const k of Object.keys(worn)) unwear(k); hoops.length = 0; balloonY = null; laserInf = false;
     ex.splay = 0; ex.legSwing = 1; junkFly = [];
-    for (const a of arrows) scene.remove(a.m); arrows.length = 0; bowToss = false; spillQueue.length = 0; rescueCheck = 2; equipped = null; autoDemo = []; specialWait = {}; magicAt = 0;
+    for (const a of arrows) scene.remove(a.m); arrows.length = 0; bowToss = false; clearClusters(); rescueCheck = 2; equipped = null; autoDemo = []; specialWait = {}; magicAt = 0;
     const cans = ammo.drink || 0; // 안 마신 음료는 다음 공간에도 가져감
     inv = MAGIC.filter((k) => closet.knows(k)); ammo = {}; // 모은 마법은 다음 공간에서도 그대로
     if (cans) { inv.push('drink'); ammo.drink = cans; }
@@ -2269,7 +2272,7 @@ async function start() {
       pushFromProps(pos, 0.3);
       chara.setState('idle'); h.st = 'flat'; h.land = 0;
       tire(FALL_HP); guard = Math.max(0, guard - FALL_GUARD); guardWait = GUARD_WAIT; gaugeHit('hp'); gaugeHit('def');
-      say(['철푸덕! 체력도 방어력도 줄었다…', '쿵! 아이고… 힘이 쭉 빠졌어', '털썩—! 몸이 약해졌다…'][Math.floor(Math.random() * 3)]);
+      say(['철푸덕!', '쿵! 아이고…', '털썩—!'][Math.floor(Math.random() * 3)]); tell('떨어져서 체력과 방어력이 줄었어요');
       return;
     }
     if (h.st === 'flat') { // 바로 철푸덕 누움 → 별이 빙글 → 영차
@@ -2338,7 +2341,7 @@ async function start() {
       if (k > 2.4) goal = null;
     } else if (g.kind === 'door') {
       const dp = env.door.position; face(dp.x, dp.z);
-      if (!g.said) { g.said = true; ex.armR = 1.4; say(filled.length >= stage.need ? '곧 열릴 것 같아!' : `문 위 칸을 기운으로 다 채우면 열릴 것 같아 (${filled.length}/${stage.need})`); }
+      if (!g.said) { g.said = true; ex.armR = 1.4; if (filled.length >= stage.need) say('곧 열릴 것 같아!'); else { say('문 위 칸을 기운으로 다 채우면 열릴 것 같아'); tell(`문 위 기운 칸 ${filled.length}/${stage.need}`); } }
       if (k > 1.8) goal = null;
     } else if (g.kind === 'orb') {
       goal = null; // 닿으면 기운 효과가 알아서 시작됨
@@ -2507,7 +2510,7 @@ async function start() {
     if (fi.k === 'fan' && (fi.ammo ?? 0) > 0) for (let i = 0; i < fi.ammo; i++) autoDemo.push('fan'); // 다시 집은 송풍기도 남은 횟수를 다 쓰고 버림
     equipped = null; equip(fi.k);
     chara.poke(0.5); sfx.part('arm');
-    say(dropped ? `${eul(ITEMS[dropped].name)} 내려놓고 ${eul(ITEMS[fi.k].name)} 집었다` : `${eul(ITEMS[fi.k].name)} 다시 집었다`);
+    tell(dropped ? `${ITEMS[dropped].name} 대신 ${eul(ITEMS[fi.k].name)} 집었어요` : `${eul(ITEMS[fi.k].name)} 다시 집었어요`);
     if (fi.k === 'laser' && inv.includes('battery') && !laserInf && phase === 'play') startUse('battery'); // 갖고 있던 무한 배터리를 바로 끼움
   }
   let downSaid = false, restUp = 0;
@@ -2605,7 +2608,7 @@ async function start() {
     lieSideways(dt);
     const n0 = Math.floor(breathT / BREATH); breathT += dt; const u = breathT % BREATH / BREATH, w = 0.5 - 0.5 * Math.cos(u * Math.PI * 2); // w: 0 다 내쉼 ~ 1 가득 들이쉼
     ex.press = 0.42 * w;
-    if (Math.floor(breathT / BREATH) > n0 || breathT <= dt) { sfx.snooze(); if (breathT <= dt || zN % 3 === 0) say(breathT <= dt ? '꾸벅… 쪽잠 좀 잘게…' : '새근… 새근… zzz'); zUp(); }
+    if (Math.floor(breathT / BREATH) > n0 || breathT <= dt) { sfx.snooze(); if (breathT <= dt || zN % 3 === 0) say(breathT <= dt ? '꾸벅… 쪽잠 좀 잘게…' : '새근… 새근…'); zUp(); }
     gain(0.5 * dt / REST_T);
     if (!down) { breathT = 0; ex.press = 0; napped = true; }
   }
@@ -2640,6 +2643,31 @@ async function start() {
     sp.scale.set(0.8, 0.2, 1); sp.renderOrder = 22; sp.visible = false; scene.add(sp);
     return { sp, g: cv.getContext('2d'), tex, shown: -1 };
   })();
+  // 주인공 말풍선: 체력 막대 바로 위를 따라다님. 쪽잠 땐 zzz를 피해 왼쪽으로 치우치고, 바람 덩이가 떠 있으면 머리 왼쪽 옆으로 감
+  const _sp = new THREE.Vector3(), _su = new THREE.Vector3(), SPEECH_AVOID = ['#top', '#gauges', '#side', '#dock', '#status'].map((q) => document.querySelector(q));
+  let avoidBoxes = [], avoidAt = 0;
+  window.addEventListener('resize', () => { speech.w = 0; avoidAt = 0; });
+  function placeSpeech() {
+    const now = performance.now();
+    if (now > statusUntil) status.classList.remove('on');
+    if (now > speech.until) { speechEl.classList.remove('on'); return; }
+    speechEl.classList.toggle('away', !chara.root.visible);
+    const W = canvas.clientWidth, H = canvas.clientHeight, side = !!airOrb;
+    if (side !== speech.side) { speech.side = side; speechEl.classList.toggle('side', side); }
+    if (!speech.w) { speech.w = speechEl.offsetWidth; speech.h = speechEl.offsetHeight; }
+    if (now > avoidAt) { avoidAt = now + 250; avoidBoxes = SPEECH_AVOID.map((el) => el.getBoundingClientRect()); }
+    const { w, h } = speech, up = _su.setFromMatrixColumn(camera.matrixWorld, side ? 0 : 1);
+    if (side) chara.joints.head.localToWorld(_sp.set(0, 0.3, 0)).addScaledVector(up, -0.55); else _sp.copy(lifeBar.sp.position).addScaledVector(up, 0.12);
+    _sp.project(camera);
+    const ax = (_sp.x + 1) / 2 * W, ay = (1 - _sp.y) / 2 * H, clamp = THREE.MathUtils.clamp;
+    let x = clamp(side ? ax - w - 12 : ax - w * (down ? 0.85 : 0.5), 8, W - w - 8), y = side ? ay - h / 2 : ay - h - 12;
+    // 버튼과 게이지를 가리지 않게: 위쪽 것은 그 아래로, 아래쪽 것은 그 위로
+    let lo = 8, hi = H - h - 8;
+    for (const b of avoidBoxes) if (b.left < x + w && b.right > x) { if (b.top < H / 2) lo = Math.max(lo, b.bottom + 6); else hi = Math.min(hi, b.top - h - 14); }
+    y = clamp(y, lo, Math.max(lo, hi));
+    speechEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    speechEl.style.setProperty('--tail', `${clamp(ax - x, 18, w - 18).toFixed(1)}px`); // 꼬리는 늘 머리 쪽
+  }
   function tire(n) { energy = Math.max(0, energy - n / closet.stats().hp); if (energy <= 0) down = true; }
   // 보호막: 방어력 1이 데미지 GUARD_HP 만큼 막음. 맞고 나서 GUARD_WAIT 초 쉬면 GUARD_T 초에 걸쳐 가득까지 다시 참
   const GUARD_HP = 3, GUARD_WAIT = 4, GUARD_T = 20;
@@ -2713,7 +2741,7 @@ async function start() {
       surge.from = { hp: energy, atk: boost.atk, def: boost.def, guard, mana };
       gaugesEl.classList.add('surge'); manaEl.classList.add('up'); // 마나는 어떤 기운이든 함께 참
       for (const k of surge.e.fill) gaugeEl[k].classList.add('up');
-      say(`${surge.e.name}! ${STAT_NAME[surge.e.fill[0]]}과 ${STAT_NAME[surge.e.fill[1]]}이 차오른다!`);
+      tell(`${surge.e.name}: ${STAT_NAME[surge.e.fill[0]]}과 ${STAT_NAME[surge.e.fill[1]]}이 차올라요`);
     }
     fillSurge(0);
     for (let i = 0; i < 3; i++) { const at = SURGE_T - 0.36 + i * 0.18; if (surge.t >= at && surge.t - dt < at) sfx.fill(i * 2, 'star'); }
@@ -2727,7 +2755,7 @@ async function start() {
   function updateLife(dt) {
     if (phase === 'play' && !down) gain(0.4 * dt / closet.stats().hp);
     if (guardWait > 0) guardWait -= dt; else if (phase === 'play') guard = Math.min(1, guard + dt / GUARD_T);
-    if (guardSay && phase === 'play' && !down) { guardSay = false; if (guard < 0.1) say('방어력이 바닥났어! 이제 맞으면 체력이 빠져'); }
+    if (guardSay && phase === 'play' && !down) { guardSay = false; if (guard < 0.1) tell('방어력이 바닥났어요. 이제 맞으면 체력이 빠져요'); }
     dragRoom = Math.min(DRAG_MAX, dragRoom + DRAG_MAX * dt);
     updateSurge(dt); drawGauges();
     // 머리 위 막대는 늘 보임 (Neo). 문 너머로 사라질 때만 숨김. 체력이 차오를 땐 통통 커졌다 돌아옴
@@ -3261,8 +3289,8 @@ async function start() {
     if (k === 'battery') { if (inv.includes('laser')) startUse('battery'); else say('레이저 총을 찾으면 끼우자!'); return; }
     if (MAGIC.includes(k) && !hasMana()) { lowMana(); return; }
     if (k === 'gust') { startUse(k); return; } // 둘레에 퍼지는 마법이라 물건을 고르지 않고 바로
-    if (MAGIC.includes(k) && !(magicReady && equipped === k)) { equip(k); magicReady = true; say(k === 'lift' ? '둥실 쿵 마법! 들어 올릴 물건을 톡 눌러요' : '쪼글 펑 마법! 터뜨릴 물건을 톡 눌러요'); chara.poke(0.4); sfx.magic(0.5); return; }
-    if (equipped !== k) { equip(k); say(k === 'springs' ? '스프링 신발을 신었다! 한 번 더 누르면 점프' : `${eul(ITEMS[k].name)} 들었다! 한 번 더 누르면 써 봐요`); chara.poke(0.4); return; }
+    if (MAGIC.includes(k) && !(magicReady && equipped === k)) { equip(k); magicReady = true; tell(k === 'lift' ? '둥실 쿵: 들어 올릴 물건을 톡 눌러요' : '쪼글 펑: 터뜨릴 물건을 톡 눌러요'); chara.poke(0.4); sfx.magic(0.5); return; }
+    if (equipped !== k) { equip(k); tell(k === 'springs' ? '스프링 신발: 한 번 더 누르면 점프해요' : `${ITEMS[k].name}: 한 번 더 누르면 써요`); chara.poke(0.4); return; }
     startUse(k);
   }
   function startUse(k) {
@@ -3462,7 +3490,7 @@ async function start() {
       if (pt > 3.0) {
         ammo.fan = (ammo.fan ?? 1) - 1; renderItems();
         if (ammo.fan <= 0) tossJunk('fan', t, '어? 배터리가 다 됐다… 고마웠어, 송풍기!');
-        else { say(`딸깍, 끄기 (배터리 ${ammo.fan}번 남음)`); phase = 'play'; pt = 0; lastInput = t; }
+        else { say('딸깍!'); tell(`송풍기를 ${ammo.fan}번 더 쓸 수 있어요`); phase = 'play'; pt = 0; lastInput = t; }
       }
     } else if (k === 'gun') {
       // 가까운 빈 공을 겨눠서 탕! 누르고 있으면 타타타탕 연사. 빈 공은 튕겨 날아가고, 캡슐 든 공은 '팅' 튕겨냄
@@ -3491,7 +3519,7 @@ async function start() {
       if (!more && pt > gunNext + 0.12) {
         ex.fwdR = 0; ex.armR = 0; ex.fwdL = 0; ex.headTilt = 0; gunHold = false; aimMark(null);
         if ((ammo.gun ?? 0) <= 0) tossJunk('gun', t, '구슬을 다 쐈다… 빈 총은 휙!');
-        else { if (gunShots > 2) say(`후~ 구슬 ${ammo.gun}발 남았다`); phase = 'play'; pt = 0; lastInput = t; }
+        else { if (gunShots > 2) { say('후~'); tell(`구슬이 ${ammo.gun}발 남았어요`); } phase = 'play'; pt = 0; lastInput = t; }
       }
     } else if (k === 'bow') {
       // 활: 과녁을 겨눠 시위를 끝까지 당겼다가 슝! 맞으면 상자든 공이든 한 방. 바람 부는 단계에선 휘어서 빗나가기도
@@ -3645,7 +3673,7 @@ async function start() {
         if (battFly) { env.group.remove(battFly); battFly = null; }
         laserInf = true; ammo.laser = CHARGES.laser; removeItem('battery'); renderItems();
         sfx.zap && sfx.zap(0.9); [0, 1, 2].forEach((i) => sfx.fill(i * 2, 'star')); chara.poke(0.9);
-        say('딸깍! 찌릿찌릿— 이제 레이저가 끝없이 나간다!');
+        say('딸깍! 찌릿찌릿—'); tell('이제 레이저를 끝없이 쓸 수 있어요');
       }
       if (pt > 0.85) { ex.armR = 1.6 * Math.max(0, 1 - (pt - 0.85) / 0.9); }
       if (pt > 1.9) { ex.fwdL = ex.fwdR = 0; ex.armL = ex.armR = 0; phase = 'play'; pt = 0; lastInput = t; }
@@ -4009,7 +4037,7 @@ async function start() {
         if (u >= 1) { env.group.remove(b.mesh); disposeTree(b.mesh); env.balls.splice(j, 1); h.n++; dropCoins(ring, COINS.ball); sfx.pop(0.25); if (h.n % 5 === 1) say(['슉— 골인!', '슈웅, 또 골인!', `벌써 ${h.n}골!`][Math.min(2, Math.floor(h.n / 5))]); }
       }
       if (h.t > 7) { const k = Math.max(0.001, 1 - (h.t - 7) / 0.8); h.m.scale.setScalar(h.s * k); h.m.rotation.y += dt * 10; }
-      if (h.t > 7.8) { env.group.remove(h.m); hoops.splice(i, 1); say(`블랙홀 골대가 사라졌다… 공 ${h.n}개 골인!`); }
+      if (h.t > 7.8) { env.group.remove(h.m); hoops.splice(i, 1); tell(`블랙홀 골대가 사라졌어요. 공 ${h.n}개 골인!`); }
     }
   }
   // ── 마법서 조각: 조각마다 마법이 다름
@@ -4039,7 +4067,7 @@ async function start() {
   }
   function lowMana() {
     manaEl.classList.remove('shake'); void manaEl.offsetWidth; manaEl.classList.add('shake');
-    say('마나가 가득 차야 마법을 쓸 수 있어. 조금만 기다리자!'); chara.poke(0.3);
+    tell('마나가 가득 차야 마법을 쓸 수 있어요'); chara.poke(0.3);
   }
   const spells = []; let magicReady = false, magicAt = 0, pageM = null, pageGlow = 0;
   const magObj = (T) => (T.kind === 'self' ? { position: pos } : T.kind === 'ball' ? T.o.mesh : T.kind === 'prop' ? T.o : T.o.g);
@@ -4375,7 +4403,7 @@ async function start() {
       // 캡슐이 열리며 속에 든 것이 바닥에 툭
       o.opened = true; env.group.remove(o.g); if (goal && goal.cap === o) goal = null;
       shardsAt(at, ['#ffffff', '#e8f6ff', MAGIC_INK[S.k]], 12, 0.05);
-      if (MAGIC.includes(o.kind)) { learnMagic(o.kind); if (!inv.includes(o.kind)) inv.push(o.kind); renderItems(); sfx.magic(); say(`펑! ${eul(ITEMS[o.kind].name)} 얻었다!`); return; }
+      if (MAGIC.includes(o.kind)) { learnMagic(o.kind); if (!inv.includes(o.kind)) inv.push(o.kind); renderItems(); sfx.magic(); say('펑! 이건 마법서 조각?'); tell(`${eul(ITEMS[o.kind].name)} 얻었어요`); return; }
       const m = itemModel(o.kind); m.scale.setScalar(ITEM_SCALE[o.kind] || 0.85); m.position.copy(at).setY(0.4); m.rotation.set(Math.PI / 2, Math.random() * 6.28, 0, 'YXZ'); env.group.add(m);
       floorItems.push({ k: o.kind, m, ammo: CHARGES[o.kind], vy: 2.5, dropping: true, back: !USELESS.includes(o.kind) });
       say(`펑! ${ITEMS[o.kind].name}${josa(ITEMS[o.kind].name)} 튀어나왔다!`);
@@ -4852,7 +4880,7 @@ async function start() {
         c.prize.rotation.y += dt * 5;
       }
       ex.fwdL = ex.fwdR = 0; ex.armL = ex.armR = 2.6 * Math.min(k / 0.3, 1); // 만세
-      if (k > 0.3 && k - dt <= 0.3) { [0, 1, 2].forEach((i) => sfx.fill(i * 2, 'star')); say(`${eul(ITEMS[c.kind].name)} 얻었다!`); }
+      if (k > 0.3 && k - dt <= 0.3) { [0, 1, 2].forEach((i) => sfx.fill(i * 2, 'star')); tell(`${eul(ITEMS[c.kind].name)} 얻었어요`); }
       if (k > 1.6 && k - dt <= 1.6) say(ITEMS[c.kind].line);
       if (k > 2.6) {
         env.group.remove(c.g); if (c.prize) env.group.remove(c.prize);
@@ -5002,7 +5030,7 @@ async function start() {
       if (pt > 1.1) {
         exMark.visible = false; phase = 'play'; pt = 0; ticking = true;
         document.body.classList.add('can-play');
-        say(stage.empty ? `기운 상자가 흩어져 있어! 기운 ${stage.need}개를 모으자 (꽝도 있대)` : `기운 상자 ${stage.need}개가 흩어져 있어! 찾아보자`);
+        say('상자가 흩어져 있네. 찾아보자!'); tell(stage.empty ? `기운 ${stage.need}개를 모아요. 꽝 상자도 있어요` : `기운 상자 ${stage.need}개를 찾아 깨요`);
         lastInput = t + 2.2; // 단계를 시작할 때는 직접 해 볼 틈을 3초 줌
       }
     } else if (phase === 'rest') {
@@ -5051,7 +5079,7 @@ async function start() {
         if (auto) byHand = false;
         document.body.classList.toggle('auto', auto);
         if (auto) { const c = nearestCube(); say(!chopTool() && capsulesLeft().length ? '두리번… 쓸 만한 게 있나?' : c ? (c.seen ? `${eul(c.label)} 깨러 가 볼까?` : '두리번… 기운 상자가 어디 있지?') : env.open >= 1 ? '열린 문으로 가 보자!' : '…'); }
-        else say('바닥이나 상자를 톡 눌러 보세요');
+        else tell('바닥이나 상자를 톡 눌러 보세요');
       }
       if (auto) {
         // 모은 마법은 가끔 한 번씩. 마나가 찬 뒤에도 40초쯤 남겨 둠 (직접 써 볼 몫)
@@ -5272,7 +5300,7 @@ async function start() {
         fxSound = 0;
         if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
       } else if (spill && phase === 'play') { phase = 'spill'; } // 끊긴 기운 연출은 이어서
-      else if (spillQueue.length && phase === 'play' && !spill) startSpill(spillQueue.shift());
+      else if (spillQueue.length && phase === 'play' && !spill) takeSpill(spillQueue.shift());
       // 안전장치: 문 위 칸을 채울 기운이 모자라면 하늘에서 새 기운 상자가 내려옴
       rescueCheck -= dt;
       if (rescueCheck <= 0 && phase === 'play' && env.open < 1) {
@@ -5659,8 +5687,8 @@ async function start() {
         updateHoles();
         sfx.fill(filled.length - 1, fx.shape);
         reveal(env.door.position, 1.8); // 문 위 칸이 채워지는 걸 보여 줌
-        if (filled.length >= stage.need) { say('뚝! …문 위 칸이 다 찼어!'); openAt = t + 1.6; }
-        else say(`뚝! 문 위 기운 칸 ${filled.length}/${stage.need}`);
+        if (filled.length >= stage.need) { tell('문 위 기운 칸이 다 찼어요'); openAt = t + 1.6; }
+        else tell(`문 위 기운 칸 ${filled.length}/${stage.need}`);
       }
     }
 
@@ -5680,7 +5708,7 @@ async function start() {
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
     { const bm = env.group.userData.beam; if (bm) { const on = phase === 'descend' || phase === 'release' || phase === 'fall'; bm.material.opacity += ((on ? 0.07 : 0) - bm.material.opacity) * (1 - Math.exp(-dt * 3)); bm.visible = bm.material.opacity > 0.003; } }
-    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt); nature.update(dt, t);
+    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt); nature.update(dt, t); updateClusters(dt, t);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];
       sh.life -= dt; sh.vy -= 9 * dt;
@@ -6018,7 +6046,7 @@ async function start() {
     camLook.lerp(look, 1 - Math.exp(-dt * 3.5));
     }
     camera.lookAt(camLook);
-    drawGizmo(); watchClock(dt);
+    drawGizmo(); watchClock(dt); placeSpeech();
     if (phase !== 'useItem' || (useKind !== 'gun' && useKind !== 'laser' && useKind !== 'bow')) aimSprite.visible = false;
     // 화면 흔들림 안전장치: 세기는 최대 0.15, 저절로 빠르게 잦아들고, 이어서 흔들리는 시간도 4초를 넘지 못함
     if (vShake > 0.001) {
@@ -6049,7 +6077,7 @@ async function start() {
   window.__dbg.setSpeed = setSpeed;
   window.__dbg.fillAll = () => { filled = order.slice(0, stage.need); spawned = stage.need; env.cubes.forEach((c) => { c.broken = true; c.g.visible = false; }); updateHoles(); openAt = gameTime + 0.3; };
   window.__dbg.time = (v) => { if (v != null) timeLeft = v; return { timeLeft, ticking, lives, level }; };
-  window.__dbg.phase = () => phase;
+  window.__dbg.phase = () => phase; window.__dbg.say = say; window.__dbg.tell = tell; window.__dbg.items = ITEMS;
   window.__dbg.energy = (id) => { fxPending = ENERGIES.find((e) => e.id === id); }; window.__dbg.order = () => order.map((e) => e.id);
   window.__dbg.held = () => held;
   window.__dbg.floor = () => floorItems.map((f) => f.k);
@@ -6093,6 +6121,7 @@ async function start() {
   window.__dbg.filled = () => filled.length + '/' + stage.need + ' q' + spillQueue.length;
   window.__dbg.floor = () => floorItems.map((f) => f.k + (f.back ? '*' : '')).join(',');
   window.__dbg.laserAim = () => camAimS;
+  window.__dbg.clusters = () => [spill, ...spillQueue].filter(Boolean).map((K) => ({ id: K.e.id, mode: K.mode, y: K.c.y, d: Math.hypot(K.c.x - pos.x, K.c.z - pos.z) })); window.__dbg.surge = () => surge && surge.e.id; window.__dbg.faceY = () => chara.joints.head.localToWorld(new THREE.Vector3(0, 0.2, 0.3)).y;
   window.__dbg.spill = (id) => { const c = env.cubes.find((o) => !o.broken && !o.empty && !o.sky); c.e = ENERGIES.find((e) => e.id === id); c.broken = true; c.g.visible = false; gotCube(c); };
   window.__dbg.got = (i) => { const c = env.cubes[i]; c.broken = true; gotCube(c); };
   window.__dbg.pick = () => { const f = floorItems[0]; if (f) { f.dropping = false; pickUp(f); } return !!f; };

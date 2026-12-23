@@ -62,23 +62,23 @@ const EMIT = {
   wind: (i) => { const a = i * 0.7; return { v: [0, rnd(1.2, 2.6), 0], g: 1, drag: 1, delay: (i % 20) * 0.015, a, r: 0.15 }; }, // 상자를 돌며 넓어짐
   moon: () => { const a = rnd(0, TAU), r = rnd(0.4, 1.3); return { v: [Math.cos(a) * r, rnd(1.2, 2.8), Math.sin(a) * r], g: 0, drag: 1.3, delay: rnd(0, 0.5) }; }, // 느릿느릿 피어오름
 };
-export const emit = (e, i, n) => { const o = EMIT[e.id](i, n); return { ...o, v: new THREE.Vector3(...o.v), ph: rnd(0, TAU) }; };
-const OUT_T = 0.75; // 방출되는 시간. 그다음부터 몸으로 흡수
+const emit = (e, i, n) => { const o = EMIT[e.id](i, n); return { ...o, v: new THREE.Vector3(...o.v), ph: rnd(0, TAU) }; };
+const OUT_T = 0.75; // 방출되는 시간. 그다음엔 뭉치로 모임
 
 const _to = new THREE.Vector3();
-// 알갱이 하나를 dt만큼 움직임. 몸에 다 들어가면 true. at: 상자 자리, chest: 몰랑이 가슴
-export function flowStep(e, p, u, dt, at, chest) {
-  const q = p.sp.position;
-  if (u < OUT_T) {
-    p.v.y -= p.g * dt; p.v.multiplyScalar(Math.exp(-dt * p.drag));
-    q.addScaledVector(p.v, dt);
-    if (e.id === 'bolt' && (p.jag -= dt) < 0) { p.jag = 0.06; q.x += rnd(-0.16, 0.16); q.y += rnd(-0.16, 0.16); q.z += rnd(-0.16, 0.16); }
-    if (e.id === 'forest') q.x += Math.sin(u * 9 + p.ph) * dt * 0.9;
-    if (e.id === 'wind') { p.a += dt * 11; p.r += dt * 1.3; q.x = at.x + Math.cos(p.a) * p.r; q.z = at.z + Math.sin(p.a) * p.r; }
-    if (q.y < 0.1) { q.y = 0.1; p.v.y = Math.abs(p.v.y) * 0.4; }
-    return false;
-  }
-  const w = u - OUT_T;
+// 방출: 알갱이 하나가 상자 자리(at)에서 솟아 나옴
+function outStep(e, p, u, dt, at) {
+  const q = p.q;
+  p.v.y -= p.g * dt; p.v.multiplyScalar(Math.exp(-dt * p.drag));
+  q.addScaledVector(p.v, dt);
+  if (e.id === 'bolt' && (p.jag -= dt) < 0) { p.jag = 0.06; q.x += rnd(-0.16, 0.16); q.y += rnd(-0.16, 0.16); q.z += rnd(-0.16, 0.16); }
+  if (e.id === 'forest') q.x += Math.sin(u * 9 + p.ph) * dt * 0.9;
+  if (e.id === 'wind') { p.a += dt * 11; p.r += dt * 1.3; q.x = at.x + Math.cos(p.a) * p.r; q.z = at.z + Math.sin(p.a) * p.r; }
+  if (q.y < 0.1) { q.y = 0.1; p.v.y = Math.abs(p.v.y) * 0.4; }
+}
+// 흡수: 뭉치가 몰랑이에게 닿은 뒤 w초째. 기운마다 다르게 몸에 스며들고, 가슴(chest)에 닿으면 true
+function absorbStep(e, p, w, dt, chest) {
+  const q = p.q;
   let speed = 3 + w * 9, side = 0; // side: 옆으로 휘는 세기 (가까워질수록 줄어 꼭 가슴에 닿음)
   _to.copy(chest);
   if (e.id === 'fire') { side = 1.3; if (w < 0.3) _to.y = 0.1; } // 발밑에서 몸을 감고 타오름
@@ -95,6 +95,78 @@ export function flowStep(e, p, u, dt, at, chest) {
   const move = Math.min(d, speed * dt) / (d || 1), k = side * Math.min(1, d) * dt * 3;
   q.x += _to.x * move - _to.z / (d || 1) * k; q.z += _to.z * move + _to.x / (d || 1) * k; q.y += _to.y * move;
   return false;
+}
+
+// ── 기운 뭉치 (Neo): 상자가 깨지면 기운이 쏟아져 나와 얼굴 높이에 뭉쳐 떠 있다가, 차례가 되면 몰랑이에게 옮겨 감
+//  out 방출 → float 뭉쳐서 떠 있음 → go 이동 → absorb 몸에 스며듦 → done
+export const CLUSTER_READY = 1.7; // 깨진 뒤 이만큼은 떠 있다가 출발 (초)
+const GRAINS = 60;
+// 이동하는 길: s 0~1, side는 옆으로, up은 위로 벗어난 거리
+const PATH = {
+  fire: (s, t) => ({ up: -0.3 * Math.sin(s * Math.PI) + 0.05 * Math.sin(t * 24) }), // 낮게 깔려 타들어 옴
+  sun: (s) => ({ up: 0.9 * Math.sin(s * Math.PI) }), // 해처럼 높이 떴다가 짐
+  bolt: (s) => { const n = Math.min(4, Math.floor(s * 5)); return { s: n / 4, side: [0, 0.3, -0.3, 0.2, 0][n] }; }, // 뚝뚝 끊어 건너뜀
+  forest: (s) => ({ side: 0.3 * Math.sin(s * Math.PI * 3), up: 0.12 * Math.sin(s * Math.PI * 2) }), // 잎처럼 살랑살랑
+  water: (s) => ({ up: 0.2 * Math.sin(s * Math.PI * 4) }), // 물결치며
+  wind: (s) => ({ side: 0.4 * Math.sin(s * Math.PI) * Math.cos(s * 13), up: 0.4 * Math.sin(s * Math.PI) * Math.sin(s * 13) }), // 빙글빙글 감아서
+  moon: (s) => ({ up: 0.45 * Math.sin(s * Math.PI) }), // 천천히 떠서
+};
+const coreGeo = new THREE.SphereGeometry(0.17, 24, 16);
+export function createCluster({ e, at, faceY, glowTex, blending }) {
+  const g = new THREE.Group(), home = new THREE.Vector3(at.x, faceY, at.z), c = home.clone();
+  const buf = new Float32Array(GRAINS * 3), geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(buf, 3));
+  const grains = new THREE.Points(geo, new THREE.PointsMaterial({ map: e.tex, color: e.color, size: 0.21, transparent: true, depthWrite: false, blending, fog: false }));
+  grains.frustumCulled = false;
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: e.color, transparent: true, opacity: 0, depthWrite: false, blending, fog: false }));
+  const core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: e.color, transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
+  const mark = new THREE.Sprite(new THREE.SpriteMaterial({ map: e.tex, transparent: true, depthWrite: false, fog: false }));
+  core.userData.shared = true; mark.renderOrder = 7;
+  g.add(glow, core, mark, grains); core.visible = mark.visible = false;
+  const parts = Array.from({ length: GRAINS }, (_, i) => ({ q: at.clone(), ...emit(e, i, GRAINS), a: i * 2.4, tilt: rnd(-1, 1), rad: rnd(0.2, 0.36), lag: rnd(5, 16) }));
+  // 바람 알갱이는 방출할 때 a, r 로 상자를 돎
+  if (e.id === 'wind') parts.forEach((p, i) => { p.a = i * 0.7; });
+  const from = new THREE.Vector3(), slot = new THREE.Vector3();
+  const K = { e, g, at, c, mode: 'out', t: 0, w: 0, dur: 1 };
+  let size = 0;
+  K.go = (face) => { if (K.mode !== 'float') return; K.mode = 'go'; K.w = 0; from.copy(c); K.dur = clamp(from.distanceTo(face) / 4.5, 0.5, 1.2) * (e.id === 'moon' ? 1.25 : 1); };
+  // moving: 지금 몰랑이에게 가는 차례인지. 몰랑이가 다른 일을 당하는 동안에는 그 자리에 떠서 기다림
+  K.step = (dt, clock, face, chest, moving) => {
+    K.t += dt;
+    if (K.mode === 'out' && K.t > OUT_T + 0.35) K.mode = 'float';
+    if (K.mode === 'go' && moving) {
+      K.w += dt;
+      const s = clamp(K.w / K.dur, 0, 1), k = s * s * (3 - 2 * s), o = PATH[e.id](k, clock), kk = o.s ?? k;
+      const dx = from.x - face.x, dz = from.z - face.z, d = Math.hypot(dx, dz) || 1, stop = Math.min(0.4, d); // 얼굴 바로 앞까지
+      const tx = face.x + dx / d * stop, tz = face.z + dz / d * stop;
+      c.set(from.x + (tx - from.x) * kk - dz / d * (o.side || 0), from.y + (face.y - from.y) * kk + (o.up || 0), from.z + (tz - from.z) * kk + dx / d * (o.side || 0));
+      if (s >= 1) { K.mode = 'absorb'; K.w = 0; }
+    } else if (K.mode === 'float') c.y = home.y + Math.sin(clock * 2.4 + home.x) * 0.05;
+    else if (K.mode === 'absorb') K.w += dt;
+    const want = K.mode === 'absorb' ? 0 : clamp((K.t - OUT_T * 0.7) / 0.5, 0, 1);
+    size += (want - size) * (1 - Math.exp(-dt * 12));
+    core.visible = mark.visible = size > 0.03;
+    core.position.copy(c); mark.position.copy(c); glow.position.copy(K.mode === 'out' ? (K.t < 0.4 ? at : c) : c);
+    const beat = 1 + Math.sin(clock * 5) * 0.06;
+    core.scale.setScalar(Math.max(size * beat, 1e-3)); mark.scale.setScalar(Math.max(0.24 * size * beat, 1e-3));
+    glow.scale.setScalar(K.t < 0.4 ? 1.4 : 1.25 * beat); glow.material.opacity = K.t < 0.4 ? 0.7 * Math.min(1, K.t / 0.15) : 0.6 * size;
+    let left = 0;
+    parts.forEach((p, i) => {
+      if (K.mode === 'absorb') { if (!p.done && absorbStep(e, p, K.w, dt, chest)) { p.done = true; K.onGrain?.(); } if (!p.done) left++; }
+      else if (K.t >= p.delay && K.t - p.delay < OUT_T) outStep(e, p, K.t - p.delay, dt, at);
+      else if (K.t > p.delay) {
+        // 뭉치 둘레를 돎. 저마다 조금씩 늦게 따라와서 움직일 때 꼬리가 됨
+        p.a += dt * e.spin * e.swirl * 0.55;
+        slot.set(Math.cos(p.a) * p.rad, p.tilt * p.rad * 0.8 + Math.sin(p.a) * p.tilt * 0.12, Math.sin(p.a) * p.rad).add(c);
+        p.q.lerp(slot, 1 - Math.exp(-dt * p.lag));
+      }
+      const hide = p.done || K.t < p.delay;
+      buf[i * 3] = p.q.x; buf[i * 3 + 1] = hide ? -99 : p.q.y; buf[i * 3 + 2] = p.q.z;
+    });
+    geo.attributes.position.needsUpdate = true;
+    if (K.mode === 'absorb' && (!left || K.w > 1.3)) K.mode = 'done';
+  };
+  K.dispose = () => { g.removeFromParent(); geo.dispose(); for (const o of [grains, glow, core, mark]) o.material.dispose(); };
+  return K;
 }
 
 // ── 자연의 힘: 회오리가 도는 동안 공간에 일어나는 일

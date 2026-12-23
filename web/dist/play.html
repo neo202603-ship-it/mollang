@@ -102,6 +102,11 @@
   @media (max-height: 520px) { #select h2 { margin-top: 10px; font-size: 20px; } #select .pick { max-width: 170px; padding-bottom: 2px; } #select .pick span { padding: 4px 14px; font-size: 15px; }
     #select-go { margin: 6px 0 calc(12px + env(safe-area-inset-bottom)); padding: 8px 20px; font-size: 17px; } }
   #closetq, #giftbar { position: fixed; top: 16px; margin: 0; height: 44px; background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; z-index: 2; }
+  #gauges { position: fixed; left: 16px; top: 70px; z-index: 1; display: grid; gap: 5px; padding: 7px 10px 7px 8px; background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; pointer-events: none; }
+  #gauges div { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; line-height: 1; color: #f4eeff; } #gauges span { width: 35px; }
+  #gauges i { display: block; width: 78px; height: 9px; border-radius: 6px; background: #0e0b1c; overflow: hidden; } #gauges b { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--c); transition: width .25s; }
+  #gauges .hp { --c: #ff8fb8; } #gauges .atk { --c: #ffc65c; } #gauges .def { --c: #8fe08a; } #gauges .low { --c: #ff4f5e; }
+  @media (max-height: 420px) { #gauges { top: 66px; padding: 4px 8px 4px 6px; gap: 3px; } }
   #closetq { left: 68px; width: 44px; padding: 0; display: grid; place-items: center; }
   #closetq svg { width: 26px; height: 26px; }
   .fresh { position: relative; }
@@ -118,7 +123,7 @@
   #purse.fresh { position: fixed; }
   #purse svg { width: 24px; height: 24px; } #purse b { font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; } #purse.up svg { animation: pop .3s cubic-bezier(.3,1.8,.5,1); }
   #giftbar.up { animation: pop .5s cubic-bezier(.3,1.8,.5,1); }
-  #giftcard { position: fixed; left: 50%; transform: translateX(-50%); top: calc(72px + env(safe-area-inset-top)); z-index: 2; display: flex; align-items: center; gap: 12px; box-sizing: border-box;
+  #giftcard { position: fixed; left: 50%; transform: translateX(-50%); top: calc(150px + env(safe-area-inset-top)); z-index: 2; display: flex; align-items: center; gap: 12px; box-sizing: border-box;
     width: min(340px, calc(100vw - 32px)); padding: 10px 12px; background: #fffaf0; color: #3a2a2e; border: 3px solid var(--r, #c9b8ff); border-radius: 18px; box-shadow: 4px 4px 0 #0e0b1c; }
   #giftcard[hidden], #closet[hidden], #giftcard [hidden] { display: none; }
   #giftcard .pic { flex: none; width: 72px; height: 72px; display: grid; place-items: center; font-size: 40px; background: #4a4176; border-radius: 12px; }
@@ -135,9 +140,9 @@
   #closet .close { margin: 0 0 0 auto; height: 44px; padding: 0 14px; font-size: 16px; font-weight: 900; white-space: nowrap; background: #ffd59e; color: #2a2347; border: 2px solid #0e0b1c; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; }
   #closet .sheet { position: absolute; left: 0; right: 0; bottom: 0; height: 52%; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px 12px 0;
     background: #2a2347; border-top: 2px solid #c9b8ff; border-radius: 22px 22px 0 0; }
-  #closet .stats { display: flex; gap: 18px; margin: 0 4px 10px; font-size: 14px; font-weight: 800; } #closet .stats b { font-size: 18px; font-variant-numeric: tabular-nums; } #closet .stats small { font-size: 13px; color: #a8f0b4; }
-  #closet .stats .hp b { color: #ff9dc2; } #closet .stats .atk b { color: #ffd59e; }
-  #closet .cell .pw { font-size: 11px; font-weight: 700; line-height: 1.2; opacity: .8; white-space: nowrap; letter-spacing: -.3px; }
+  #closet .stats { display: flex; gap: 4px 14px; flex-wrap: wrap; margin: 0 4px 10px; font-size: 14px; font-weight: 800; } #closet .stats b { font-size: 18px; font-variant-numeric: tabular-nums; } #closet .stats small { font-size: 13px; color: #d9ccff; }
+  #closet .stats .def b { color: #a8f0b4; } #closet .stats .hp b { color: #ff9dc2; } #closet .stats .atk b { color: #ffd59e; }
+  #closet .cell .pw { font-size: 11px; font-weight: 700; line-height: 1.25; opacity: .8; white-space: pre; text-align: center; letter-spacing: -.3px; }
   #closet h2, #closet .count { white-space: nowrap; } @media (max-width: 430px) { #closet h2 { font-size: 18px; } #closet header { gap: 8px; } }
   #closet .count.full { color: #ff9db9; }
   #closet .coins { display: flex; align-items: center; gap: 4px; font-size: 15px; color: #ffe9b0; font-variant-numeric: tabular-nums; } #closet .coins svg { width: 18px; height: 18px; }
@@ -181,6 +186,7 @@
 <button id="closetq" aria-label="가방 열기" title="가방">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6V4.500a3 3 0 0 1 6 0V6M5 11a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v8.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 19.500zM8.500 21v-6h7v6M8.500 17.500h7M10 10.500h4"/></svg>
 </button>
+<div id="gauges" role="img" aria-label="체력, 공격력, 방어력"><div class="hp"><span>체력</span><i><b></b></i></div><div class="atk"><span>공격력</span><i><b></b></i></div><div class="def"><span>방어력</span><i><b></b></i></div></div>
 <button id="giftbar" aria-label="이 공간의 선물">
   <svg class="box" viewBox="0 0 24 24" fill="none" stroke="#ff9db9" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 6 7 4.500S10.500 2.500 12 7c1.500-4.500 5-4 5-2.500S15 7 12 7z"/></svg>
   <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>
@@ -194,7 +200,7 @@
 </div>
 <div id="closet" role="dialog" aria-label="가방" hidden>
   <header><h2>가방</h2><span class="count"></span><span class="coins"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.500" fill="#ffcf4d" stroke="#fff3c4" stroke-width="1.500"/></svg><b></b></span><button class="close" aria-label="가방 닫고 게임으로 돌아가기">✕ 닫기</button></header>
-  <div class="sheet"><div class="stats"><span class="hp">체력 <b></b> <small></small></span><span class="atk">공격력 <b></b> <small></small></span></div><div class="tabs" role="tablist"></div><div class="info" aria-live="polite"></div><div class="grid"></div></div>
+  <div class="sheet"><div class="stats"><span class="hp">체력 <b></b> <small></small></span><span class="atk">공격력 <b></b> <small></small></span><span class="def">방어력 <b></b> <small></small></span></div><div class="tabs" role="tablist"></div><div class="info" aria-live="polite"></div><div class="grid"></div></div>
 </div>
 <div class="hud" id="panel" hidden>
   <h1 id="chara-name">몰랑이</h1>
@@ -204,6 +210,7 @@
     가챠 캡슐을 톡: 열어서 도구를 얻어요 (기운 상자는 망치로만 깨져요)<br />
     기운 상자를 톡: 찾아가서 깨고 기운을 받아요<br />
     왼쪽 아래 도구 칸: 한 번 누르면 들고, 또 누르면 써요<br />
+    에너지 음료 칸을 톡: 마시면 체력이 30% 차요. 기운 상자에서 기운이 나오면 가득 차요<br />
     동그란 마법 버튼: 누른 다음 물건을 톡 하면 마법이 걸려요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
@@ -246,6 +253,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223m"></script>
+<script src="play.js?v=20261223q"></script>
 </body>
 </html>

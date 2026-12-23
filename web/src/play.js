@@ -2255,7 +2255,7 @@ async function start() {
       if (pt > 1.0) { h.st = 'wait'; chara.root.visible = false; pos.set(0, 9, 0); ex.armL = ex.armR = ex.kickL = ex.kickR = 0; say('어… 어디로 떨어지려나?'); }
       return;
     }
-    if (h.st === 'wait') { if (back) return; h.st = 'light'; h.lt = 0; sfx.part('tag'); }
+    if (h.st === 'wait') { if (back && pt < 6) return; /* 먼저 돌아오던 물건을 기다리되, 오래는 안 기다림 */ h.st = 'light'; h.lt = 0; sfx.part('tag'); }
     if (h.st === 'light') { // 가운데에 빛기둥이 열림
       h.lt += dt; lightOpen(ease(Math.min(h.lt / 0.6, 1)));
       if (h.lt > 0.6) { h.st = 'drop'; h.y = 8; h.vy = 0; chara.root.visible = true; yaw = Math.random() * Math.PI * 2; }

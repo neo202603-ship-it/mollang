@@ -361,6 +361,17 @@ export function createSfx() {
       noise({ dur: 0.3, vol: 0.2 * v, type: 'highpass', from: 3000, to: 1800, q: 0.7, attack: 0.002 });
       for (let i = 0; i < 6; i++) tone(1500 + Math.random() * 2200, { wave: 'triangle', at: 0.02 + i * 0.045, dur: 0.12, vol: 0.05 * v, attack: 0.002 });
     },
+    // 시계: 똑, 딱. 마지막 10초는 조금 또렷하게
+    tick(loud) {
+      if (!ensure()) return;
+      tone(loud ? 1174.7 : 880, { wave: 'triangle', dur: 0.07, vol: loud ? 0.1 : 0.055, attack: 0.002 });
+    },
+    // 시간 끝: 땡 하고 힘없이 내려가는 세 음
+    timeUp() {
+      if (!ensure()) return;
+      tone(1046.5, { wave: 'triangle', dur: 0.5, vol: 0.14, attack: 0.003 });
+      [392, 349.2, 293.7].forEach((f, i) => tone(f, { wave: 'triangle', at: 0.4 + i * 0.24, dur: 0.34, vol: 0.12, to: f * 0.94 }));
+    },
     // 뚝 착지: 말랑한 '뽁'
     thud(strength = 1) {
       if (!ensure()) return;

@@ -132,6 +132,15 @@
   #purse { position: fixed; right: 16px; top: 70px; margin: 0; height: 40px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 6px; background: #2a2347d9; color: #ffe9b0; border: 2px solid #ffcf4d; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; z-index: 2; }
   #purse.fresh { position: fixed; }
   #purse svg { width: 24px; height: 24px; } #purse b { font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; } #purse.up svg { animation: pop .3s cubic-bezier(.3,1.8,.5,1); }
+  /* 라이프 하트. 문 위 시계가 안 보일 때(timed)만 남은 시간이 옆에 붙음 */
+  #lives { position: fixed; right: 16px; top: 120px; height: 34px; padding: 0 9px; display: flex; align-items: center; gap: 3px; z-index: 1; box-sizing: border-box;
+    background: #2a2347d9; color: #ffe9b0; border: 2px solid #ff9db9; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; pointer-events: none; }
+  #lives svg { width: 20px; height: 20px; fill: #ff5f86; stroke: #fff; stroke-width: 1.8; transition: fill .3s; } #lives svg.off { fill: #0e0b1c; stroke: #c9b8ff88; }
+  #lives b { display: none; min-width: 44px; margin-right: 3px; text-align: center; font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; } #lives.timed b { display: block; }
+  #lives.hurry b { color: #ff8a99; } #lives.lose { animation: lose .7s ease; }
+  @keyframes lose { 0%, 100% { transform: none; } 15% { transform: scale(1.25); } 30%, 60% { transform: scale(1.15) translateX(-5px); } 45%, 75% { transform: scale(1.1) translateX(5px); } }
+  @media (prefers-reduced-motion: reduce) { #lives.lose { animation: none; } }
+  @media (max-width: 560px) { #lives { height: 30px; padding: 0 7px; gap: 2px; } #lives svg { width: 17px; height: 17px; } #gauges i { width: 64px; } } /* 문 위 시계와 기운 칸을 덜 가리게 */
   #giftbar.up { animation: pop .5s cubic-bezier(.3,1.8,.5,1); }
   #giftcard { position: fixed; left: 50%; transform: translateX(-50%); top: calc(150px + env(safe-area-inset-top)); z-index: 2; display: flex; align-items: center; gap: 12px; box-sizing: border-box;
     width: min(340px, calc(100vw - 32px)); padding: 10px 12px; background: #fffaf0; color: #3a2a2e; border: 3px solid var(--r, #c9b8ff); border-radius: 18px; box-shadow: 4px 4px 0 #0e0b1c; }
@@ -204,6 +213,7 @@
 <button id="purse" aria-label="금화">
   <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.500" fill="#ffcf4d" stroke="#fff3c4" stroke-width="1.500"/><path d="M12 6.500l1.700 3.500 3.800.5-2.800 2.700.7 3.800-3.400-1.800-3.400 1.800.7-3.800-2.800-2.700 3.800-.5z" fill="#d98a1f"/></svg><b>0</b>
 </button>
+<div id="lives" role="img" aria-label="라이프 3개"><b></b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500C5 15.500 2.500 12 2.500 8.500A5 5 0 0 1 12 6.500a5 5 0 0 1 9.500 2c0 3.500-2.500 7-9.500 12z" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500C5 15.500 2.500 12 2.500 8.500A5 5 0 0 1 12 6.500a5 5 0 0 1 9.500 2c0 3.500-2.500 7-9.500 12z" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.500C5 15.500 2.500 12 2.500 8.500A5 5 0 0 1 12 6.500a5 5 0 0 1 9.500 2c0 3.500-2.500 7-9.500 12z" stroke-linejoin="round"/></svg></div>
 <div id="giftcard" role="status" hidden>
   <div class="pic"></div>
   <div><div class="name"></div><div class="sub"></div><button class="wear">입어 보기</button> <button class="go">가방</button></div>
@@ -264,6 +274,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223zk"></script>
+<script src="play.js?v=20261223zl"></script>
 </body>
 </html>

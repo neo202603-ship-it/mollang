@@ -152,24 +152,43 @@ async function start() {
   }
   // ── 단계표: 단계마다 공과 모을 기운이 늘고, 새 재미 요소가 하나씩 등장
   //  need: 문을 여는 데 필요한 기운 수, area/cap: 공이 덮는 바닥 비율과 최대 개수
+  //  minutes: 제한 시간(분). 꾸미기 없이 자동 진행으로 깨는 시간보다 넉넉해야 함 (Neo: 결코 못 깨는 단계가 없게)
   //  tools: 캡슐에 든 쓸모 있는 도구, junk: 쓸모없는 물건 수, floats: 공중 상자 수,
   //  empty: 꽝 상자(깨 보면 비어 있음) 수, storm: 번개 기운 등장
   const STAGES = [
-    { need: 3, area: 1 / 7, cap: 42, tools: ['hammer'], magic: ['lift'], junk: 1, floats: 0, empty: 0, storm: false,
+    { need: 3, minutes: 3, area: 1 / 7, cap: 42, tools: ['hammer'], magic: ['lift'], junk: 1, floats: 0, empty: 0, storm: false,
       intro: '기운 3개를 모아 문을 열자', tip: '망치 캡슐을 찾아 상자를 깨 봐' },
-    { need: 4, area: 1 / 4, cap: 75, tools: ['hammer', 'awl', 'homi'], magic: ['lift', 'squash'], junk: 1, floats: 0, empty: 0, storm: false,
+    { need: 4, minutes: 5, area: 1 / 4, cap: 75, tools: ['hammer', 'awl', 'homi'], magic: ['lift', 'squash'], junk: 1, floats: 0, empty: 0, storm: false,
       intro: '기운 4개를 모아 문을 열자', tip: '좋은 도구는 공 속에! 송곳으로 펑' },
-    { need: 5, area: 1 / 2.8, cap: 110, tools: ['hammer', 'awl', 'springs', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 1, floats: 1, empty: 0, storm: false, wind: true,
+    { need: 5, minutes: 7, area: 1 / 2.8, cap: 110, tools: ['hammer', 'awl', 'springs', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 1, floats: 1, empty: 0, storm: false, wind: true,
       intro: '기운 5개를 모아 문을 열자', tip: '새 기운: 바람! 새 도전: 공중 상자, 구슬공기총' },
-    { need: 6, laser: true, area: 1 / 2.1, cap: 150, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 0, storm: true, wind: true,
+    { need: 6, minutes: 8, laser: true, area: 1 / 2.1, cap: 150, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 0, storm: true, wind: true,
       intro: '기운 6개를 모아 문을 열자', tip: '새 기운: 번개! 새 도구: 송풍기. 하늘에 반짝이는 공도!' },
-    { need: 7, laser: true, area: 1 / 1.7, cap: 185, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 1, storm: true, wind: true,
+    { need: 7, minutes: 9, laser: true, area: 1 / 1.7, cap: 185, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 1, storm: true, wind: true,
       intro: '기운 7개를 모아 문을 열자', tip: '조심! 꽝 상자가 하나 숨어 있어' },
-    { need: 8, laser: true, area: 1 / 1.4, cap: 218, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 2, empty: 2, storm: true, wind: true,
+    { need: 8, minutes: 12, laser: true, area: 1 / 1.4, cap: 218, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 2, empty: 2, storm: true, wind: true,
       intro: '기운 8개를 모아 문을 열자', tip: '공중 상자 2개, 꽝 상자 2개!' },
   ];
   const stageFor = (lv) => STAGES[Math.min(lv, STAGES.length - 1)];
+  // 상자가 단단해진 16단계부터는 3분 더
+  const minutesFor = (lv) => stageFor(lv).minutes + (lv >= 15 ? 3 : 0);
   let stage = STAGES[0];
+  // ── 문 위의 시계 모양: 기운 칸 위에 다리 두 개로 선 전광판. 숫자와 줄어드는 막대
+  const CLOCK = { w: 0.86, h: 0.36, y: 2.43 };
+  function makeClock(frame) {
+    const g = new THREE.Group(), mat = chara.makeToon(frame);
+    const part = (geo, x, y) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, 0); chara.addOutline(m); g.add(m); };
+    const body = new THREE.Shape(), w = CLOCK.w / 2, h = CLOCK.h / 2, r = 0.09;
+    body.moveTo(-w + r, -h); body.lineTo(w - r, -h); body.absarc(w - r, -h + r, r, -Math.PI / 2, 0); body.lineTo(w, h - r); body.absarc(w - r, h - r, r, 0, Math.PI / 2);
+    body.lineTo(-w + r, h); body.absarc(-w + r, h - r, r, Math.PI / 2, Math.PI); body.lineTo(-w, -h + r); body.absarc(-w + r, -h + r, r, Math.PI, Math.PI * 1.5);
+    part(new THREE.ExtrudeGeometry(body, { depth: 0.1, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -0.05), 0, CLOCK.y);
+    for (const x of [-0.24, 0.24]) part(new THREE.CylinderGeometry(0.03, 0.03, 0.14, 10), x, CLOCK.y - h - 0.03);
+    const cv = document.createElement('canvas'); cv.width = 384; cv.height = 144;
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(CLOCK.w - 0.07, CLOCK.h - 0.07), new THREE.MeshBasicMaterial({ map: tex, transparent: true, fog: false }));
+    face.position.set(0, CLOCK.y, 0.056); g.add(face);
+    return { g, cv, tex, face, shown: '' };
+  }
   function buildWorld(level) {
     if (env) { scene.remove(env.group); disposeTree(env.group); }
     const th = themeFor(level);
@@ -359,6 +378,10 @@ async function start() {
       sockets.push({ hole, glow, pop: 1 });
     }
     group.add(door);
+    // 문 위의 시계: 이 단계의 남은 시간. 문이 반투명해져도 시계는 또렷하게 따로 둠
+    const clockSign = makeClock(th.frame);
+    clockSign.g.position.copy(door.position); clockSign.g.quaternion.copy(door.quaternion); clockSign.g.scale.copy(door.scale);
+    group.add(clockSign.g);
 
     // 소품
     const floaters = [];
@@ -444,7 +467,7 @@ async function start() {
       balls.push({ mesh, r, vx: 0, vz: 0, y: y0, vy: 0, cool: 0, pour });
     }
 
-    env = { group, theme: th, ring, door, doorGlow, doorBeam, hinge, floaters, dustGeo, dustMat, open: 0, balls, sockets, cubes: [], shards: [], capsules: [] };
+    env = { group, theme: th, ring, door, clockSign, doorGlow, doorBeam, hinge, floaters, dustGeo, dustMat, open: 0, balls, sockets, cubes: [], shards: [], capsules: [] };
     return th;
   }
 
@@ -1145,7 +1168,7 @@ async function start() {
   window.addEventListener('blur', () => keys.clear());
   document.querySelector('#stepped').addEventListener('change', (e) => (chara.state.stepped = e.target.checked));
   document.querySelector('#again').addEventListener('click', (e) => { e.currentTarget.blur(); drop(); });
-  document.querySelector('#restart').addEventListener('click', (e) => { e.currentTarget.blur(); level = 0; drop(); });
+  document.querySelector('#restart').addEventListener('click', (e) => { e.currentTarget.blur(); level = 0; setLives(LIVES); drop(); });
 
   // ── 연출 상태
   const pos = new THREE.Vector3();
@@ -1159,6 +1182,80 @@ async function start() {
   let level = Number(localStorage.getItem(SAVE_KEY) || 0) || 0;
   let filled = [], spawned = 0, order = ENERGIES, doorOpening = false, openAt = -1;
   const holesEl = document.querySelector('#holes');
+  // ── 제한 시간과 라이프 (Neo): 시간 안에 못 깨면 라이프가 하나 줄고 같은 단계를 다시, 세 개를 다 잃으면 1단계부터.
+  // 꾸미기, 금화, 가방, 마법 조각은 언제나 그대로 남음
+  const LIVES = 3, LIFE_KEY = 'mollang-lives', HURRY = 30; // HURRY: 시계가 빨개지는 남은 초
+  const savedLives = Number(localStorage.getItem(LIFE_KEY));
+  let lives = Number.isInteger(savedLives) && savedLives >= 1 && savedLives <= LIVES ? savedLives : LIVES;
+  let timeLeft = 0, ticking = false; // ticking: 조작을 시작한 뒤부터 흐름
+  const livesEl = document.querySelector('#lives'), clockEl = livesEl.querySelector('b');
+  function setLives(n) {
+    lives = n; localStorage.setItem(LIFE_KEY, String(n || LIVES)); // 다 잃은 순간 창을 닫아도 다음엔 세 개로 시작
+    [...livesEl.querySelectorAll('svg')].forEach((h, i) => h.classList.toggle('off', i >= n));
+    livesEl.setAttribute('aria-label', `라이프 ${n}개`);
+  }
+  setLives(lives);
+  const clockText = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  function drawClock(t) {
+    const C = env.clockSign, sec = Math.ceil(timeLeft), hurry = sec <= HURRY && filled.length < stage.need;
+    const key = sec + (hurry ? '!' : '');
+    if (C.shown !== key) {
+      C.shown = key;
+      const g = C.cv.getContext('2d'), W = C.cv.width, H = C.cv.height, k = timeLeft / (minutesFor(level) * 60), ink = hurry ? '#ff6b7d' : '#ffe9b0';
+      g.clearRect(0, 0, W, H); g.fillStyle = '#1a1426'; g.beginPath(); g.roundRect(0, 0, W, H, 32); g.fill();
+      g.fillStyle = ink; g.font = '900 96px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(clockText(sec), W / 2, 60);
+      g.fillStyle = '#4a4176'; g.beginPath(); g.roundRect(36, 114, W - 72, 14, 7); g.fill();
+      if (k > 0) { g.fillStyle = ink; g.beginPath(); g.roundRect(36, 114, Math.max(14, (W - 72) * k), 14, 7); g.fill(); }
+      C.tex.needsUpdate = true;
+      clockEl.textContent = clockText(sec); livesEl.classList.toggle('hurry', hurry);
+    }
+    C.face.scale.setScalar(hurry && ticking ? 1 + 0.05 * Math.max(0, Math.cos(t * Math.PI * 2)) : 1);
+  }
+  // 문 위 시계가 화면 밖이거나 버튼에 가려지면 라이프 옆에 남은 시간을 대신 보여 줌
+  const CLOCK_COVER = ['#gear', '#closetq', '#giftbar', '#gauges', '#purse'].map((q) => document.querySelector(q));
+  let clockLook = 0;
+  function watchClock(dt) {
+    clockLook -= dt; if (clockLook > 0) return; clockLook = 0.2;
+    const v = canvas.getBoundingClientRect(), g = env.clockSign.g, p = new THREE.Vector3();
+    let l = Infinity, r = -Infinity, top = Infinity, b = -Infinity, back = false;
+    for (const x of [-0.3, 0.3]) for (const y of [-0.4, 0.4]) { // 숫자가 있는 자리만
+      g.localToWorld(p.set(x * CLOCK.w, CLOCK.y + y * CLOCK.h, 0)).project(camera); back ||= p.z > 1;
+      const sx = v.left + (p.x + 1) / 2 * v.width, sy = v.top + (1 - p.y) / 2 * v.height;
+      l = Math.min(l, sx); r = Math.max(r, sx); top = Math.min(top, sy); b = Math.max(b, sy);
+    }
+    const seen = !back && l >= v.left && r <= v.right && top >= v.top && b <= v.bottom
+      && !CLOCK_COVER.some((el) => { const c = el.getBoundingClientRect(); return c.left < r && c.right > l && c.top < b && c.bottom > top; });
+    livesEl.classList.toggle('timed', !seen);
+  }
+  // 깨진 상자의 기운이 아직 몸에 들어오는 중이면 끝까지 받고 나서 판정 (마지막 기운을 아슬아슬하게 깨면 성공)
+  const energyComing = () => !!(spill || fxPending || spillQueue.length);
+  function updateClock(dt, t) {
+    if (ticking && filled.length < stage.need && phase !== 'timeUp' && !window.__dbg.noTime) {
+      const before = Math.ceil(timeLeft); timeLeft = Math.max(0, timeLeft - dt); const now = Math.ceil(timeLeft);
+      if (now !== before && now <= HURRY && now > 0) {
+        if (now === HURRY) { livesEl.classList.add('hurry'); if (phase === 'play') say(`${HURRY}초 남았어! 서두르자!`); }
+        sfx.tick(now <= 10);
+      }
+    }
+    drawClock(t);
+  }
+  function startTimeUp() {
+    dropHeld(); goal = null; sitT = null; standUp(); kbX = kbZ = 0; awlSpree = 0; scare = null; ex.press = 0;
+    if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
+    phase = 'timeUp'; pt = 0; ticking = false; exMark.visible = qMark.visible = false; chara.setState('idle');
+    setLives(lives - 1);
+    if (!lives) localStorage.setItem(SAVE_KEY, '0');
+    livesEl.classList.remove('lose'); void livesEl.offsetWidth; livesEl.classList.add('lose');
+    sfx.timeUp(); chara.poke(1); say('땡! 시간이 다 됐다…');
+    showBanner(lives ? `시간 끝!\n라이프가 ${lives}개 남았어\n${level + 1}단계를 다시 해 보자` : '라이프를 다 썼어!\n꾸미기와 금화는 그대로 있어\n1단계부터 다시 가 보자');
+  }
+  // 고개를 푹 숙이고 있다가 화면이 하얘지고, 다시 공간으로 떨어짐
+  function timeUpStep(dt) {
+    const k = Math.min(pt / 0.4, 1);
+    ex.headTilt = 0; ex.tilt = 0.16 * k; ex.press = 0.22 * k; ex.eyes = 1 - 0.75 * k; ex.headYaw = Math.sin(pt * 5) * 0.18 * k * Math.exp(-pt * 0.6);
+    if (pt > 2.8) fadeEl.classList.add('on');
+    if (pt > 3.8) { ex.press = 0; if (!lives) { level = 0; setLives(LIVES); } fallIn(); }
+  }
   // ── 공간 선물: 기운 상자를 직접 깰수록 별이 늘고, 별이 많을수록 귀한 꾸미기가 나옴
   let byHand = false; // 마지막으로 움직이게 한 것이 사람인지 (자동 진행이 켜지면 false)
   let handCount = 0, gift = null, cardUntil = 0;
@@ -1512,6 +1609,7 @@ async function start() {
   }
   let breaking = null, hammerSwing = false;
   function gotCube(c) {
+    if (phase === 'timeUp') return; // 시간이 끝난 뒤 날아가던 것에 깨진 상자
     if (c.prize) {
       // 반짝 공 속 레이저 총이 바닥으로 툭
       const m = itemModel(c.prize); m.scale.setScalar(ITEM_SCALE[c.prize] || 0.85);
@@ -1781,6 +1879,7 @@ async function start() {
     closet.bags.reach(level + 1); drawPurse();
     handCount = 0; gift = null; energy = 1; down = false; clearBoost(); clearBack(); drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
+    timeLeft = minutesFor(level) * 60; ticking = false; clockLook = 0;
     const r = rng(level * 31 + 5);
     // 기운 순서는 공간마다 다름. 번개 기운은 4단계부터 한 번 꼭 들어가고, 모자라면 색이 겹침
     { const calm = ENERGIES.filter((e) => !e.storm && !e.gale).sort(() => r() - 0.5), bolt = ENERGIES.find((e) => e.storm), gale = ENERGIES.find((e) => e.gale);
@@ -1806,7 +1905,7 @@ async function start() {
     placeMagic(r);
     updateHoles();
     levelEl.textContent = `${level + 1}단계 · ${th.name} · 기운 ${stage.need}개`; renderItems();
-    showBanner(`${level + 1}단계 · ${th.name}\n${stage.intro}\n${env.capsules.some((c) => MAGIC.includes(c.kind)) ? '반짝이는 캡슐에 마법서 조각이 들어 있어!' : stage.tip}`);
+    showBanner(`${level + 1}단계 · ${th.name}\n${minutesFor(level)}분 안에 ${stage.intro}\n${env.capsules.some((c) => MAGIC.includes(c.kind)) ? '반짝이는 캡슐에 마법서 조각이 들어 있어!' : stage.tip}`);
   }
   const ex = chara.extra;
   const ease = (x) => x * x * (3 - 2 * x);
@@ -2133,7 +2232,7 @@ async function start() {
   function edgeOut(vx, vz) {
     const r = Math.hypot(pos.x, pos.z);
     if (r < FLOOR_R - 0.52 || (vx * pos.x + vz * pos.z) / (r || 1) < 0.3) return false; // 끝에서 바깥쪽으로 밀릴 때만
-    if (heroOut || env.open >= 1 || doorOpening || ['fall', 'descend', 'land', 'enter', 'doorScene', 'drop', 'release'].includes(phase)) {
+    if (heroOut || env.open >= 1 || doorOpening || ['fall', 'descend', 'land', 'enter', 'doorScene', 'drop', 'release', 'timeUp'].includes(phase)) {
       const m = (FLOOR_R - 0.5) / r; pos.x *= m; pos.z *= m; return false;
     }
     const nx = pos.x / r, nz = pos.z / r, out = Math.max(1.2, vx * nx + vz * nz);
@@ -2486,7 +2585,7 @@ async function start() {
     showHp(o, quiet ? null : dmg);
     return o.hpNow <= 0;
   }
-  // ── 몰랑이 체력: 도구질로 조금, 공이 터져 자빠지거나 놀라면 크게 줄어듦(방어력이 높을수록 덜). 다 닳으면 자빠져서 반쯤 찰 때까지 쉼. 게임이 끝나지는 않음
+  // ── 몰랑이 체력: 도구질로 조금, 공이 터져 자빠지거나 놀라면 크게 줄어듦(방어력이 높을수록 덜). 다 닳으면 자빠져서 반쯤 찰 때까지 쉼. 제한 시간은 쉬는 동안에도 흐름
   const TIRE = { swing: 5, jump: 7, awl: 3, snake: 20, water: 15, confetti: 10, knock: 25, burst: 22 };
   const REST_T = 3.6; // 바닥에서 절반까지 차는 시간
   let down = false; // 체력이 바닥나 누워 쉬어야 하는지
@@ -4650,9 +4749,25 @@ async function start() {
     say('덜컹… 덜컹…');
   }
 
+  // 하얘진 화면 뒤에서 공간을 새로 차리고 위에서 떨어짐
+  function fallIn() {
+    hopY = hopV = sprX = sprV = 0;
+    startLevel();
+    pos.set(0, 7.5, 0); vy = 0; yaw = 0.3;
+    Object.assign(ex, { tilt: 0, lift: 0, headYaw: 0, headTilt: 0, eyes: 1, drape: 0 });
+    chara.setState('fall');
+    camera.position.set(0, 0, 0).add(CAM_OFFSET);
+    camLook.set(0, 3, 0);
+    phase = 'fall'; pt = 0;
+    say('…으아아!');
+    fadeEl.classList.remove('on');
+    document.body.classList.remove('can-play');
+  }
+
   function step(dt, t) {
     clock = t;
     pt += dt;
+    if (ticking && timeLeft <= 0 && phase === 'play' && filled.length < stage.need && !energyComing()) startTimeUp();
     if (phase === 'heroOut') {
       heroOutStep(dt, t);
     } else if (phase === 'descend') {
@@ -4728,7 +4843,7 @@ async function start() {
       // 문 쪽으로 몸을 돌려 쳐다봄
       yaw += wrap(angTo(gazeTarget.x, gazeTarget.z) - yaw) * (1 - Math.exp(-dt * 5));
       if (pt > 1.1) {
-        exMark.visible = false; phase = 'play'; pt = 0;
+        exMark.visible = false; phase = 'play'; pt = 0; ticking = true;
         document.body.classList.add('can-play');
         say(stage.empty ? `기운 상자가 흩어져 있어! 기운 ${stage.need}개를 모으자 (꽝도 있대)` : `기운 상자 ${stage.need}개가 흩어져 있어! 찾아보자`);
         lastInput = t;
@@ -5354,6 +5469,8 @@ async function start() {
           say('들어가 보자!');
         }
       }
+    } else if (phase === 'timeUp') {
+      timeUpStep(dt);
     } else if (phase === 'enter') {
       if (springModel && pt - dt <= 0) { hopV = Math.max(hopV, 4.4); say('통! 통! 보잉~'); }
       if (pt > (springModel ? 0.9 : 0.5)) fadeEl.classList.add('on'); // 문 안으로 몇 걸음 들어간 뒤 하얘짐
@@ -5362,18 +5479,8 @@ async function start() {
       yaw = Math.atan2(inward.x, inward.z);
       pos.addScaledVector(inward, dt * (springModel ? 1.3 : 0.8));
       if (pt > (springModel ? 1.9 : 1.5)) {
-        hopY = hopV = sprX = sprV = 0;
         level++;
-        startLevel();
-        pos.set(0, 7.5, 0); vy = 0; yaw = 0.3;
-        Object.assign(ex, { tilt: 0, lift: 0, headYaw: 0, headTilt: 0, eyes: 1, drape: 0 });
-        chara.setState('fall');
-        camera.position.set(0, 0, 0).add(CAM_OFFSET);
-        camLook.set(0, 3, 0);
-        phase = 'fall'; pt = 0;
-        say('…으아아!');
-        fadeEl.classList.remove('on');
-        document.body.classList.remove('can-play');
+        fallIn();
       }
     } else if (phase === 'drop') {
       // 기운이 사라지면 뚝
@@ -5413,7 +5520,7 @@ async function start() {
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
     { const bm = env.group.userData.beam; if (bm) { const on = phase === 'descend' || phase === 'release' || phase === 'fall'; bm.material.opacity += ((on ? 0.07 : 0) - bm.material.opacity) * (1 - Math.exp(-dt * 3)); bm.visible = bm.material.opacity > 0.003; } }
-    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt);
+    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];
       sh.life -= dt; sh.vy -= 9 * dt;
@@ -5583,7 +5690,7 @@ async function start() {
     // 카메라 따라가기
     let want = new THREE.Vector3(pos.x, 0, pos.z).add(CAM_OFFSET);
     let look = new THREE.Vector3(pos.x, phase === 'descend' || phase === 'release' ? Math.min(clawY - 0.75, 3.4) : Math.max(0.6, pos.y * 0.75 + 0.6), pos.z);
-    look.y += camera.aspect >= 1 ? 0.75 : 0.3; // 시선을 살짝 위로: 몰랑이와 문 위 기운 칸이 함께 보이게
+    look.y += camera.aspect >= 1 ? 1.15 : 0.3; // 시선을 살짝 위로: 몰랑이와 문 위 기운 칸, 시계가 함께 보이게
     // 둘러보기(줌 아웃): 무언가 발견했을 때, 또는 Z 키를 누르는 동안
     const peek = keys.has('z');
     if (peek) { // 사용자가 누르는 동안만 멀리 보기 (자동으로 당기거나 밀지 않음)
@@ -5744,7 +5851,7 @@ async function start() {
     camLook.lerp(look, 1 - Math.exp(-dt * 3.5));
     }
     camera.lookAt(camLook);
-    drawGizmo();
+    drawGizmo(); watchClock(dt);
     if (phase !== 'useItem' || (useKind !== 'gun' && useKind !== 'laser' && useKind !== 'bow')) aimSprite.visible = false;
     // 화면 흔들림 안전장치: 세기는 최대 0.15, 저절로 빠르게 잦아들고, 이어서 흔들리는 시간도 4초를 넘지 못함
     if (vShake > 0.001) {
@@ -5774,6 +5881,7 @@ async function start() {
   setSpeed(speed);
   window.__dbg.setSpeed = setSpeed;
   window.__dbg.fillAll = () => { filled = order.slice(0, stage.need); spawned = stage.need; env.cubes.forEach((c) => { c.broken = true; c.g.visible = false; }); updateHoles(); openAt = gameTime + 0.3; };
+  window.__dbg.time = (v) => { if (v != null) timeLeft = v; return { timeLeft, ticking, lives, level }; };
   window.__dbg.phase = () => phase;
   window.__dbg.held = () => held;
   window.__dbg.floor = () => floorItems.map((f) => f.k);

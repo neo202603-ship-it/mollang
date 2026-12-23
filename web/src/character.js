@@ -34,8 +34,8 @@ function makeGradientMap(levels) {
 }
 
 // 말랑한 천 재질: 툰 셰이딩 위에 펠트 결과 솜털 가장자리를 더함
-function makePlushMaterial(color, gradientMap, uniforms, { fuzz = 1, grain = 1 } = {}) {
-  const mat = new THREE.MeshToonMaterial({ color, gradientMap });
+function makePlushMaterial(color, gradientMap, uniforms, { fuzz = 1, grain = 1, vertexColors = false } = {}) {
+  const mat = new THREE.MeshToonMaterial({ color, gradientMap, vertexColors });
   mat.userData.plush = true;
   // 꾸미기 색: 위쪽으로 갈수록 섞이는 두 번째 색과 반짝이는 별
   const tint = (mat.userData.tint = { color: { value: new THREE.Color('#ffffff') }, k: { value: 0 }, stars: { value: 0 } });
@@ -141,7 +141,6 @@ export function createPlushCharacter(model, options = {}) {
     resolution: { value: new THREE.Vector2(1280, 720) },
     fuzz: { value: options.fuzz ?? 1 },
   };
-  const lineMat = makeOutlineMaterial(options.lineColor || '#3a2a2e', uniforms);
   const cache = new Map();
   const convert = (src) => {
     const key = src.name + src.uuid;
@@ -149,7 +148,7 @@ export function createPlushCharacter(model, options = {}) {
     let m;
     if (FLAT.test(src.name)) m = new THREE.MeshBasicMaterial({ color: src.color });
     else if (src.name.startsWith('Metal')) m = new THREE.MeshToonMaterial({ color: src.color, gradientMap: metalMap });
-    else m = makePlushMaterial(src.color, gradientMap, uniforms, { fuzz: src.name.startsWith('Plush_hair') ? 0.5 : 1 });
+    else m = makePlushMaterial(src.color, gradientMap, uniforms, { fuzz: /^Plush_(hair|skirt)/.test(src.name) ? 0.5 : 1, vertexColors: src.vertexColors });
     if (src.name === 'Plush_marsh') m.emissive.set('#40363c'); // 어두운 공간에서도 우유빛이 회색으로 죽지 않게
     m.name = src.name;
     cache.set(key, m);
@@ -157,6 +156,7 @@ export function createPlushCharacter(model, options = {}) {
   };
 
   const doll = model.getObjectByName('Mollang') || model;
+  const lineMat = makeOutlineMaterial(options.lineColor || doll.userData.line_color || '#3a2a2e', uniforms);
   const meshes = [];
   doll.traverse((o) => { if (o.isMesh) meshes.push(o); });
   for (const o of meshes) {
@@ -207,6 +207,7 @@ export function createPlushCharacter(model, options = {}) {
   doll.traverse((o) => { if (/^blush_/.test(o.name)) { o.userData.s0 = o.scale.clone(); o.userData.p0 = o.position.clone(); blushes.push(o); } });
   // 볼 빵빵: 얼굴과 같은 천으로 된 볼록이를 볼 자리에 숨겨 두었다가 부풀림
   const cheeks = [];
+  const cheekSize = doll.userData.cheek_size ?? 1;
   const cheekPos = doll.userData.cheek_pos ?? [0.15, 0.17, 0.205];
   { const face = doll.getObjectByName('face'), headJ = doll.getObjectByName('head');
     const mouthM = doll.getObjectByName('mouth');
@@ -306,7 +307,7 @@ export function createPlushCharacter(model, options = {}) {
       b.scale.copy(b.userData.s0).multiplyScalar(1 + extra.blush * 0.8 + extra.puff * 0.5);
       b.position.copy(b.userData.p0); b.position.z += extra.puff * 0.07; b.position.x *= 1 - extra.puff * 0.05; b.position.y -= extra.puff * 0.01;
     }
-    for (const c of cheeks) { c.visible = extra.puff > 0.02; c.scale.set(1.3, 1.15, 1.05).multiplyScalar(Math.max(0.001, extra.puff)); }
+    for (const c of cheeks) { c.visible = extra.puff > 0.02; c.scale.set(1.3, 1.15, 1.05).multiplyScalar(Math.max(0.001, extra.puff * cheekSize)); }
     { const mm = doll.getObjectByName('mouth'); if (mm && mm.userData.s0) { mm.scale.copy(mm.userData.s0); mm.scale.x *= 1 - extra.puff * 0.6; mm.position.copy(mm.userData.p0); mm.position.z += extra.puff * 0.02; } }
     // 체인: drape=0이면 곧게 위로, 1이면 머리 뒤로 걸쳐 늘어짐 (걸을 때 흔들흔들)
     const jig = walk * Math.sin(ph + 1.2) * 0.12 + headW.x * 0.6;

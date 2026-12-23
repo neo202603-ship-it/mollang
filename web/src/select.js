@@ -3,12 +3,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createPlushCharacter } from './character.js';
 import mollangBytes from './mollang.glb';
 import marshBytes from './marshmallow.glb';
+import lilacBytes from './lilac.glb';
 
 // 게임을 시작할 때 캐릭터를 고르는 화면. 고른 캐릭터의 인형(createPlushCharacter 결과)을 돌려줌
 
 export const CHARACTERS = [
   { id: 'marshmallow', name: '마시멜로', bytes: marshBytes }, // 주인공 (처음에 골라져 있음)
   { id: 'mollang', name: '몰랑이', bytes: mollangBytes },
+  { id: 'lilac', name: '라일라', bytes: lilacBytes },
 ];
 const SAVE_KEY = 'mollang-character-2'; // 주인공이 마시멜로로 바뀌면서 예전 기억은 쓰지 않음
 
@@ -47,10 +49,10 @@ export async function selectCharacter(renderer, canvas, closet) {
 
   const dolls = await Promise.all(CHARACTERS.map(load));
   const outfits = dolls.map((chara, i) => closet.attach(chara, CHARACTERS[i].id)); // 저마다 자기 옷장에서 입은 모습으로
-  const GAP = 0.56;
+  const GAP = 1.0; // 캐릭터 사이 거리
   const stands = dolls.map((chara, i) => {
     const g = new THREE.Group();
-    g.position.x = (i ? 1 : -1) * GAP;
+    g.position.x = (i - (dolls.length - 1) / 2) * GAP;
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.07, 48), chara.makeToon('#c9b8ff'));
     disc.position.y = -0.04;
     chara.addOutline(disc);
@@ -65,11 +67,13 @@ export async function selectCharacter(renderer, canvas, closet) {
     renderer.setSize(w, h, false);
     dolls.forEach((d) => d.setResolution(w * pr, h * pr));
     camera.aspect = w / h;
-    // 두 캐릭터가 폭에도 높이에도 들어오는 거리
+    // 모든 캐릭터가 폭에도 높이에도 들어오는 거리
     const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const low = h < 520; // 가로로 눕힌 휴대폰: 아래 버튼 자리를 비우려고 더 멀리, 조금 위로
-    const dist = Math.max(1.18 / (half * camera.aspect), (low ? 1.5 : 1.15) / half);
+    const dist = Math.max(((dolls.length - 1) / 2 * GAP + 0.52) / (half * camera.aspect), (low ? 1.5 : 1.15) / half);
     const mid = low ? 0.2 : 0.6;
+    // 이름 단추가 저마다 자기 캐릭터 바로 아래에 오게
+    buttons.forEach((b) => { b.style.maxWidth = `${GAP * h / (2 * half * dist)}px`; });
     camera.position.set(0, mid + dist * 0.14, dist);
     camera.lookAt(0, mid, 0);
     camera.updateProjectionMatrix();

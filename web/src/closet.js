@@ -80,7 +80,17 @@ const FIT = {
     face: { s: [0.98, 1, 0.98], p: [0, -0.04, 0.004] },
     charm: { s: [1, 1, 1], p: [0.005, -0.03, 0] },
   },
+  lilac: {
+    hat: { s: [0.94, 1, 0.98], p: [0, -0.01, -0.02] },
+    face: { s: [0.86, 0.95, 0.9], p: [0, -0.03, -0.035] },
+    body: { s: [0.8, 1, 0.8], p: [0, 0, 0] },
+    bag: { s: [0.86, 1, 0.86], p: [0, 0, 0] },
+    charm: { s: [1, 1, 1], p: [0, -0.02, -0.02] },
+  },
 };
+
+// 이 옷을 입으면 잠깐 벗는 제 옷 (메시 이름): 멜빵바지나 발레 치마 밑으로 주름치마가 비어져 나오지 않게
+const UNDER = { lilac: { overall: ['skirt', 'skirt_lace'], tutu: ['skirt', 'skirt_lace'] } };
 
 // ───────────────────────── 저장: 캐릭터마다 가진 것, 입은 것, 아직 안 본 새것을 따로 둠
 const SAVE_KEY = 'mollang-closet-2'; // { 캐릭터: { owned, wear, fresh, held } }
@@ -177,6 +187,8 @@ export async function createCloset(kinds, main) {
       if (it) mount(d, slot, `cos_${id}`);
       if (slot === 'charm' && !d.parts.charm.length) d.swing = null;
     }
+    for (const names of Object.values(UNDER[d.kind] || {})) for (const n of names) d.chara.root.getObjectByName(n).visible = true;
+    for (const n of UNDER[d.kind]?.[d.on.body] || []) d.chara.root.getObjectByName(n).visible = false;
     dressBag(d);
   }
   // 메는 가방: 소풍 가방 꾸미기를 입으면 그것이 대신 보이고, 망토를 입으면 망토 위로 조금 물러나서 멤

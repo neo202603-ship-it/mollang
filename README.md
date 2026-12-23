@@ -127,6 +127,7 @@
 | `blender/mollang.blend` | Blender 원본. 뷰포트를 Rendered(EEVEE)로 두면 툰 재질과 외곽선이 보입니다. |
 | `blender/build_mollang.py` | 모델 전체를 만드는 스크립트. 색, 비율, 바느질 위치를 여기서 바꿉니다. |
 | `blender/build_marshmallow.py` | 두 번째 캐릭터 마시멜로 모델 스크립트 (결과: `blender/marshmallow/`). 관절 이름과 위치가 몰랑이와 같아서 움직임 코드를 함께 씀 |
+| `blender/build_lilac.py` | 세 번째 캐릭터 라일라 모델 스크립트 (결과: `blender/lilac/`). 관절 이름과 위치가 같고, 머리카락과 치마 색 번짐은 꼭짓점 색으로 넣음 |
 | `blender/build_closet.py` | 꾸미기 29종 모델 스크립트 (결과: `blender/closet/`). 몸 색 7종은 게임에서 물들임 |
 | `blender/build_magic.py` | 마법서 조각 모델 스크립트 (결과: `blender/magic/`) |
 | `blender/build_goods.py` | 마법 카드와 특수 아이템 모델 스크립트 (결과: `blender/goods/`) |
@@ -162,6 +163,9 @@ cp mollang.glb ../web/src/
 blender -b -P build_marshmallow.py -- marshmallow
 blender -b marshmallow/marshmallow.blend -P export_glb.py -- marshmallow/marshmallow.glb
 cp marshmallow/marshmallow.glb ../web/src/
+blender -b -P build_lilac.py -- lilac
+blender -b lilac/lilac.blend -P export_glb.py -- lilac/lilac.glb
+cp lilac/lilac.glb ../web/src/
 
 # 해파리
 blender -b -P build_jelly.py -- jellyfish

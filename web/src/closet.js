@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import closetBytes from './closet.glb';
 import { createBags } from './bags.js';
+import { GOODS_BY_ID, GOODS_LEVEL, GOODS_MAX } from './goods.js';
 
 // 몰랑이 꾸미기: 수집 목록과 저장, 인형에 입히기, 옷장(도감) 화면
 // 모양은 Blender에서 만든 closet.glb (blender/build_closet.py). cos_<id> 아래 <id>__<관절> 묶음을 그 관절에 붙임
@@ -66,6 +67,7 @@ export const MAGIC_LIST = [
   { id: 'squash', name: '쪼글 펑', line: '물건을 쪼글쪼글 쪼그라트렸다가 펑 터뜨려요.' },
   { id: 'gust', name: '휘휘 쏴아', line: '머리 위에 모은 바람을 바닥에 쏟아 퍼뜨려요. 가벼운 것은 날아가고 무거운 것은 충격을 받아요.' },
 ];
+export const MAGIC_MAX = 10; // 마법 만렙이 되는 단계 (Neo: 우선 10)
 export const BASE = { hp: 100, atk: 10, def: 10 }; // 아무것도 안 입었을 때
 export const BEST = Object.fromEntries(['hp', 'atk', 'def'].map((k) => [k, BASE[k] + Object.values(POWER).reduce((n, p) => n + p[k][2], 0)])); // 가장 좋은 차림
 export const COSMETICS = Object.fromEntries(LIST.map((it) => [it.id, it]));
@@ -249,26 +251,32 @@ export async function createCloset(kinds, main) {
     get used() { return used(); },
     /** 가방을 사고 맡겨 둔 것을 넣음. 못 사면 null, 샀으면 들어온 꾸미기 이름들 */
     buyBag(id) { if (!bags.buy(id)) return null; trying = null; if (save.wear.body === 'backpack') save.wear.body = null; const out = unpack(); changed(); return out; },
+    buyGood(id) { if (!bags.buyGood(id)) return false; changed(); return true; },
+    seeGoods() { if (bags.goodsNew) { bags.seeGoods(); changed(); } },
     wearBag(id) { trying = null; if (save.wear.body === 'backpack') save.wear.body = null; // 고른 가방이 보이게 소풍 가방은 벗음
       bags.wear(id); changed(); },
     tryBag(id) { if (trying === id) return; trying = id; dolls.forEach(dress); },
     bagPicture,
     /** 고른 캐릭터의 옷장으로 바꿈 */
     use(kind) { save = saves[kind]; bags.use(kind); listeners.forEach((f) => f()); },
+    /** 이 캐릭터가 모은 것을 모두 처음 상태로 (되돌릴 수 없음). 저장만 비우므로 바로 뒤에 화면을 새로 열어야 함.
+     *  칸을 지우지 않고 첫 상태를 적어 둠: 지우면 예전 저장(OLD_KEY)에서 다시 옮겨 옴 */
+    wipe() { for (const k in saves) if (saves[k] === save) save = saves[k] = clean(null); store(); bags.wipe(); },
     onChange: (f) => listeners.add(f),
     /** 인형에 지금 차림을 입히고, 앞으로 바뀔 때마다 따라 바뀌게 함 */
     attach(chara, kind) { const d = { chara, kind, parts: {}, on: {}, swing: null }; dolls.push(d); dress(d); return d; },
     detach(d) { for (const s of SLOTS) strip(d, s.id); strip(d, 'bag'); dolls.splice(dolls.indexOf(d), 1); },
     has: (id) => save.owned.includes(id),
     knows: (id) => save.magic.includes(id),
-    /** 마법서 조각을 가방에 넣음 */
-    learn(id) { if (save.magic.includes(id)) return; save.magic.push(id); save.freshMagic.push(id);
+    /** 마법서 조각을 가방에 넣음. 자리를 내주고 가게로 간 꾸미기가 있으면 돌려줌 */
+    learn(id) { if (save.magic.includes(id)) return null; let moved = null; save.magic.push(id); save.freshMagic.push(id);
       // 조각은 얻자마자 써야 하니 언제나 들어감. 자리가 없으면 안 입은 꾸미기 하나를 가게에 맡김
       if (used() > bags.capacity()) {
         const out = save.owned.findLast((k) => save.wear[COSMETICS[k].slot] !== k);
-        if (out) { save.owned = save.owned.filter((k) => k !== out); save.fresh = save.fresh.filter((k) => k !== out); save.held.push(out); }
+        if (out) { save.owned = save.owned.filter((k) => k !== out); save.fresh = save.fresh.filter((k) => k !== out); save.held.push(out); moved = COSMETICS[out]; }
       }
       changed();
+      return moved;
     },
     seenMagic() { if (save.freshMagic.length) { save.freshMagic = []; changed(); } },
     /** 지금 노는 캐릭터의 능력치: 기본 + 입은 것 */
@@ -330,12 +338,14 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.07, 48), chara.makeToon('#ffd59e')); disc.position.y = -0.04;
   chara.addOutline(disc); scene.add(disc);
   const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
-  let open = false, tab = 'hat', pick = null, keep = null, time = 0, spin = 0, drag = null, waveUntil = 0;
+  let open = false, tab = 'all', pick = null, keep = null, time = 0, spin = 0, drag = null, waveUntil = 0;
 
   function resize() {
+    if (tab === 'all') fitSlots();
     const w = canvas.clientWidth, h = canvas.clientHeight, side = w > h;
     // 도감이 덮지 않는 자리의 가운데에 인형이 오게
     const sheet = el.querySelector('.sheet').getBoundingClientRect();
+    if (side && sheet.left < 80) return; // 전체 보기가 화면을 다 덮어서 인형이 안 보임
     const vw = side ? sheet.left : w, vh = side ? h : sheet.top;
     camera.aspect = w / h;
     const half = Math.tan(THREE.MathUtils.degToRad(13));
@@ -349,8 +359,9 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
 
   function tell(id, locked) {
     if (tab === 'bag') { tellBag(id); return; }
+    if (tab === 'all') { tellAll(id); return; }
     info.replaceChildren();
-    if (!id) { info.textContent = tab === 'magic' ? '가챠에서 나온 마법서 조각이 모여요. 조각마다 마법이 달라요. 체력이 많을수록 넓게(100%면 공간 전체), 공격력이 높을수록 세게 걸리고, 쓰면 남은 체력이 절반으로 줄어요.' : '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
+    if (!id) { info.textContent = tab === 'magic' ? `${closet.magicLv ? `지금 마법 레벨 ${closet.magicLv}${closet.magicLv >= MAGIC_MAX ? ' (만렙)' : ''}. ` : ''}가챠에서 나온 마법서 조각이 모여요. 조각마다 마법이 달라요. 단계가 곧 마법 레벨이에요(${MAGIC_MAX}단계에서 만렙). 레벨과 체력이 높을수록 넓게, 레벨과 공격력이 높을수록 세게 걸리고, 쓰면 남은 체력이 절반으로 줄어요.` : '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
     const it = COSMETICS[id], b = document.createElement('b');
     b.textContent = locked ? '???' : it.name;
     info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''} · 체력 +${it.hp}, 공격력 +${it.atk}, 방어력 +${it.def}`);
@@ -358,9 +369,10 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
   // ── 가방 가게: 톡 하면 메어 보고, 아래 버튼으로 삼
   const coinText = (n) => `금화 ${n.toLocaleString('ko-KR')}개`;
   function tellBag(id) {
+    if (GOODS_BY_ID[id]) { tellGood(id); return; }
     const { bags, save } = closet, wait = save.held.length;
     info.replaceChildren();
-    if (!id) { info.textContent = wait ? `가방이 꽉 차서 꾸미기 ${wait}개를 가게에 맡겨 두었어요. 더 큰 가방을 사면 바로 들어와요.` : '공을 터트리고 상자를 깨면 금화가 모여요. 단계가 오르면 더 큰 가방이 나와요.'; return; }
+    if (!id) { info.textContent = wait ? `가방이 꽉 차서 꾸미기 ${wait}개를 가게에 맡겨 두었어요. 더 큰 가방을 사면 바로 들어와요.` : '공을 터트리고 상자를 깨면 금화가 모여요. 단계가 오르면 더 큰 가방이 나와요.'; if (!wait && bags.goodsOpen) info.textContent = `카드와 아이템은 게임 화면 맨 아래 도구 줄에서 써요. 종류마다 ${GOODS_MAX}개까지 가질 수 있어요.`; return; }
     const it = bags.list.find((x) => x.id === id), st = bags.status(id), b = document.createElement('b');
     b.textContent = it.name;
     info.append(b, ` ${it.slots}칸${{ have: bags.worn() === id ? ' · 메고 있어요' : ' · 가지고 있어요', level: ` · ${it.level}단계에 가면 살 수 있어요`, coins: ` · 금화가 ${(it.price - bags.coins).toLocaleString('ko-KR')}개 더 필요해요`, ok: '' }[st]}`);
@@ -372,6 +384,33 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       info.replaceChildren(Object.assign(document.createElement('b'), { textContent: `${it.name}, 이제 내 거!` }), out.length ? ` 맡겨 둔 꾸미기 ${out.length}개도 들어왔어요.` : ` ${it.slots}칸까지 넣을 수 있어요.`);
     });
     info.append(buy);
+  }
+  // 마법 카드와 특수 아이템: 톡 하면 설명이 나오고, 아래 버튼으로 삼. 여러 개 살 수 있음
+  function tellGood(id) {
+    const { bags } = closet, it = GOODS_BY_ID[id], st = bags.goodStatus(id), b = document.createElement('b');
+    b.textContent = it.name;
+    info.replaceChildren(b, ` ${it.line}${it.type === 'card' ? ' 마나 없이 바로 나가고, 한 번 쓰면 사라져요.' : ''}${{ level: ` ${GOODS_LEVEL}단계에 가면 살 수 있어요.`, full: ` ${GOODS_MAX}개를 다 가지고 있어요.`, coins: ` 금화가 ${(it.price - bags.coins).toLocaleString('ko-KR')}개 더 필요해요.`, ok: '' }[st]}`);
+    if (st !== 'ok') return;
+    const buy = document.createElement('button'); buy.className = 'buy'; buy.textContent = `${coinText(it.price)}로 사기`;
+    buy.addEventListener('click', () => { if (!closet.buyGood(id)) return; chara.poke(1); onBuy?.(); draw(); tellGood(id); });
+    info.append(buy);
+  }
+  function goodCells(type) {
+    const { bags } = closet;
+    return bags.goods.filter((it) => it.type === type).map((it) => {
+      const st = bags.goodStatus(it.id), n = bags.stock(it.id), b = document.createElement('button');
+      b.className = `cell bag good ${st}${pick === it.id ? ' pick' : ''}`; b.dataset.id = it.id;
+      b.setAttribute('aria-label', `${it.name}, ${st === 'level' ? `${GOODS_LEVEL}단계부터` : coinText(it.price)}${n ? `, ${n}개 가짐` : ''}`);
+      b.append(Object.assign(document.createElement('img'), { src: magicIcon(it.id) || '', alt: '', draggable: false }), small('nm', it.name), small('price', st === 'level' ? `${GOODS_LEVEL}단계부터` : coinText(it.price)));
+      if (n) b.append(small('own', `${n}개`));
+      b.addEventListener('click', () => { pick = it.id; closet.tryBag(null); chara.poke(0.4); draw(); tellGood(it.id); });
+      return b;
+    });
+  }
+  // 카드와 아이템이 열리기 전에는 가방이 먼저, 열린 뒤에는 카드와 아이템이 먼저
+  function shopCells() {
+    const goods = [small('sect', '마법 카드'), ...goodCells('card'), small('sect', '특수 아이템'), ...goodCells('item')], bagList = [small('sect', '가방'), ...bagCells()];
+    return closet.bags.goodsOpen ? [...goods, ...bagList] : [...bagList, ...goods];
   }
   function bagCells() {
     const { bags } = closet;
@@ -392,7 +431,63 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       return b;
     });
   }
-  const TABS = [...SLOTS, { id: 'magic', name: '마법' }, { id: 'bag', name: '가게' }];
+  // ── 전체 보기: 가방의 모든 칸을 한 화면에. 빈칸도 보이고, 못 들어가 가게에 맡긴 것은 아래에 따로
+  const small = (cls, text) => Object.assign(document.createElement('span'), { className: cls, textContent: text });
+  function tellAll(id) {
+    const { save, bags } = closet, left = bags.capacity() - closet.used, b = document.createElement('b');
+    info.replaceChildren(b);
+    const act = (text, f) => { const x = document.createElement('button'); x.className = 'act'; x.textContent = text; x.addEventListener('click', f); info.append(x); };
+    const shop = () => { leaveTab(); go('bag'); };
+    if (!id) {
+      b.textContent = left > 0 ? `빈칸 ${left}개` : '가방이 꽉 찼어요!';
+      info.append(left > 0 ? ' · 물건을 누르면 무엇인지 알려 줘요.' : ' 새로 얻는 꾸미기는 가게에 맡겨 두고, 더 큰 가방을 사면 들어와요.');
+      if (left <= 0) act('가방 가게', shop);
+      return;
+    }
+    const spell = MAGIC_LIST.find((m) => m.id === id);
+    if (spell) { b.textContent = spell.name; info.append(` 마법${closet.magicLv ? ` 레벨 ${closet.magicLv}` : ''} · ${spell.line}`); return; }
+    const it = COSMETICS[id], held = save.held.includes(id), on = closet.wearing(id);
+    b.textContent = it.name;
+    info.append(` ${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · 체력 +${it.hp}, 공격력 +${it.atk}, 방어력 +${it.def}${held ? ' · 자리가 없어 가게에 있어요' : ''}`);
+    if (held) act('가방 가게', shop);
+    else act(on ? '벗기' : '입기', () => { if (on) closet.takeOff(it.slot); else { closet.wear(id); waveUntil = time + 1.5; } chara.poke(0.7); draw(); tellAll(id); });
+  }
+  function slot(id, held) {
+    const { save } = closet, it = COSMETICS[id], spell = !it && MAGIC_LIST.find((m) => m.id === id), b = document.createElement('button');
+    const on = !!it && !held && closet.wearing(id), isNew = save.fresh.includes(id) || save.freshMagic.includes(id);
+    b.className = `slot ${it ? `r${it.rare}` : 'magic'}${on ? ' on' : ''}${held ? ' held' : ''}${pick === id ? ' pick' : ''}${isNew ? ' fresh' : ''}`;
+    b.dataset.id = id; b.dataset.n = 'N';
+    b.setAttribute('aria-label', `${(it || spell).name}${on ? ', 입고 있어요' : held ? ', 가게에 맡겨 둠' : ''}${isNew ? ', 새것' : ''}`);
+    b.append(it ? closet.picture(id, renderer, chara) : Object.assign(document.createElement('img'), { src: magicIcon(id) || '', alt: '', draggable: false }), small('nm', (it || spell).name));
+    if (on) b.append(small('tag', '입음'));
+    b.addEventListener('click', () => { pick = id; chara.poke(0.4); draw(); tellAll(id); });
+    return b;
+  }
+  function drawAll(save) {
+    const order = new Map(SLOTS.map((s, i) => [s.id, i]));
+    const mine = [...save.magic, ...[...save.owned].sort((a, b) => order.get(COSMETICS[a].slot) - order.get(COSMETICS[b].slot))];
+    const box = document.createElement('div'); box.className = 'slots-all';
+    const empty = Array.from({ length: Math.max(0, closet.bags.capacity() - mine.length) }, () => Object.assign(document.createElement('span'), { className: 'slot empty' }));
+    box.append(...mine.map((id) => slot(id)), ...empty);
+    gridEl.replaceChildren(box);
+    if (save.held.length) {
+      const wait = document.createElement('div'); wait.className = 'slots-all wait'; wait.append(...save.held.map((id) => slot(id, true)));
+      gridEl.append(small('waiting', `못 들어가서 가게에 맡긴 것 ${save.held.length}개`), wait);
+    }
+    fitSlots();
+  }
+  // 모든 칸이 스크롤 없이 들어오는 가장 큰 칸 크기를 고름 (너무 작아지면 멈추고 스크롤)
+  function fitSlots() {
+    const all = [...gridEl.querySelectorAll('.slots-all')]; if (!all.length) return;
+    const css = getComputedStyle(gridEl), gap = 6, w = gridEl.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+    const h = gridEl.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - (all.length > 1 ? 40 : 0);
+    const size = (cols) => Math.floor((w - gap * (cols - 1)) / cols);
+    let cols = Math.max(3, Math.ceil(w / 112));
+    while (size(cols + 1) >= 46 && all.reduce((sum, b) => sum + Math.ceil(b.children.length / cols) * (size(cols) + gap), 0) > h) cols++;
+    gridEl.style.setProperty('--cols', cols); gridEl.style.setProperty('--slot', `${size(cols)}px`);
+    gridEl.classList.toggle('tiny', size(cols) < 74);
+  }
+  const TABS = [{ id: 'all', name: '전체' }, ...SLOTS, { id: 'magic', name: '마법' }, { id: 'bag', name: '가게' }];
   // 마법 조각 모음: 조각을 누르면 무슨 마법인지 알려 줌
   function drawMagic(save) {
     gridEl.replaceChildren(...MAGIC_LIST.map((it) => {
@@ -413,7 +508,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     const { save, list, bags } = closet;
     count.textContent = `${closet.used} / ${bags.capacity()}칸`; count.classList.toggle('full', closet.used >= bags.capacity());
     coins.textContent = bags.coins.toLocaleString('ko-KR');
-    el.classList.toggle('shop', tab === 'bag');
+    el.classList.toggle('shop', tab === 'bag'); el.classList.toggle('whole', tab === 'all');
     const st = closet.stats();
     for (const k of ['hp', 'atk', 'def']) {
       stats.querySelector(`.${k} b`).textContent = st[k];
@@ -424,12 +519,13 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       b.setAttribute('aria-selected', String(s.id === tab));
       const n = s.id === 'magic' ? save.freshMagic.length : save.fresh.filter((id) => COSMETICS[id].slot === s.id).length;
       if (s.id !== tab && n) { b.classList.add('fresh'); b.dataset.n = n; b.setAttribute('aria-label', `${s.name}, 새것 ${n}개`); }
-      if (s.id === 'bag' && tab !== 'bag' && bags.canGrow) { b.classList.add('fresh'); b.dataset.n = '!'; b.setAttribute('aria-label', '가게, 살 수 있는 가방이 있어요'); }
-      b.addEventListener('click', () => { leaveTab(); tab = s.id; draw(); tell(); gridEl.scrollTop = 0; });
+      if (s.id === 'bag' && tab !== 'bag' && (bags.canGrow || bags.goodsNew)) { b.classList.add('fresh'); b.dataset.n = '!'; b.setAttribute('aria-label', bags.goodsNew ? '가게, 새로 들어온 것이 있어요' : '가게, 살 수 있는 가방이 있어요'); }
+      b.addEventListener('click', () => { leaveTab(); go(s.id); });
       return b;
     }));
+    if (tab === 'all') { drawAll(save); return; }
     if (tab === 'magic') { drawMagic(save); return; }
-    if (tab === 'bag') { gridEl.replaceChildren(...bagCells()); return; }
+    if (tab === 'bag') { gridEl.replaceChildren(...shopCells()); return; }
     const none = document.createElement('button'); none.className = 'cell'; none.setAttribute('aria-pressed', String(!save.wear[tab]));
     { const x = document.createElement('span'); x.className = 'none'; const n = document.createElement('span'); n.className = 'nm'; n.textContent = tab === 'color' ? '원래 색' : '없음'; none.append(x, n); }
     none.addEventListener('click', () => { closet.takeOff(tab); chara.poke(0.4); draw(); tell(); });
@@ -450,9 +546,11 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       return b;
     }));
   }
+  function go(to) { tab = to; pick = null; draw(); tell(); gridEl.scrollTop = 0; resize(); }
   function leaveTab() {
+    if (tab === 'all') { closet.seenMagic(); closet.seen(closet.list.map((it) => it.id)); return; } // 한눈에 다 봤으니 새것 표시를 모두 지움
     if (tab === 'magic') closet.seenMagic();
-    else if (tab === 'bag') { pick = null; closet.tryBag(null); }
+    else if (tab === 'bag') { pick = null; closet.tryBag(null); closet.seeGoods(); }
     else closet.seen(closet.list.filter((it) => it.slot === tab).map((it) => it.id));
   }
 
@@ -466,9 +564,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
   function show(at, slot) {
     if (open) return;
     open = true; time = at; spin = 0; waveUntil = 0;
-    if (slot) tab = slot;
-    else if (closet.save.freshMagic.length) tab = 'magic';
-    else { const f = closet.save.fresh.at(-1); if (f) tab = COSMETICS[f].slot; }
+    tab = slot || 'all'; pick = null;
     const { root, extra } = chara;
     // 게임 속 자세를 적어 두고, 손에 든 것과 신발은 잠깐 숨김
     keep = { parent: root.parent, pos: root.position.clone(), rot: root.rotation.clone(), extra: { ...extra }, state: chara.state.name,

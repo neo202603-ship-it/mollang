@@ -14,7 +14,7 @@
   :root { --el: calc(12px + env(safe-area-inset-left)); --er: calc(12px + env(safe-area-inset-right)); --et: calc(10px + env(safe-area-inset-top)); --eb: calc(12px + env(safe-area-inset-bottom));
     --bar: 40px; --under: calc(var(--et) + var(--bar) + 10px); --tool: 54px; --above: calc(var(--eb) + var(--tool) + 12px); --low: var(--above); --btn: 42px; --peek: 76px; }
   @media (max-width: 560px) { :root { --el: calc(8px + env(safe-area-inset-left)); --er: calc(8px + env(safe-area-inset-right)); --et: calc(8px + env(safe-area-inset-top)); --bar: 34px;
-    --low: calc(var(--above) + 48px); --peek: 68px; } } /* 폰 세로: 안내 말이 가운데 한 줄을 다 쓰므로 양옆 버튼은 그 위로 */
+    --low: calc(var(--above) + 48px); --peek: 68px; } } /* 폰 세로: 게임 안내가 가운데 한 줄을 다 쓰므로 양옆 버튼은 그 위로 */
   @media (max-height: 460px) { :root { --et: calc(6px + env(safe-area-inset-top)); --eb: calc(8px + env(safe-area-inset-bottom)); --bar: 34px; --under: calc(var(--et) + var(--bar) + 6px); --tool: 50px; --above: calc(var(--eb) + var(--tool) + 8px); --btn: 36px; --peek: 58px; } }
   #top, #side, #dock { position: fixed; display: flex; z-index: 1; pointer-events: none; }
   #top > *, #side > *, #dock > * { pointer-events: auto; flex: none; }
@@ -55,8 +55,19 @@
   #side #speedq { font-weight: 900; font-size: 16px; }
   #side #speedq[aria-pressed="true"] { background: #ffd59e; color: #2a2347; border-color: #ffd59e; }
   #status { position: fixed; left: 50%; bottom: var(--above); box-sizing: border-box; transform: translateX(-50%); padding: 8px 16px;
-    background: #fffaf0; color: #3a2a2e; border: 2px solid #3a2a2e; border-radius: 999px; font-weight: 700; font-size: 15px;
-    box-shadow: 3px 3px 0 #0e0b1c; white-space: nowrap; max-width: calc(100vw - 200px); overflow: hidden; text-overflow: ellipsis; }
+    background: #1a1430e6; color: #f4eeff; border: 2px solid #8f80c9; border-radius: 10px; font-weight: 700; font-size: 15px;
+    white-space: nowrap; max-width: calc(100vw - 200px); overflow: hidden; text-overflow: ellipsis; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #status.on { opacity: 1; }
+  #status::before { content: 'i'; display: inline-block; width: 18px; height: 18px; margin-right: 8px; border-radius: 50%; background: #8fd0ff; color: #1a1430; font: 900 13px/18px system-ui, sans-serif; text-align: center; vertical-align: 1px; } /* 게임이 알려 주는 정보라는 표시 */
+  /* 주인공이 하는 말: 머리 위를 따라다니는 말풍선 (자리는 play.js placeSpeech) */
+  #speech { position: fixed; left: 0; top: 0; box-sizing: border-box; width: max-content; max-width: min(250px, calc(100vw - 110px)); opacity: 0; pointer-events: none; transition: opacity .15s; }
+  #speech.on { opacity: 1; } #speech.away { opacity: 0; }
+  #speech span { display: block; padding: 8px 13px; background: #fffaf0; color: #3a2a2e; border: 2.5px solid #3a2a2e; border-radius: 18px; font-weight: 800; font-size: 15px; line-height: 1.35; text-align: center; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+  #speech.on span { animation: talk .22s cubic-bezier(.3,1.7,.5,1); transform-origin: var(--tail, 50%) 100%; }
+  #speech::after { content: ''; position: absolute; left: var(--tail, 50%); bottom: -6px; width: 12px; height: 12px; margin-left: -6px; background: #fffaf0; border: solid #3a2a2e; border-width: 0 2.5px 2.5px 0; box-sizing: border-box; transform: rotate(45deg); }
+  #speech.side::after { left: auto; right: -5px; bottom: calc(50% - 6px); transform: rotate(-45deg); }
+  @keyframes talk { from { transform: scale(.7); } to { transform: none; } }
+  @media (prefers-reduced-motion: reduce) { #speech.on span { animation: none; } }
   a { color: #c9b8ff; font-size: 12px; }
   .speed { display: flex; align-items: center; gap: 6px; font-size: 12.5px; margin-top: 8px; }
   .speed button { margin: 0; padding: 3px 10px; font-weight: 700; }
@@ -101,6 +112,11 @@
   :is(#items, #spells) .item.on { background: #ffd59e; color: #2a2347; border-color: #fff; }
   #spells .item::after { content: ''; position: absolute; inset: 0 0 auto; height: var(--need, 0%); background: #0e0b1cb0; pointer-events: none; }
   #spells .item { overflow: hidden; }
+  #spells .item .cd { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: #fff; font-size: 19px; font-weight: 900; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #0e0b1c, 0 0 3px #0e0b1c, 0 2px 0 #0e0b1c; pointer-events: none; }
+  #spellnote { position: fixed; z-index: 3; transform: translateY(-50%) scale(.8); transform-origin: 0 50%; max-width: 220px; padding: 7px 12px; border-radius: 12px; background: #fff8ea; border: 2px solid #3a2a4a; color: #3a2a4a; font-size: 14px; font-weight: 800; line-height: 1.25; word-break: keep-all; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; }
+  #spellnote::before { content: ''; position: absolute; left: -7px; top: 50%; width: 10px; height: 10px; background: inherit; border: solid #3a2a4a; border-width: 0 0 2px 2px; transform: translateY(-50%) rotate(45deg); }
+  #spellnote.on { opacity: 1; transform: translateY(-50%); }
+  #spells .item.cooling :is(.ic, .ic3d, .nm) { opacity: .35; }
   #spells .item.empty { border-color: #a99bd0; }
   #spells .item.charged { animation: charged .5s cubic-bezier(.3,1.8,.5,1); }
   @keyframes charged { 40% { transform: scale(1.18); box-shadow: 0 0 0 6px #59b7ff88; } }
@@ -110,6 +126,10 @@
   #spells { position: fixed; left: var(--el); bottom: var(--low); z-index: 1; display: flex; flex-flow: column-reverse wrap; align-content: flex-start; gap: 8px; pointer-events: none;
     max-height: calc(100vh - var(--low) - var(--under) - 96px); max-height: calc(100dvh - var(--low) - var(--under) - 96px); }
   #spells .item { pointer-events: auto; }
+  #spells .lv { width: var(--tool); box-sizing: border-box; padding: 3px 0; border-radius: 9px; background: #2a2347d9; border: 2px solid #ffd84d; color: #ffe9a3; font-size: 11.5px; font-weight: 900; line-height: 1; text-align: center; }
+  #spells .lv.up { animation: lvup 1.4s cubic-bezier(.3,1.8,.5,1); }
+  @keyframes lvup { 0%, 100% { transform: none; } 25%, 60% { transform: scale(1.35); background: #ffd84d; color: #2a2347; } }
+  @media (prefers-reduced-motion: reduce) { #spells .lv.up { animation: none; } }
   #spells .item { border-radius: 50%; background: #4b2f8ae6; border-color: #ffd84d; }
   #select { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
   #select[hidden] { display: none; }
@@ -128,17 +148,21 @@
   #gauges div { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; line-height: 1; color: #f4eeff; } #gauges span { width: 35px; }
   #gauges i { display: block; width: 78px; height: 9px; border-radius: 6px; background: #0e0b1c; overflow: hidden; } #gauges b { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--c); transition: width .25s; }
   #gauges .hp { --c: #ff8fb8; } #gauges .atk { --c: #ffc65c; } #gauges .def { --c: #8fe08a; } #gauges .mp { --c: #59b7ff; } #gauges .low { --c: #ff4f5e; }
+  #gauges .hit { animation: manalow .4s; } #gauges .hit i { animation: gaugehit .4s; } @keyframes gaugehit { 30% { box-shadow: 0 0 0 2px #fff; } }
   #gauges.surge { border-color: #fff3c4; animation: glow 1.2s ease-out; } #gauges.surge > :not(.up) { opacity: .4; } #gauges .boost i { box-shadow: 0 0 6px 1px var(--c); } #gauges.surge .up b { transition: none; background: linear-gradient(100deg, var(--c) 35%, #fff 50%, var(--c) 65%) 0 0 / 250% 100%; animation: sheen .6s linear infinite; }
   @keyframes glow { 0%, 100% { box-shadow: 3px 3px 0 #0e0b1c, 0 0 0 0 #ffe99a00; } 45% { box-shadow: 3px 3px 0 #0e0b1c, 0 0 22px 7px #ffe99acc; } }
   @keyframes sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
-  @media (prefers-reduced-motion: reduce) { #gauges.surge, #gauges.surge .up b { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #gauges.surge, #gauges.surge .up b, #gauges .hit, #gauges .hit i { animation: none; } }
   @media (max-height: 460px) { #gauges { padding: 4px 8px 4px 6px; gap: 3px; } }
+  #gauges .armored i { height: 14px; box-shadow: 0 0 0 1.5px #ffcf4d; }
+  #items .item.good { background: #5a3a16e6; border-color: #ffcf4d; } #items .item.good.on { background: #ffd59e; border-color: #fff; }
   #closetq { margin: 0; width: var(--tool); height: var(--tool); box-sizing: border-box; padding: 0; display: grid; place-items: center; align-content: center; gap: 2px; font-size: 10.5px; font-weight: 700; line-height: 1.1;
     background: #3a3163; color: #f4eeff; border: 2px solid #ffd59e; border-radius: 14px; box-shadow: 3px 3px 0 #0e0b1c; }
   #closetq svg { width: 26px; height: 26px; }
   .fresh { position: relative; }
   .fresh::after { content: attr(data-n); position: absolute; top: -9px; right: -9px; min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; border-radius: 11px;
     background: #ff3f6c; color: #fff; border: 2px solid #fff; font: 900 12px/18px system-ui, sans-serif; text-align: center; box-shadow: 0 2px 0 #0e0b1c; pointer-events: none; }
+  #closetq.full { background: #7a2348; border-color: #ff9db9; }
   #closetq.hop { animation: hop 0.7s ease 3; } #closetq.fresh { border-color: #ff9db9; }
   @keyframes hop { 0%, 100% { transform: none; } 25% { transform: translateY(-7px) rotate(-7deg); } 50% { transform: none; } 70% { transform: translateY(-4px) rotate(6deg); } }
   @media (prefers-reduced-motion: reduce) { #closetq.hop { animation: none; } }
@@ -150,6 +174,7 @@
   #lives { color: #ffe9b0; border-color: #ff9db9; pointer-events: none; }
   #lives svg { width: 20px; height: 20px; fill: #ff5f86; stroke: #fff; stroke-width: 1.8; transition: fill .3s; } #lives svg.off { fill: #0e0b1c; stroke: #c9b8ff88; }
   #lives b { display: none; min-width: 44px; margin-right: 3px; text-align: center; font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; } #lives.timed b { display: block; }
+  #lives.gain { animation: pop .6s cubic-bezier(.3,1.8,.5,1); }
   #lives.hurry b { color: #ff8a99; } #lives.lose { animation: lose .7s ease; }
   @keyframes lose { 0%, 100% { transform: none; } 15% { transform: scale(1.25); } 30%, 60% { transform: scale(1.15) translateX(-5px); } 45%, 75% { transform: scale(1.1) translateX(5px); } }
   @media (prefers-reduced-motion: reduce) { #lives.lose { animation: none; } }
@@ -164,6 +189,7 @@
   #giftcard .pic { flex: none; width: 72px; height: 72px; display: grid; place-items: center; font-size: 40px; background: #4a4176; border-radius: 12px; }
   #giftcard .pic img { width: 66px; height: 66px; } #giftcard .pic .swatch { width: 46px; height: 46px; }
   #giftcard .name { font-size: 17px; font-weight: 900; } #giftcard .sub { font-size: 13px; margin-top: 2px; }
+  #giftcard.full { border-color: #ff5f8a; } #giftcard.full .name { color: #c22a57; } #giftcard.full .go { background: #ffcf4d; }
   #giftcard button { min-height: 36px; padding: 4px 12px; font-size: 14px; font-weight: 800; } #giftcard .wear { background: #ffd59e; }
   .r1 { --r: #59b7ff; } .r2 { --r: #ffb52e; }
   .swatch { display: grid; place-items: center; border-radius: 50%; border: 3px solid #3a2a2e; box-sizing: border-box; color: #fff; font-size: 20px; }
@@ -184,6 +210,24 @@
   #closet.shop .stats { display: none; }
   #closet .cell.bag .slots { font-size: 13px; font-weight: 900; color: #ffe9b0; } #closet .cell.bag .price { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #2a2347; color: #f4eeff; white-space: nowrap; }
   #closet .cell.bag.ok .price { background: #ffcf4d; color: #2a2347; } #closet .cell.bag.level img { opacity: .45; } #closet .cell.bag.pick { border-color: #ffcf4d; } #closet .cell.bag[aria-pressed="true"] .slots { color: #8a5a10; }
+  #closet .sect { grid-column: 1 / -1; margin: 4px 2px -4px; font-size: 14px; font-weight: 900; color: #ffe9b0; } #closet .cell.good { position: relative; } #closet .cell.good.full .price { opacity: .6; }
+  #closet .cell.good .own { position: absolute; top: 4px; right: 4px; padding: 1px 7px; border-radius: 10px; background: #ff6f91; color: #fff; font-size: 12px; font-weight: 900; }
+  /* 전체 보기: 도감이 화면을 다 덮고 모든 칸이 한 화면에 */
+  #closet.whole .sheet { top: calc(66px + env(safe-area-inset-top)); height: auto; } #closet.whole .stats { display: none; }
+  #closet.whole .info { min-height: 58px; margin: 8px 4px; }
+  #closet .act { margin: 0 0 0 8px; min-height: 36px; padding: 2px 16px; font-size: 14px; font-weight: 900; background: #ffcf4d; }
+  #closet.whole .grid { display: block; padding-top: 10px; }
+  #closet .slots-all { display: grid; grid-template-columns: repeat(var(--cols), var(--slot)); gap: 6px; justify-content: center; }
+  #closet .slot { width: var(--slot); height: var(--slot); box-sizing: border-box; margin: 0; padding: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    background: #4a4176; color: #f4eeff; border: 2.5px solid var(--r, #8a7fc4); border-radius: 12px; touch-action: manipulation; }
+  #closet .slot.empty { background: #1f1a3666; border: 2px dashed #6d62a3; }
+  #closet .slot img { width: 66%; height: 66%; object-fit: contain; -webkit-user-drag: none; } #closet .slot .swatch { width: 48%; height: 48%; margin: 7%; border-width: 2px; font-size: 14px; }
+  #closet .slot .nm { max-width: 96%; font-size: 10.5px; font-weight: 700; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #closet .tiny .slot .nm { display: none; } #closet .tiny .slot img { width: 86%; height: 86%; } #closet .tiny .slot .swatch { width: 62%; height: 62%; margin: 0; }
+  #closet .slot.magic { --r: #ffd84d; background: #4b2f8a; } #closet .slot.on { background: #fff3dd; color: #2a2347; } #closet .slot.pick { box-shadow: 0 0 0 3px #fff; }
+  #closet .slot .tag { position: absolute; left: -4px; top: -7px; padding: 1px 5px; border-radius: 8px; background: #ffcf4d; color: #2a2347; font-size: 9.5px; font-weight: 900; line-height: 1.3; }
+  #closet .slot.fresh::after { min-width: 17px; height: 17px; padding: 0 3px; font-size: 9.5px; line-height: 13px; top: -7px; right: -5px; }
+  #closet .waiting { display: block; margin: 12px 4px 8px; font-size: 13.5px; font-weight: 800; line-height: 20px; color: #ff9db9; } #closet .slot.held { border-style: dashed; border-color: #ff9db9; background: #5a2a4c; }
   #closet .buy { display: block; margin: 8px 0 0; min-height: 44px; padding: 0 18px; font-size: 16px; font-weight: 900; background: #ffcf4d; box-shadow: 3px 3px 0 #0e0b1c; }
   #closet .tabs { display: flex; gap: 6px; }
   #closet .tabs button { flex: 1; margin: 0; min-height: 44px; padding: 0; font-size: 15px; font-weight: 800; background: #3a3163; color: #f4eeff; border: 2px solid transparent; border-radius: 12px; }
@@ -198,9 +242,19 @@
   #closet .cell.locked { background: #342b5a; } #closet .cell.locked img, #closet .cell.locked .swatch { filter: brightness(0) invert(1); opacity: .28; }
   body.closet-open > :not(canvas):not(#closet):not(script) { visibility: hidden; }
   @media (orientation: landscape) { #closet .sheet { left: auto; top: 0; height: auto; width: min(52%, 460px); border-radius: 22px 0 0 22px; border-top: 0; border-left: 2px solid #c9b8ff; }
+    #closet.whole .sheet { left: 0; width: auto; border-left: 0; border-top: 2px solid #c9b8ff; border-radius: 22px 22px 0 0; } #closet.whole header { right: 16px; }
     #closet header { right: calc(min(52%, 460px) + 16px); } /* 닫기 버튼이 도감에 가려지지 않게 인형 쪽에 */
     #giftcard { left: auto; right: calc(var(--er) + var(--btn) + 14px); transform: none; } }
+  @media (min-width: 1200px) and (min-height: 600px) { #closet.whole .sheet { left: auto; top: 0; width: min(66%, 900px); border-top: 0; border-left: 2px solid #c9b8ff; border-radius: 22px 0 0 22px; } #closet.whole header { right: calc(min(66%, 900px) + 16px); } } /* 넓은 화면은 옆에 인형도 함께 */
+  @media (max-width: 430px) { #closet .tabs { gap: 4px; } #closet .tabs button { font-size: 14px; } }
+  @media (max-height: 460px) { #closet.whole .info { min-height: 20px; margin: 4px; } #closet.whole .tabs button { min-height: 36px; } #closet.whole .sheet { top: 60px; padding-top: 8px; } }
   @media (max-height: 460px) { #giftcard { top: calc(var(--under) + 4px); } }
+  #panel #fresh { background: #7a2348; color: #fff; border-color: #ff9db9; }
+  #wipe { box-sizing: border-box; width: min(340px, calc(100vw - 32px)); padding: 18px; background: #fffaf0; color: #3a2a2e; border: 3px solid #ff5f8a; border-radius: 18px; box-shadow: 4px 4px 0 #0e0b1c; word-break: keep-all; }
+  #wipe::backdrop { background: #0e0b1cb0; }
+  #wipe h2 { margin: 0 0 8px; font-size: 19px; font-weight: 900; } #wipe p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.55; } #wipe .warn { color: #c22a57; font-weight: 800; }
+  #wipe .row { display: flex; gap: 8px; margin-top: 14px; } #wipe .row button { flex: 1; margin: 0; min-height: 46px; padding: 4px 8px; font-size: 15px; font-weight: 800; }
+  #wipe .yes { background: #c22a57; color: #fff; }
   body.selecting > :not(canvas):not(#select):not(script) { visibility: hidden; }
 </style>
 </head>
@@ -230,6 +284,7 @@
 <!-- 왼쪽: 주인공의 힘 (게이지와 마법) -->
 <div id="gauges" role="img" aria-label="체력, 공격력, 방어력, 마나"><div class="hp"><span>체력</span><i><b></b></i></div><div class="atk"><span>공격력</span><i><b></b></i></div><div class="def"><span>방어력</span><i><b></b></i></div><div class="mp"><span>마나</span><i><b></b></i></div></div>
 <div id="spells" aria-label="모은 마법"></div>
+<div id="spellnote" role="status"></div>
 <!-- 오른쪽: 설정과 화면 조작 -->
 <div id="side">
 <button id="gear" aria-label="설정 패널 열기" aria-expanded="false" aria-controls="panel" title="설정">
@@ -247,13 +302,13 @@
 <!-- 하단: 가방과 도구 -->
 <div id="dock">
 <button id="closetq" aria-label="가방 열기" title="가방">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6V4.500a3 3 0 0 1 6 0V6M5 11a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v8.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 19.500zM8.500 21v-6h7v6M8.500 17.500h7M10 10.500h4"/></svg><span>가방</span>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6V4.500a3 3 0 0 1 6 0V6M5 11a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v8.500a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 19.500zM8.500 21v-6h7v6M8.500 17.500h7M10 10.500h4"/></svg><span class="nm">가방</span>
 </button>
 <div id="items" aria-label="얻은 도구"></div>
 </div>
 <div id="giftcard" role="status" hidden>
   <div class="pic"></div>
-  <div><div class="name"></div><div class="sub"></div><button class="wear">입어 보기</button> <button class="go">가방</button></div>
+  <div><div class="name"></div><div class="sub"></div><button class="wear">입어 보기</button> <button class="go">가방</button> <button class="look">가방 보기</button></div>
 </div>
 <div id="closet" role="dialog" aria-label="가방" hidden>
   <header><h2>가방</h2><span class="count"></span><span class="coins"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.500" fill="#ffcf4d" stroke="#fff3c4" stroke-width="1.500"/></svg><b></b></span><button class="close" aria-label="가방 닫고 게임으로 돌아가기">✕ 닫기</button></header>
@@ -265,12 +320,23 @@
   <div class="keys">
     바닥을 톡: 그곳으로 걸어가요<br />
     가챠 캡슐을 톡: 열어서 도구를 얻어요 (기운 상자는 망치로만 깨져요)<br />
-    기운 상자를 톡: 찾아가서 깨고 기운을 받아요<br />
+    기운 상자를 톡: 찾아가서 깨면 기운 뭉치가 얼굴 높이에 떠 있다가 와요. 여러 개면 깨진 순서대로 와요<br />
     맨 아래 도구 칸: 옆으로 밀면 더 보여요. 한 번 누르면 들고, 또 누르면 써요<br />
+    가게(금화를 톡): 20단계부터 금화로 마법 카드와 특수 아이템을 사요. 도구 줄에서 두 번 누르면 써요<br />
     에너지 음료 칸을 톡: 마시면 체력이 30% 차요<br />
-    기운을 흡수하면 종류마다 다른 게이지 두 개가 차올라요: 분홍·번개는 체력과 공격력, 하늘·초록·바람은 체력과 방어력, 노랑·보라는 공격력과 방어력<br />
-    왼쪽 동그란 마법 버튼: 누른 다음 물건을 톡 하면 마법이 걸려요 (바람 마법은 누르면 바로). 마나가 가득 차야 쓸 수 있고, 쓰면 다시 처음부터 차요<br />
-    마법은 체력이 많을수록 넓게(100%면 공간 전체), 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요<br />
+    방어력은 보호막이에요: 맞으면 방어력이 먼저 깎이고, 0이 되면 체력이 빠져요. 잠깐 안 맞으면 다시 차요<br />
+    처음에는 체력 50%로 시작하고, 단계를 깨면 체력, 방어력, 공격력, 마나가 그대로 다음 단계로 이어져요. 라이프를 잃으면 다시 50%부터예요<br />
+    바닥 밖으로 떨어지면 체력과 방어력이 함께 줄어요<br />
+    무지개 7색 자연 기운: 흡수하면 종류마다 다른 게이지 두 개가 차오르고 자연의 힘이 일어나요<br />
+    <span style="color:#ff6a5f">●</span> 불 (체력, 공격력): 가까운 빈 공이 타서 터져요<br />
+    <span style="color:#ff9a3c">●</span> 태양 (공격력, 방어력): 가장 가까운 기운 상자를 햇살이 비춰요<br />
+    <span style="color:#ffe92e">●</span> 번개 (체력, 공격력): 전기가 통한 빈 공이 터져요<br />
+    <span style="color:#35d63a">●</span> 숲 (체력, 방어력): 새싹이 돋고 20초 동안 체력이 조금씩 차요<br />
+    <span style="color:#4aa8ff">●</span> 물 (체력, 방어력): 물결이 빈 공을 밀어내요<br />
+    <span style="color:#7f84ff">●</span> 바람 (체력, 방어력): 빈 공이 휘몰아쳐 날아가요<br />
+    <span style="color:#c07aff">●</span> 달빛 (공격력, 방어력): 빈 공이 두둥실 떠올라요<br />
+    왼쪽 동그란 마법 버튼: 한 번 누르면 주인공 둘레에 바로 마법이 걸려요. 꾹 누르면 닿는 범위가 보여요. 마나가 가득 차야 쓸 수 있고, 쓰면 다시 처음부터 차요. 한 번 쓴 마법은 90초 동안 쉬어요<br />
+    단계가 오를수록 마법 레벨이 올라요(10단계에서 만렙). 마법은 주인공 둘레에 걸리고, 레벨과 체력이 높을수록 넓게(만렙에 체력 100%면 공간 전체), 레벨과 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
     기운 상자를 직접 깨면 선물 별이 늘고, 공간을 깰 때 더 귀한 꾸미기가 나와요<br />
@@ -283,12 +349,21 @@
   <label><input type="checkbox" id="sound" checked /> 소리 (화면을 한 번 누르면 켜져요)</label>
   <label><input type="checkbox" id="bgm" checked /> 배경 음악</label>
   <label><input type="checkbox" id="stepped" checked /> 컷 애니메이션 (초당 12장)</label>
-  <button id="again">이 공간 다시</button> <button id="restart">처음 공간부터</button> <button id="rechoose">캐릭터 바꾸기</button>
+  <button id="again">이 공간 다시</button> <button id="restart">1단계부터 다시</button> <button id="rechoose">캐릭터 바꾸기</button>
+  <button id="fresh">모두 지우고 새로 시작</button>
   <div style="margin-top:8px"><a href="index.html">← 캐릭터 뷰어</a></div>
 </div>
+<dialog id="wipe" aria-labelledby="wipe-title">
+  <h2 id="wipe-title">정말 새로 시작할까요?</h2>
+  <p><b class="who">몰랑이</b>의 <span class="what"></span>가 모두 사라지고, 1단계에서 라이프 3개로 시작해요.</p>
+  <p class="warn">지운 것은 되돌릴 수 없어요.</p>
+  <div class="row"><button class="no" autofocus>그만두기</button><button class="yes">지우고 새로 시작</button></div>
+</dialog>
 <div id="banner" aria-live="polite"></div>
 <div id="fade"></div>
-<div id="status" role="status" aria-live="polite">…</div>
+<!-- 주인공의 말은 #speech(머리 위), 게임 안내는 #status(아래) -->
+<div id="speech" aria-live="polite"><span></span></div>
+<div id="status" role="status" aria-live="polite"></div>
 <script>
   // 톱니 버튼: 누르면 패널이 펼쳐지고, 다시 누르면 닫힘 (상태는 저장)
   (() => {
@@ -304,6 +379,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223zr"></script>
+<script src="play.js?v=20261223zzh"></script>
 </body>
 </html>

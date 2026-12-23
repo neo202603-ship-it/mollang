@@ -3677,7 +3677,7 @@ async function start() {
       // 캡슐이 열리며 속에 든 것이 바닥에 툭
       o.opened = true; env.group.remove(o.g); if (goal && goal.cap === o) goal = null;
       shardsAt(at, ['#ffffff', '#e8f6ff', MAGIC_INK[S.k]], 12, 0.05);
-      if (MAGIC.includes(o.kind)) { closet.learn(o.kind); inv.push(o.kind); ammo[o.kind] = CHARGES[o.kind]; renderItems(); sfx.magic(); say(`펑! ${eul(ITEMS[o.kind].name)} 얻었다!`); return; }
+      if (MAGIC.includes(o.kind)) { closet.learn(o.kind); if (!inv.includes(o.kind)) inv.push(o.kind); ammo[o.kind] = CHARGES[o.kind]; renderItems(); sfx.magic(); say(`펑! ${eul(ITEMS[o.kind].name)} 얻었다!`); return; }
       const m = itemModel(o.kind); m.scale.setScalar(ITEM_SCALE[o.kind] || 0.85); m.position.copy(at).setY(0.4); m.rotation.set(Math.PI / 2, Math.random() * 6.28, 0, 'YXZ'); env.group.add(m);
       floorItems.push({ k: o.kind, m, ammo: CHARGES[o.kind], vy: 2.5, dropping: true, back: !USELESS.includes(o.kind) });
       say(`펑! ${ITEMS[o.kind].name}${josa(ITEMS[o.kind].name)} 튀어나왔다!`);
@@ -4298,7 +4298,8 @@ async function start() {
         let cap = (needCap ? capsulesLeft() : capsulesLeft().filter((c) => c.special)).sort((a, b2) => Math.hypot(a.g.position.x - pos.x, a.g.position.z - pos.z) - Math.hypot(b2.g.position.x - pos.x, b2.g.position.z - pos.z))[0] || null;
         // 송풍기 쓸 횟수가 남아 있으면 다 쓸 때까지 레이저로 도로 바꾸지 않음
         const fanBusy = autoDemo.includes('fan') && inv.includes('fan') && (ammo.fan ?? 0) > 0;
-        const needTool = !goal && floorItems.find((f) => !f.dropping && (f.k === 'laser' && !fanBusy && !inv.includes('laser')) || !f.dropping && (f.k === 'hammer' && !inv.includes('hammer') && env.cubes.some((c) => !c.broken))
+        // 스프링을 찾느라 송곳이 필요한 동안엔 레이저를 다시 집지 않음 (둘을 번갈아 집었다 놓으며 멈추지 않게)
+        const needTool = !goal && floorItems.find((f) => !f.dropping && (f.k === 'laser' && !fanBusy && !inv.includes('laser') && !(needCap && inv.includes('awl') && hiddenCaps().length)) || !f.dropping && (f.k === 'hammer' && !inv.includes('hammer') && env.cubes.some((c) => !c.broken))
           || (f.k === 'awl' && !inv.includes('awl') && needCap && hiddenCaps().length));
         const specialBusy = SPECIALS.some((k) => inv.includes(k) && (ammo[k] ?? 0) > 0 && !((specialWait[k] ?? 0) > t));
         const backTool = !goal && !specialBusy && floorItems.find((f) => f.back && !f.dropping);

@@ -202,35 +202,61 @@ export async function createCloset(kinds, main) {
   // ── 아이콘: 게임 속 모양 그대로 작게 찍음
   const icons = new Map();
   let iconKit = null;
-  function icon(name, turn, renderer, chara) {
-    if (icons.has(name)) return icons.get(name);
+  function kit() {
     if (!iconKit) {
       const N = 144, rt = new THREE.WebGLRenderTarget(N, N, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace;
       const scene = new THREE.Scene(), sun = new THREE.DirectionalLight('#fff3fb', 2.1); sun.position.set(2, 5, 4);
       scene.add(sun, new THREE.AmbientLight('#efe6fb', 1.25));
       iconKit = { N, rt, scene, cam: new THREE.PerspectiveCamera(22, 1, 0.01, 20) };
     }
-    const { N, rt, scene, cam } = iconKit;
+    return iconKit;
+  }
+  function icon(name, turn, renderer, chara) {
+    if (icons.has(name)) return icons.get(name);
+    const { scene, cam } = kit();
     const g = paint(tpl.getObjectByName(name).clone(true), chara);
     g.rotation.y = turn;
     scene.add(g); g.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
     const dist = Math.max(s.x, s.y) * 0.56 / Math.tan(THREE.MathUtils.degToRad(11)) + s.z / 2;
     cam.position.set(c.x, c.y + dist * 0.2, c.z + dist); cam.lookAt(c);
-    const prevRT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
+    const url = snap(scene, cam, renderer, chara);
+    scene.remove(g);
+    g.traverse((o) => { if (!o.isMesh) return; if (o.userData.isOutline) o.geometry.dispose(); else o.material.dispose(); });
+    icons.set(name, url);
+    return url;
+  }
+  // 배경 없이 작은 정사각형 그림으로 찍음
+  function snap(scene, cam, renderer, chara) {
+    const { N, rt } = iconKit, prevRT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
     chara.withResolution(N * 1.6, N * 1.6, () => {
       renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
     });
     const px = new Uint8Array(N * N * 4); renderer.readRenderTargetPixels(rt, 0, 0, N, N, px);
     renderer.setRenderTarget(prevRT); renderer.setClearColor(prevC, prevA);
-    scene.remove(g);
-    g.traverse((o) => { if (!o.isMesh) return; if (o.userData.isOutline) o.geometry.dispose(); else o.material.dispose(); });
     const cv = document.createElement('canvas'); cv.width = cv.height = N;
     const x = cv.getContext('2d'), im = x.createImageData(N, N);
     for (let y = 0; y < N; y++) im.data.set(px.subarray((N - 1 - y) * N * 4, (N - y) * N * 4), y * N * 4);
     x.putImageData(im, 0, 0);
-    const url = cv.toDataURL('image/png');
-    icons.set(name, url);
+    return cv.toDataURL('image/png');
+  }
+  /** 지금 차림 그대로의 얼굴 그림. 머리만 찍고, 어떤 자세로 있어도 늘 앞에서 눈을 뜬 모습 */
+  function face(renderer, chara) {
+    const { cam } = kit(), { root, joints: { head } } = chara, scene = new THREE.Scene();
+    const eyes = ['eye_L', 'eye_R', 'eye_hi_L', 'eye_hi_R'].map((n) => root.getObjectByName(n)).filter(Boolean), open = eyes.map((e) => e.scale.y);
+    const parent = root.parent, shown = root.visible, up = cam.up.clone(), at = (x, y, z) => head.localToWorld(new THREE.Vector3(x, y, z));
+    eyes.forEach((e) => { e.scale.y = 1; });
+    scene.add(root); root.visible = true; root.updateMatrixWorld(true);
+    const sun = new THREE.DirectionalLight('#fff3fb', 2.1), sky = new THREE.AmbientLight('#efe6fb', 1.25);
+    sun.position.copy(at(2, 5, 4)); sun.target.position.copy(at(0, 0, 0)); scene.add(sun, sun.target, sky);
+    for (const o of [sun, sky]) o.layers.enable(1);
+    head.traverse((o) => o.layers.enable(1)); cam.layers.set(1);
+    cam.up.copy(at(0, 1, 0)).sub(at(0, 0, 0)).normalize(); cam.position.copy(at(0, 0.36, 2.6)); cam.lookAt(at(0, 0.32, 0));
+    const url = snap(scene, cam, renderer, chara);
+    cam.layers.set(0); cam.up.copy(up); head.traverse((o) => o.layers.disable(1));
+    eyes.forEach((e, i) => { e.scale.y = open[i]; }); root.visible = shown;
+    if (parent) parent.add(root); else root.removeFromParent();
+    root.updateMatrixWorld(true);
     return url;
   }
   /** 아이템 그림 요소 (색은 동그란 물감) */
@@ -261,6 +287,7 @@ export async function createCloset(kinds, main) {
       bags.wear(id); changed(); },
     tryBag(id) { if (trying === id) return; trying = id; dolls.forEach(dress); },
     bagPicture,
+    face,
     /** 고른 캐릭터의 옷장으로 바꿈 */
     use(kind) { save = saves[kind]; bags.use(kind); hero.use(kind); listeners.forEach((f) => f()); },
     /** 이 캐릭터가 모은 것을 모두 처음 상태로 (되돌릴 수 없음). 저장만 비우므로 바로 뒤에 화면을 새로 열어야 함.

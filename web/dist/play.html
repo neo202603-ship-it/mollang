@@ -49,7 +49,7 @@
   .hud { position: fixed; right: calc(var(--er) + var(--btn) + 10px); top: var(--under); padding: 12px 14px; width: min(290px, calc(100vw - 110px)); z-index: 3;
     max-height: calc(100vh - var(--under) - var(--above)); max-height: calc(100dvh - var(--under) - var(--above)); box-sizing: border-box; overflow-y: auto; touch-action: pan-y;
     background: #2a2347d9; border: 2px solid #c9b8ff; border-radius: 14px; box-shadow: 4px 4px 0 #0e0b1c; }
-  @media (max-width: 560px) { .hud { top: calc(var(--under) + 109px); max-height: calc(100vh - var(--under) - 109px - var(--above)); max-height: calc(100dvh - var(--under) - 109px - var(--above)); } } /* 게이지는 늘 보이게 그 아래로 */
+  @media (max-width: 560px) { .hud { top: calc(var(--under) + 135px); max-height: calc(100vh - var(--under) - 135px - var(--above)); max-height: calc(100dvh - var(--under) - 135px - var(--above)); } } /* 게이지는 늘 보이게 그 아래로 */
   h1 { font-size: 17px; margin: 0 0 6px; }
   .keys { font-size: 12.5px; line-height: 1.7; opacity: .55; transition: opacity .4s; }
   body.can-play .keys { opacity: 1; }
@@ -138,7 +138,7 @@
   @keyframes manalow { 25%, 75% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
   /* 게이지 아래부터 도구 위까지. 자리가 모자라면 옆 줄로 넘어감 */
   #spells { position: fixed; left: var(--el); bottom: var(--low); z-index: 1; display: flex; flex-flow: column-reverse wrap; align-content: flex-start; gap: 8px; pointer-events: none;
-    max-height: calc(100vh - var(--low) - var(--under) - 113px); max-height: calc(100dvh - var(--low) - var(--under) - 113px); }
+    max-height: calc(100vh - var(--low) - var(--under) - 139px); max-height: calc(100dvh - var(--low) - var(--under) - 139px); }
   #spells .item { pointer-events: auto; }
   #spells .lv { width: var(--tool); box-sizing: border-box; padding: 3px 0; border-radius: 9px; background: #2a2347d9; border: 2px solid #ffd84d; color: #ffe9a3; font-size: 11.5px; font-weight: 900; line-height: 1; text-align: center; }
   #spells .lv.up { animation: lvup 1.4s cubic-bezier(.3,1.8,.5,1); }
@@ -166,13 +166,16 @@
   #gauges .hit { animation: manalow .4s; } #gauges .hit i { animation: gaugehit .4s; } @keyframes gaugehit { 30% { box-shadow: 0 0 0 2px #fff; } }
   /* 캐릭터 레벨: 경험치 막대. 얻으면 반짝, 레벨이 오르면 줄 전체가 커졌다 돌아옴 */
   #gauges .lvl { --c: #c79bff; color: #ffe9a3; transform-origin: 0 50%; } #gauges .lvl.got i { animation: gaugehit .4s; }
+  /* 주인공 얼굴 옆에 레벨과 경험치 막대를 위아래로 */
+  #gauges .face { flex: none; width: 38px; height: 38px; box-sizing: border-box; border: 2px solid #ffd59e; border-radius: 50%; background: #6a5cae; object-fit: cover; }
+  #gauges .lvl p { flex: 1; margin: 0; display: grid; gap: 6px; } #gauges .lvl span { width: auto; font-size: 13px; } #gauges .lvl i { width: 100%; }
   #gauges .lvl.up { animation: herolv 1.6s cubic-bezier(.3,1.8,.5,1); } @keyframes herolv { 0%, 100% { transform: none; } 20%, 65% { transform: scale(1.1); color: #fff; text-shadow: 0 0 8px #ffd83d; } }
   @media (prefers-reduced-motion: reduce) { #gauges .lvl.got i, #gauges .lvl.up { animation: none; } }
   #gauges.surge { border-color: #fff3c4; animation: glow 1.2s ease-out; } #gauges.surge > :not(.up) { opacity: .4; } #gauges .boost i { box-shadow: 0 0 6px 1px var(--c); } #gauges.surge .up b { transition: none; background: linear-gradient(100deg, var(--c) 35%, #fff 50%, var(--c) 65%) 0 0 / 250% 100%; animation: sheen .6s linear infinite; }
   @keyframes glow { 0%, 100% { box-shadow: 3px 3px 0 #0e0b1c, 0 0 0 0 #ffe99a00; } 45% { box-shadow: 3px 3px 0 #0e0b1c, 0 0 22px 7px #ffe99acc; } }
   @keyframes sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
   @media (prefers-reduced-motion: reduce) { #gauges.surge, #gauges.surge .up b, #gauges .hit, #gauges .hit i { animation: none; } }
-  @media (max-height: 460px) { #gauges { padding: 4px 8px 4px 6px; gap: 3px; } }
+  @media (max-height: 460px) { #gauges { padding: 4px 8px 4px 6px; gap: 3px; } #gauges .face { width: 32px; height: 32px; } #gauges .lvl p { gap: 4px; } }
   #gauges .armored i { height: 14px; box-shadow: 0 0 0 1.5px #ffcf4d; }
   #items .item.good { background: #5a3a16e6; border-color: #ffcf4d; } #items .item.good.on { background: #ffd59e; border-color: #fff; }
   #closetq { margin: 0; width: var(--tool); height: var(--tool); box-sizing: border-box; padding: 0; display: grid; place-items: center; align-content: center; gap: 2px; font-size: 10.5px; font-weight: 700; line-height: 1.1;
@@ -316,7 +319,7 @@
 </button>
 </div>
 <!-- 왼쪽: 주인공의 힘 (게이지와 마법) -->
-<div id="gauges" role="img" aria-label="레벨, 체력, 공격력, 방어력, 마나"><div class="lvl"><span>레벨 1</span><i><b></b></i></div><div class="hp"><span>체력</span><i><b></b></i></div><div class="atk"><span>공격력</span><i><b></b></i></div><div class="def"><span>방어력</span><i><b></b></i></div><div class="mp"><span>마나</span><i><b></b></i></div></div>
+<div id="gauges" role="img" aria-label="레벨, 체력, 공격력, 방어력, 마나"><div class="lvl"><img class="face" alt="" draggable="false" /><p><span>레벨 1</span><i><b></b></i></p></div><div class="hp"><span>체력</span><i><b></b></i></div><div class="atk"><span>공격력</span><i><b></b></i></div><div class="def"><span>방어력</span><i><b></b></i></div><div class="mp"><span>마나</span><i><b></b></i></div></div>
 <div id="spells" aria-label="모은 마법"></div>
 <div id="spellnote" role="status"></div>
 <!-- 오른쪽: 설정과 화면 조작 -->
@@ -431,6 +434,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223zzm"></script>
+<script src="play.js?v=20261223zzn"></script>
 </body>
 </html>

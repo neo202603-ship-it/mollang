@@ -2949,6 +2949,13 @@ async function start() {
   // ── 캐릭터 레벨 (hero-level.js): 경험치는 바로 저장되고, 레벨 업 축하는 다른 연출이 끝난 뒤에 함
   const lvEl = gaugesEl.querySelector('.lvl'), LVUP_T = 2.4;
   let shownHero = closet.hero.now().level, lvFx = null; // shownHero: 축하까지 마친 레벨, lvFx: 축하하는 중 { pillar, text, t, spark, low }. low: 위에 선물 카드가 있으면 글자를 발아래에
+  // 레벨 옆의 주인공 얼굴: 꾸미기를 바꾸면 얼굴 그림도 새로 찍음
+  const faceEl = lvEl.querySelector('.face'); let faceWear = null;
+  function drawFace() {
+    const wear = JSON.stringify(closet.save.wear); if (wear === faceWear) return;
+    faceWear = wear; faceEl.src = closet.face(renderer, chara);
+  }
+  closet.onChange(drawFace); drawFace();
   function drawXp() {
     const h = closet.hero.now(), full = h.level > shownHero; // 축하를 기다리는 동안에는 가득 찬 채로
     lvEl.querySelector('span').textContent = `레벨 ${shownHero}`; lvEl.querySelector('b').style.width = `${full ? 100 : h.have / h.need * 100}%`;

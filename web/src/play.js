@@ -4392,20 +4392,23 @@ async function start() {
     if (changed) showMana(true);
   }
   const manaEl = document.querySelector('#gauges .mp'); // 체력 막대들과 함께 늘 보임 (마법 조각이 없어도)
+  const lit = {}; // 마법마다 버튼이 켜진 때 (0: 꺼짐). 켜지는 순간 한 번 크게 반짝이고 소리가 남
   function showMana(force) {
     const v = Math.floor(mana); if (v === manaShown && !force) return;
     manaShown = v; manaEl.querySelector('b').style.width = v + '%';
+    let chime = false;
     for (const b of spellsEl ? spellsEl.children : []) {
       if (!b.dataset.k) continue;
-      const k = b.dataset.k, wait = coolLeft(k), was = b.classList.contains('empty'), low = !magicOk(k);
+      const k = b.dataset.k, wait = coolLeft(k), low = !magicOk(k);
       let cd = b.querySelector('.cd'); if (!wait) cd?.remove(); else { if (!cd) { cd = document.createElement('span'); cd.className = 'cd'; b.append(cd); } cd.textContent = wait; }
       b.classList.toggle('cooling', wait > 0); b.setAttribute('aria-label', wait ? `${ITEMS[k].name}, ${wait}초 뒤에 쓸 수 있어요` : `${ITEMS[k].name} 쓰기`);
       b.classList.toggle('empty', low); b.style.setProperty('--need', `${Math.round(100 * Math.max(1 - mana / MANA.max, (cool[k] || 0) / COOL))}%`); // 덜 찬 만큼 위에서부터 어둡게
-      if (was && !low && b.dataset.seen) { b.classList.remove('charged'); void b.offsetWidth; b.classList.add('charged'); }
-      b.dataset.seen = 1;
+      if (low) lit[k] = 0; else if (!lit[k]) { chime ||= lit[k] === 0; lit[k] = lit[k] === 0 ? performance.now() : 1; } // 처음부터 켜져 있던 것은 조용히
+      if (low) b.classList.remove('ready'); else if (!b.classList.contains('ready')) { b.style.setProperty('--at', `${(lit[k] - performance.now()) / 1000}s`); b.classList.add('ready'); }
     }
+    if (chime) sfx.magic(0.7);
   }
-  function lowMana(k) {
+  function lowMana(k) { // 아직 못 쓰는 까닭
     if (coolLeft(k)) { spellNote(k, `${coolLeft(k)}초 뒤에 다시 쓸 수 있어요`); chara.poke(0.3); return; }
     manaEl.classList.remove('shake'); void manaEl.offsetWidth; manaEl.classList.add('shake');
     const s = Math.ceil((MANA.max - mana) / manaRate());

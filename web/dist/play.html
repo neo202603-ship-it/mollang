@@ -124,16 +124,22 @@
   #stage { color: #ffd59e; border-color: #ffd59e; font-size: 13px; font-weight: 800; } #stage b { font-size: 20px; font-weight: 900; }
   @media (max-width: 560px) { #stage { font-size: 11.5px; gap: 1px; } #stage b { font-size: 17px; } }
   :is(#items, #spells) .item.on { background: #ffd59e; color: #2a2347; border-color: #fff; }
-  #spells .item::after { content: ''; position: absolute; inset: 0 0 auto; height: var(--need, 0%); background: #0e0b1cb0; pointer-events: none; }
+  #spells .item::after { content: ''; position: absolute; inset: 0 0 auto; height: var(--need, 0%); background: #0e0b1c70; pointer-events: none; }
   #spells .item { overflow: hidden; }
   #spells .item .cd { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; color: #fff; font-size: 19px; font-weight: 900; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #0e0b1c, 0 0 3px #0e0b1c, 0 2px 0 #0e0b1c; pointer-events: none; }
   #spellnote { position: fixed; z-index: 3; transform: translateY(-50%) scale(.8); transform-origin: 0 50%; max-width: 220px; padding: 7px 12px; border-radius: 12px; background: #fff8ea; border: 2px solid #3a2a4a; color: #3a2a4a; font-size: 14px; font-weight: 800; line-height: 1.25; word-break: keep-all; opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s; }
   #spellnote::before { content: ''; position: absolute; left: -7px; top: 50%; width: 10px; height: 10px; background: inherit; border: solid #3a2a4a; border-width: 0 0 2px 2px; transform: translateY(-50%) rotate(45deg); }
   #spellnote.on { opacity: 1; transform: translateY(-50%); }
   #spells .item.cooling :is(.ic, .ic3d, .nm) { opacity: .35; }
-  #spells .item.empty { border-color: #a99bd0; }
-  #spells .item.charged { animation: charged .5s cubic-bezier(.3,1.8,.5,1); }
-  @keyframes charged { 40% { transform: scale(1.18); box-shadow: 0 0 0 6px #59b7ff88; } }
+  /* 마법 버튼: 마나가 차는 동안(또는 90초 쉬는 동안)에는 흐리고, 쓸 수 있게 되는 순간 커지며 빛 고리가 퍼지고, 쓸 때까지 은은하게 빛남. --at: 켜진 뒤 지난 시간(버튼이 새로 그려져도 이어지게) */
+  #spells .item.empty { border-color: #7d719f; background: #2a2347d0; box-shadow: none; }
+  #spells .item.empty :is(.ic, .ic3d) { filter: grayscale(.85); opacity: .4; } #spells .item.empty .nm { opacity: .55; }
+  #spells .item.ready { border-color: #ffe45c; background: #7a45e0; color: #fff; animation: charged 1.2s cubic-bezier(.2,.8,.3,1) var(--at, 0s), readyglow 1.8s ease-in-out calc(1.2s + var(--at, 0s)) infinite; }
+  #spells .item.ready::before { content: ''; position: absolute; inset: -20%; z-index: 1; pointer-events: none; opacity: 0; background: linear-gradient(115deg, #fff0 35%, #fff 50%, #fff0 65%); animation: readyshine 1.1s ease-out var(--at, 0s); }
+  @keyframes charged { 0% { transform: scale(.85); background: #fff; box-shadow: 0 0 0 0 #ffe45c; } 25% { transform: scale(1.38); background: #ffd84d; box-shadow: 0 0 0 5px #fff, 0 0 26px 14px #ffe45c; } 50% { transform: scale(1.12); box-shadow: 0 0 0 16px #ffe45c66, 0 0 22px 10px #ffe45caa; } 70% { transform: scale(1.22); box-shadow: 0 0 0 4px #fff, 0 0 20px 9px #ffe45c; } 100% { transform: none; box-shadow: 0 0 0 24px #ffe45c00, 0 0 8px 2px #ffe45c99; } }
+  @keyframes readyglow { 0%, 100% { box-shadow: 0 0 8px 2px #ffe45c99; } 50% { box-shadow: 0 0 0 2px #ffe45c, 0 0 18px 7px #ffe45ccc; } }
+  @keyframes readyshine { 0% { transform: translateX(-90%); opacity: 1; } 45% { transform: translateX(90%); opacity: 1; } 46% { transform: translateX(-90%); } 90% { transform: translateX(90%); opacity: 1; } 100% { transform: translateX(90%); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { #spells .item.ready { animation: none; box-shadow: 0 0 0 2px #ffe45c, 0 0 14px 5px #ffe45ccc; } #spells .item.ready::before { animation: none; } }
   #gauges .mp.shake { animation: manalow .4s; }
   @keyframes manalow { 25%, 75% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
   /* 게이지 아래부터 도구 위까지. 자리가 모자라면 옆 줄로 넘어감 */
@@ -379,7 +385,7 @@
     <span style="color:#4aa8ff">●</span> 물 (체력, 방어력): 물결이 빈 공을 밀어내요<br />
     <span style="color:#7f84ff">●</span> 바람 (체력, 방어력): 빈 공이 휘몰아쳐 날아가요<br />
     <span style="color:#c07aff">●</span> 달빛 (공격력, 방어력): 빈 공이 두둥실 떠올라요<br />
-    왼쪽 동그란 마법 버튼: 한 번 누르면 주인공 둘레에 바로 마법이 걸려요. 꾹 누르면 닿는 범위가 보여요. 마나가 가득 차야 쓸 수 있고, 쓰면 다시 처음부터 차요. 마나는 시간이 지나면 차고(1분에 가득), 마나 음료를 마시면 바로 가득 차요. 한 번 쓴 마법은 90초 동안 쉬어요<br />
+    왼쪽 동그란 마법 버튼: 한 번 누르면 주인공 둘레에 바로 마법이 걸려요. 꾹 누르면 닿는 범위가 보여요. 마나가 가득 차야 쓸 수 있고(차는 동안은 흐리고, 쓸 수 있게 되면 반짝이며 켜져요), 쓰면 다시 처음부터 차요. 마나는 시간이 지나면 차고(1분에 가득), 마나 음료를 마시면 바로 가득 차요. 한 번 쓴 마법은 90초 동안 쉬어요<br />
     마법서 조각은 4, 7, 10단계부터 하나씩 나오고, 마법 레벨은 두 단계마다 하나씩 올라요(19단계에서 만렙). 마법은 주인공 둘레에 걸리고, 레벨과 체력이 높을수록 넓게(만렙에 체력 100%면 공간 전체), 레벨과 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
@@ -436,6 +442,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261224d"></script>
+<script src="play.js?v=20261224e"></script>
 </body>
 </html>

@@ -113,7 +113,7 @@ export function createPests(X) {
     const rr = Math.hypot(m.position.x, m.position.z), max = floorR - 0.4; if (rr > max) { m.position.x *= max / rr; m.position.z *= max / rr; }
     if (!o.M && hunting && o.lash <= 0 && d < 1.05 && u.base < 1.6 && turn()) {
       o.M = mark('jelly', m.position.x, m.position.z, '#ff5fae'); sfx.crackle(0.4);
-      once('jelly', '해파리가 촉수를 휘둘러요. 분홍 동그라미 밖으로 나가요'); X.say(pick(['해파리가 화났나 봐!', '촉수가 꿈틀거려…!']));
+      once('jelly', '촉수가 와요. 분홍 동그라미에서 비켜요'); X.say(pick(['해파리가 화났나 봐!', '촉수가 꿈틀거려…!']));
     }
     let tilt = 0, long = 1;
     if (o.M) {
@@ -151,7 +151,7 @@ export function createPests(X) {
     o.spin += Math.hypot(p.x - x0, p.z - z0) / o.r; o.mesh.rotation.set(0.12 * Math.sin(o.spin * 2), 0.35 * Math.sin(o.dir), (o.daze > 0 ? 0.35 : 0.22) * Math.sin(o.daze > 0 ? o.daze * 14 : o.spin * 2));
     const d = dist(p), min = o.r + 0.3;
     if (d < min && X.pos.y < 0.35 && X.hopY() < 0.5 && o.daze <= 0) {
-      if (hit('bur', p, pick(['앗, 따가워!', '아얏! 가시다!', '따끔! 밤송이잖아…']))) once('bur', '밤송이는 톡 눌러 깨거나 차 낼 수 있어요');
+      if (hit('bur', p, pick(['앗, 따가워!', '아얏! 가시다!', '따끔! 밤송이잖아…']))) once('bur', '밤송이는 톡 눌러 깰 수 있어요');
       const nx = (p.x - X.pos.x) / (d || 1), nz = (p.z - X.pos.z) / (d || 1); o.vx = nx * 1.5; o.vz = nz * 1.5; o.vy = 1.6; o.dir = Math.atan2(nx, nz); o.turn = 3;
     }
     return true;
@@ -177,7 +177,7 @@ export function createPests(X) {
       const tx = X.pos.x + (mad ? 0 : o.side * 5 + Math.sin(t * 0.3) * 1.5), tz = X.pos.z - (mad ? 0.35 : 2.2), dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz), v = Math.min(d * 1.5, mad ? 0.75 : 0.6) * dt;
       if (d > 0.02) { p.x += dx / d * v; p.z += dz / d * v; }
       if (mad && d < 0.7 && X.free()) o.near += dt; 
-      if (o.near > 1.2 && turn()) { o.near = 0; o.M = mark('storm', X.pos.x, X.pos.z, '#ffd23d'); sfx.crackle(0.6); once('storm', '먹구름이 번개를 쳐요. 노란 동그라미에서 비켜요'); X.say(pick(['우르릉…? 머리 위다!', '먹구름이 또 심술이야!'])); }
+      if (o.near > 1.2 && turn()) { o.near = 0; o.M = mark('storm', X.pos.x, X.pos.z, '#ffd23d'); sfx.crackle(0.6); once('storm', '번개가 쳐요. 노란 동그라미에서 비켜요'); X.say(pick(['우르릉…? 머리 위다!', '먹구름이 또 심술이야!'])); }
     }
     p.y = 2.95 + Math.sin(t * 1.6 + o.side) * 0.07; o.m.scale.setScalar(0.85 * (1 + 0.14 * k));
     o.mat.color.copy(o.dark).lerp(_white, mad ? 0 : THREE.MathUtils.clamp(o.rest / 6, 0, 0.55)); if (k) o.mat.color.lerp(_yellow, 0.35 * (0.5 + 0.5 * Math.sin(t * 40)) * k);
@@ -199,7 +199,7 @@ export function createPests(X) {
     }
     for (const o of [...list]) if (!STEP[o.kind](o, dt, t)) list.splice(list.indexOf(o), 1);
     // 선인장: 스치기만 해도 따끔
-    if (safe <= 0 && X.pos.y < 0.5) for (const m of env.floaters) if (m.userData.kind === 'cactus' && !m.userData.mag && dist(m.position) < X.propR(m) + 0.34) { if (hit('cactus', m.position, pick(['따끔! 선인장이다!', '아야, 가시에 찔렸어!']))) once('cactus', '선인장에 닿으면 따끔해요. 돌아서 가요'); break; }
+    if (safe <= 0 && X.pos.y < 0.5) for (const m of env.floaters) if (m.userData.kind === 'cactus' && !m.userData.mag && dist(m.position) < X.propR(m) + 0.34) { if (hit('cactus', m.position, pick(['따끔! 선인장이다!', '아야, 가시에 찔렸어!']))) once('cactus', '선인장은 돌아서 가요'); break; }
   }
   // 도구로 때림 (x, z 둘레 r). 맞은 것이 있으면 true. dmg가 0이면 발로 뻥
   function strike(x, z, r, dmg) {

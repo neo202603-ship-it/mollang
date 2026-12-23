@@ -1212,7 +1212,7 @@ async function start() {
   window.addEventListener('blur', () => keys.clear());
   document.querySelector('#stepped').addEventListener('change', (e) => (chara.state.stepped = e.target.checked));
   document.querySelector('#again').addEventListener('click', (e) => { e.currentTarget.blur(); drop(); });
-  document.querySelector('#restart').addEventListener('click', (e) => { e.currentTarget.blur(); level = 0; setLives(LIVES); drop(); });
+  document.querySelector('#restart').addEventListener('click', (e) => { e.currentTarget.blur(); level = 0; setLives(LIVES); forgetVitals(); drop(); });
 
   // ── 연출 상태
   const pos = new THREE.Vector3();
@@ -1286,7 +1286,7 @@ async function start() {
   function startTimeUp() {
     dropHeld(); goal = null; sitT = null; standUp(); kbX = kbZ = 0; awlSpree = 0; scare = null; ex.press = 0;
     if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
-    phase = 'timeUp'; pt = 0; ticking = false; exMark.visible = qMark.visible = false; chara.setState('idle');
+    forgetVitals(); phase = 'timeUp'; pt = 0; ticking = false; exMark.visible = qMark.visible = false; chara.setState('idle');
     setLives(lives - 1);
     if (!lives) localStorage.setItem(SAVE_KEY, '0');
     livesEl.classList.remove('lose'); void livesEl.offsetWidth; livesEl.classList.add('lose');
@@ -1915,13 +1915,29 @@ async function start() {
     for (const line of rest) { const d = document.createElement('div'); d.className = 'sub'; d.textContent = line; bannerEl.appendChild(d); }
     bannerEl.classList.remove('show'); void bannerEl.offsetWidth; bannerEl.classList.add('show');
   }
-  function startLevel() {
+  // ── 단계가 바뀌어도 이어지는 몸 상태 (Neo): 체력, 방어력, 공격력(기운으로 오른 효과까지), 마나를 그대로 가지고 다음 단계로 감.
+  // 단계에 들어설 때의 상태를 저장해 두어서, 창을 닫았다 열거나 "다시"를 눌러도 그 상태로 그 단계를 시작함.
+  // 1단계를 새로 시작할 때와 라이프를 잃고 다시 할 때만 처음 값(체력 50%, 방어력 가득, 마나 0). 저장된 단계가 지금 단계와 다르면 처음 값
+  const VITALS_KEY = 'mollang-vitals';
+  function saveVitals() { localStorage.setItem(VITALS_KEY, JSON.stringify({ level, energy, guard, mana, down, atk: [boost.atk, boostHold.atk], def: [boost.def, boostHold.def] })); }
+  function forgetVitals() { localStorage.removeItem(VITALS_KEY); }
+  function loadVitals() {
+    let v = null; try { v = JSON.parse(localStorage.getItem(VITALS_KEY)); } catch { /* 망가진 저장은 버림 */ }
+    if (!v || v.level !== level) v = {};
+    const num = (x, max, or) => (Number.isFinite(x) ? THREE.MathUtils.clamp(x, 0, max) : or);
+    energy = num(v.energy, 1, START_HP); guard = num(v.guard, 1, 1); mana = num(v.mana, MANA.max, 0); down = energy < 0.5 && (energy <= 0 || !!v.down);
+    for (const k of ['atk', 'def']) { boost[k] = num(v[k]?.[0], 1, 0); boostHold[k] = num(v[k]?.[1], BOOST_HOLD, 0); }
+  }
+  // carry: 앞 단계를 깨고 문으로 들어옴 → 지금 상태 그대로
+  function startLevel(carry = false) {
+    if (carry && surge) fillSurge(1); // 차오르던 게이지는 끝까지 채우고 넘어감
+    endSurge();
     stage = stageFor(level);
     pests.clear(); const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
     const shopOpens = closet.bags.reach(level + 1) && level + 1 === GOODS_LEVEL; drawPurse(); goods.clear();
     if (!closet.bags.guarded(level)) closet.bags.setGuard(-1); // 방패는 쓴 단계에서만
-    handCount = 0; gift = null; energy = START_HP; guard = 1; guardWait = 0; guardSay = false; down = false; clearBoost(); clearBack(); drawStars();
+    handCount = 0; gift = null; guardWait = 0; guardSay = false; clearBack(); drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     timeLeft = LIMIT; ticking = false; clockLook = 0;
     const r = rng(level * 31 + 5);
@@ -1943,7 +1959,7 @@ async function start() {
     inv = MAGIC.filter((k) => closet.knows(k)); ammo = {}; // 모은 마법은 다음 공간에서도 그대로
     if (cans) { inv.push('drink'); ammo.drink = cans; }
     hornUses = 0; floorItems = []; renderItems();
-    clearMagic(); mana = 0; manaOn = false; showMana(true); // 마나는 단계마다 0부터
+    clearMagic(); if (!carry) loadVitals(); saveVitals(); manaOn = false; showMana(true); // 몸 상태는 앞 단계에서 이어짐
     nature.clear(); { const bg = scene.background; nature.setLight(!!bg && bg.r * 0.3 + bg.g * 0.59 + bg.b * 0.11 > 0.55); }
     placeCubes(r);
     placeCapsules(r);
@@ -2695,7 +2711,7 @@ async function start() {
     stretchT = null; napped = false; standUp(); return true;
   }
   let down = false; // 체력이 바닥나 누워 쉬어야 하는지
-  const START_HP = 0.5; // 단계를 시작할 때의 체력 (Neo: 50%부터). 방어력은 가득
+  const START_HP = 0.5; // 1단계를 새로 시작하거나 라이프를 잃고 다시 할 때의 체력 (Neo: 50%부터). 방어력은 가득. 단계를 깨고 넘어갈 때는 그대로 이어짐
   let energy = START_HP; // 0~1 (꾸미기를 바꿔 입어도 비율은 그대로)
   const lifeBar = (() => {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
@@ -2784,7 +2800,6 @@ async function start() {
   const surgeAt = (i) => ease(THREE.MathUtils.clamp((surge.t - i * 0.18) / (SURGE_T - 0.36), 0, 1));
   function startSurge(e, delay) { if (surge) fillSurge(1); endSurge(); surge = { e, t: -delay, from: null }; }
   function endSurge() { surge = null; gaugesEl.classList.remove('surge'); manaEl.classList.remove('up'); for (const k in gaugeEl) gaugeEl[k].classList.remove('up'); }
-  function clearBoost() { endSurge(); boost.atk = boost.def = boostHold.atk = boostHold.def = 0; }
   function fillSurge(done) {
     const from = surge.from ?? { hp: energy, atk: boost.atk, def: boost.def, guard, mana }, at = (i) => done || surgeAt(i);
     surge.e.fill.forEach((k, i) => {
@@ -2795,7 +2810,8 @@ async function start() {
   }
   function updateSurge(dt) {
     // 기운 연출을 보는 동안에는 줄지 않음
-    if (!surge && !['spill', 'energy', 'drop'].includes(phase)) for (const k in boost) { if (boostHold[k] > 0) boostHold[k] -= dt; else boost[k] = Math.max(0, boost[k] - dt / BOOST_FADE); }
+    // 문으로 들어가 다음 단계에 떨어지는 동안에도 줄지 않아서, 오른 효과가 그대로 이어짐
+    if (!surge && ticking && !doorOpening && !['spill', 'energy', 'drop', 'doorScene'].includes(phase)) for (const k in boost) { if (boostHold[k] > 0) boostHold[k] -= dt; else boost[k] = Math.max(0, boost[k] - dt / BOOST_FADE); }
     if (!surge) return;
     surge.t += dt;
     if (surge.t < 0) return;
@@ -4127,7 +4143,7 @@ async function start() {
   const MAGIC_INK = { lift: '#3f9cff', squash: '#ff4fa3', gust: '#12b896' };
   const DROP_BREAK = { snowman: '눈사람이 와르르… 미안해!', crystal: '수정이 쨍그랑!', ico: '보석이 산산조각!', octa: '수정 조각이 쨍그랑!', candy: '사탕이 와작!', lolli: '막대사탕이 와작!', coral: '산호가 와르르…' };
   const DROP_BOUNCE = { torus: 0.62, cloud: 0.5, mushroom: 0.6, star: 0.55, jelly: 0.66, box: 0.35, sphere: 0.5 }; // 여기 없는 것(나무, 선인장, 피라미드…)은 쿵 하고 그대로
-  // 마나: 가득 차야 마법을 쓸 수 있고, 쓰면 다 소진됨. 단계를 시작할 때마다 0이고 30초에 가득 참 (Neo)
+  // 마나: 가득 차야 마법을 쓸 수 있고, 쓰면 다 소진됨. 30초에 가득 참. 처음 시작하거나 라이프를 잃으면 0부터, 다음 단계로 넘어갈 때는 그대로 이어짐 (Neo)
   const MANA = { max: 100, perSec: 100 / 30 };
   const CHANT_T = { lift: 1.35, squash: 1.35, gust: 1.9 }; // 준비 동작 시간
   let mana = 0, manaOn = false, manaShown = -1, chant = null;
@@ -5062,9 +5078,9 @@ async function start() {
   }
 
   // 하얘진 화면 뒤에서 공간을 새로 차리고 위에서 떨어짐
-  function fallIn() {
+  function fallIn(carry = false) {
     hopY = hopV = sprX = sprV = 0;
-    startLevel();
+    startLevel(carry);
     pos.set(0, 7.5, 0); vy = 0; yaw = 0.3;
     Object.assign(ex, { tilt: 0, lift: 0, headYaw: 0, headTilt: 0, eyes: 1, drape: 0 });
     chara.setState('fall');
@@ -5815,7 +5831,7 @@ async function start() {
       pos.addScaledVector(inward, dt * (springModel ? 1.3 : 0.8));
       if (pt > (springModel ? 1.9 : 1.5)) {
         level++;
-        fallIn();
+        fallIn(true);
       }
     } else if (phase === 'drop') {
       // 기운이 사라지면 뚝
@@ -6241,7 +6257,8 @@ async function start() {
   window.__dbg.open = (i) => startOpen(env.capsules[i]);
   window.__dbg.pt = () => pt;
   window.__dbg.stats = () => ({ ...heroStats(), energy, drag: dragSum, power: power() });
-  window.__dbg.heroOut = () => heroOut; window.__dbg.guard = (v) => { if (v != null) guard = v; return guard; }; window.__dbg.hurt = (n) => hurt(n); window.__dbg.edgeOut = edgeOut; window.__dbg.tire = tire; window.__dbg.gain = gain;
+  window.__dbg.heroOut = () => heroOut; window.__dbg.vitals = (v) => { if (v) { energy = v.energy ?? energy; guard = v.guard ?? guard; mana = v.mana ?? mana; for (const k in boost) if (v[k]) [boost[k], boostHold[k]] = v[k]; if (energy >= 0.5) down = false; else if (energy <= 0) down = true; showMana(true); } return { energy, guard, mana, down, atk: [boost.atk, boostHold.atk], def: [boost.def, boostHold.def] }; };
+  window.__dbg.guard = (v) => { if (v != null) guard = v; return guard; }; window.__dbg.hurt = (n) => hurt(n); window.__dbg.edgeOut = edgeOut; window.__dbg.tire = tire; window.__dbg.gain = gain;
   window.__dbg.back = () => (back ? { t: back.t, y: back.y, landed: back.landed } : null);
   window.__dbg.walk = (x, z) => { pos.x = x; pos.z = z; };
   window.__dbg.worn = () => worn;
@@ -6303,7 +6320,7 @@ async function start() {
   wipeDlg.querySelector('.no').addEventListener('click', () => wipeDlg.close());
   wipeYes.addEventListener('click', () => {
     wipeYes.disabled = true;
-    closet.wipe(); level = 0; localStorage.setItem(SAVE_KEY, '0'); setLives(LIVES);
+    closet.wipe(); level = 0; localStorage.setItem(SAVE_KEY, '0'); forgetVitals(); setLives(LIVES);
     localStorage.setItem('mollang-panel', '0'); // 새 게임을 설정 창이 가리지 않게
     location.reload();
   });

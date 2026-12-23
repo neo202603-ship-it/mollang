@@ -37,8 +37,11 @@ function makeGradientMap(levels) {
 function makePlushMaterial(color, gradientMap, uniforms, { fuzz = 1, grain = 1 } = {}) {
   const mat = new THREE.MeshToonMaterial({ color, gradientMap });
   mat.userData.plush = true;
+  // 꾸미기 색: 위쪽으로 갈수록 섞이는 두 번째 색과 반짝이는 별
+  const tint = (mat.userData.tint = { color: { value: new THREE.Color('#ffffff') }, k: { value: 0 }, stars: { value: 0 } });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFuzz = uniforms.fuzz;
+    shader.uniforms.uTint2 = tint.color; shader.uniforms.uTintK = tint.k; shader.uniforms.uStars = tint.stars;
     shader.uniforms.uFuzzK = { value: fuzz };
     shader.uniforms.uGrain = { value: grain };
     shader.vertexShader = shader.vertexShader
@@ -50,11 +53,18 @@ function makePlushMaterial(color, gradientMap, uniforms, { fuzz = 1, grain = 1 }
         `#include <common>
         varying vec3 vObjPos;
         uniform float uFuzz; uniform float uFuzzK; uniform float uGrain;
+        uniform vec3 uTint2; uniform float uTintK; uniform float uStars;
         float plushHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+        diffuseColor.rgb = mix(diffuseColor.rgb, uTint2, uTintK * smoothstep(-0.24, 0.26, vObjPos.y));
+        if (uStars > 0.0) {
+          vec3 cell = floor(vObjPos * 17.0), f = fract(vObjPos * 17.0) - 0.5;
+          float on = step(0.8, plushHash(cell)), size = 0.12 + 0.2 * plushHash(cell + 7.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.98, 0.85), uStars * on * (1.0 - smoothstep(size * 0.8, size, length(f))));
+        }
         float g = plushHash(floor(vObjPos * 220.0)) * 0.6 + plushHash(floor(vObjPos * 90.0)) * 0.4;
         diffuseColor.rgb *= 1.0 - uGrain * 0.045 * g;`,
       )
@@ -160,11 +170,12 @@ export function createPlushCharacter(model, options = {}) {
   const legs = [J('leg_L'), J('leg_R')];
   const eyes = ['eye_L', 'eye_R', 'eye_hi_L', 'eye_hi_R'].map(J);
   for (const j of [hips, head, arms.L, arms.R, ...legs]) j.userData.rest = j.quaternion.clone();
-  const TOP = doll.userData.keyring_top_z ?? 1.59;
+  let TOP = doll.userData.keyring_top_z ?? 1.59; // 모자를 쓰면 키링 고리가 올라가서 함께 커짐
 
   // 키링 체인을 마디(경첩)로 나눠 휘어질 수 있게 함: 링 → 체인3 → 고리
   doll.updateMatrixWorld(true);
   const keyring = J('keyring');
+  const keyringY = keyring.position.y, baseTop = TOP;
   const hinges = [];
   let parentHinge = keyring;
   let prevY = 0;
@@ -331,6 +342,27 @@ export function createPlushCharacter(model, options = {}) {
   }
   update(0);
 
+  // 꾸미기 색을 입는 재질: 마시멜로는 몸 전체, 몰랑이는 윗옷
+  const tintMats = [...cache.values()].filter((m) => m.name === 'Plush_marsh');
+  if (!tintMats.length) tintMats.push(...[...cache.values()].filter((m) => m.name === 'Plush_top'));
+  const tintBase = tintMats.map((m) => ({ color: m.color.clone(), glow: m.emissive.clone() }));
+  function setTint(t) {
+    tintMats.forEach((m, i) => {
+      m.color.copy(tintBase[i].color); m.emissive.copy(tintBase[i].glow);
+      const u = m.userData.tint;
+      u.k.value = t?.colors[1] ? 1 : 0; u.stars.value = t?.stars || 0;
+      if (!t) return;
+      m.color.set(t.colors[0]); m.emissive.multiply(m.color);
+      if (t.colors[1]) u.color.value.set(t.colors[1]);
+    });
+  }
+  function setKeyLift(v) { keyring.position.y = keyringY + v; TOP = baseTop + v; }
+  // 화면이 바뀔 때: 출렁임 없이 바로 그 자세로
+  function settle(name) {
+    state.name = name; hangBlend = name === 'hang' ? 1 : 0; lastFrame = -1;
+    for (const s of [sq, swX, swZ, headW]) s.x = s.v = 0;
+  }
+
   return {
     root,
     update,
@@ -340,7 +372,10 @@ export function createPlushCharacter(model, options = {}) {
     state,
     uniforms,
     pickables: () => meshes,
-    top: TOP,
+    get top() { return TOP; },
+    setTint, setKeyLift, settle,
+    gear: () => [], // 게임이 손에 든 도구 같은 덧붙인 물건을 돌려주는 함수로 바꿔 끼움
+    withResolution(w, h, draw) { const r = uniforms.resolution.value, x = r.x, y = r.y; r.set(w, h); draw(); r.set(x, y); },
     extra,
     shadow,
     addOutline: (mesh) => addOutline(mesh, lineMat),

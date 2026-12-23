@@ -7,10 +7,10 @@ import marshBytes from './marshmallow.glb';
 // 게임을 시작할 때 캐릭터를 고르는 화면. 고른 캐릭터의 인형(createPlushCharacter 결과)을 돌려줌
 
 export const CHARACTERS = [
+  { id: 'marshmallow', name: '마시멜로', bytes: marshBytes }, // 주인공 (처음에 골라져 있음)
   { id: 'mollang', name: '몰랑이', bytes: mollangBytes },
-  { id: 'marshmallow', name: '마시멜로', bytes: marshBytes },
 ];
-const SAVE_KEY = 'mollang-character';
+const SAVE_KEY = 'mollang-character-2'; // 주인공이 마시멜로로 바뀌면서 예전 기억은 쓰지 않음
 
 async function load({ bytes }) {
   const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
@@ -20,10 +20,14 @@ async function load({ bytes }) {
 function remember(id) { try { localStorage.setItem(SAVE_KEY, id); } catch (e) { /* 저장이 막힌 브라우저 */ } }
 function remembered() { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } }
 
-export async function selectCharacter(renderer, canvas) {
+export async function selectCharacter(renderer, canvas, closet) {
   // 주소에 ?char=marshmallow 처럼 적으면 고르는 화면 없이 바로 시작
   const direct = CHARACTERS.find((c) => c.id === new URLSearchParams(location.search).get('char'));
-  if (direct) return { ...direct, chara: await load(direct) };
+  if (direct) {
+    const chara = await load(direct);
+    closet.attach(chara, direct.id);
+    return { ...direct, chara };
+  }
 
   const screen = document.querySelector('#select');
   const buttons = [...screen.querySelectorAll('[data-char]')];
@@ -39,6 +43,7 @@ export async function selectCharacter(renderer, canvas) {
   const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
 
   const dolls = await Promise.all(CHARACTERS.map(load));
+  const outfits = dolls.map((chara, i) => closet.attach(chara, CHARACTERS[i].id)); // 모아 둔 꾸미기를 입은 모습으로
   const GAP = 0.56;
   const stands = dolls.map((chara, i) => {
     const g = new THREE.Group();
@@ -89,6 +94,7 @@ export async function selectCharacter(renderer, canvas) {
       d.setState(i === picked && time - pickedAt < 1.6 ? 'wave' : 'idle');
       d.update(time);
     });
+    closet.update(dt, time);
     renderer.render(scene, camera);
   });
 
@@ -106,6 +112,7 @@ export async function selectCharacter(renderer, canvas) {
   const chosen = CHARACTERS[picked], chara = dolls[picked];
   remember(chosen.id);
   scene.remove(...stands.map((s) => s.g));
+  outfits.forEach((o, i) => i !== picked && closet.detach(o));
   stands.forEach((s, i) => {
     s.g.remove(dolls[i].root);
     (i === picked ? s.disc : s.g).traverse((o) => o.isMesh && o.geometry.dispose());

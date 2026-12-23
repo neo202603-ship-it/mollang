@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { selectCharacter, closeSelect } from './select.js';
+import { createCloset, createClosetScreen, RARITY, SLOTS } from './closet.js';
 import jellyBytes from './jellyfish.glb';
 import propsBytes from './props.glb';
 import vortexBytes from './vortex.glb';
@@ -19,7 +20,8 @@ async function start() {
 
   const sfx = createSfx();
   window.addEventListener('pointerdown', () => sfx.unlock());
-  const { chara, name: charaName } = await selectCharacter(renderer, canvas);
+  const closet = await createCloset();
+  const { chara, name: charaName } = await selectCharacter(renderer, canvas, closet);
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2('#1f1a35', 0.085);
@@ -877,7 +879,7 @@ async function start() {
     if (['z', 'w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
     keys.add(k);
     sfx.unlock();
-    lastInput = clock;
+    lastInput = clock; byHand = true;
     if (k === ' ' && phase === 'play') { chara.poke(1); sfx.thud(0.5); }
     if (k === 'r') drop();
   });
@@ -1100,7 +1102,7 @@ async function start() {
     tapMark.position.set(g.kind === 'floor' ? g.x : x, 0.02, g.kind === 'floor' ? g.z : z);
     tapMarkT = 0;
     if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
-    lastInput = clock;
+    lastInput = clock; byHand = true;
     if (g.kind === 'floor') say('저기…?');
     else if (g.kind === 'ball') say('공이다!');
     else if (g.kind === 'prop') say('어? 저건…');
@@ -1138,6 +1140,76 @@ async function start() {
   let level = Number(localStorage.getItem(SAVE_KEY) || 0) || 0;
   let filled = [], spawned = 0, order = ENERGIES, doorOpening = false, openAt = -1;
   const holesEl = document.querySelector('#holes');
+  // ── 공간 선물: 기운 상자를 직접 깰수록 별이 늘고, 별이 많을수록 귀한 꾸미기가 나옴
+  let byHand = false; // 마지막으로 움직이게 한 것이 사람인지 (자동 진행이 켜지면 false)
+  let handCount = 0, gift = null, cardUntil = 0;
+  const giftBar = document.querySelector('#giftbar'), closetBtn = document.querySelector('#closetq'), giftCard = document.querySelector('#giftcard');
+  const giftStars = () => 1 + (handCount >= Math.ceil(stage.need / 2) ? 1 : 0) + (handCount >= Math.ceil(stage.need * 0.8) ? 1 : 0);
+  function drawStars() {
+    const n = giftStars();
+    [...giftBar.querySelectorAll('.star')].forEach((s, i) => s.classList.toggle('on', i < n));
+    giftBar.setAttribute('aria-label', `이 공간의 선물 별 ${n}개. 상자를 직접 깨면 늘어나요`);
+  }
+  function addHand() {
+    const before = giftStars(); handCount++; drawStars();
+    if (giftStars() > before) { giftBar.classList.remove('up'); void giftBar.offsetWidth; giftBar.classList.add('up'); sfx.part('key'); }
+  }
+  giftBar.addEventListener('click', (e) => { e.currentTarget.blur(); say(giftStars() < 3 ? '상자를 직접 깨면 선물 별이 늘어나!' : '별 3개! 귀한 선물이 나올 거야'); });
+  function giftBox() {
+    const g = new THREE.Group();
+    g.add(assets.prop('box', ['#ff8fb0', '#fff0c9', '#ffd84d'], () => 0));
+    // 모델 크기와 상관없이 몰랑이 머리만 하게, 바닥에 놓이게
+    const b = new THREE.Box3().setFromObject(g), s = b.getSize(new THREE.Vector3()), k = 0.5 / Math.max(s.x, s.y, s.z);
+    g.children[0].scale.multiplyScalar(k); g.children[0].position.y -= b.min.y * k;
+    return g;
+  }
+  // 문이 열리면 선물이 통통 튀어나와 몰랑이 앞에서 펑 열림. GIFT 는 문 장면이 시작된 뒤의 시각(초)
+  const GIFT = { out: 1.5, land: 2.4, open: 3.3, end: 5.4 };
+  function giftStep(dt) {
+    const dp = env.door.position;
+    if (!gift && pt > GIFT.out) {
+      const back = new THREE.Vector3(pos.x - dp.x, 0, pos.z - dp.z); if (back.length() < 0.5) back.set(0, 0, 1); back.normalize();
+      // 화면 쪽 앞에 내려앉아서 몰랑이가 화면을 보고 열게 함
+      const to = new THREE.Vector3(pos.x, 0, pos.z).addScaledVector(back, 0.85).add(new THREE.Vector3(back.z * 0.3, 0, -back.x * 0.3));
+      gift = { g: giftBox(), from: new THREE.Vector3(dp.x * 0.93, 0.5, dp.z * 0.93), to, back, item: closet.award(giftStars()), done: false };
+      env.group.add(gift.g); sfx.toss(); say('문에서 뭔가 나온다!');
+    }
+    if (!gift || gift.done) return;
+    if (pt < GIFT.land) {
+      const k = (pt - GIFT.out) / (GIFT.land - GIFT.out);
+      gift.g.position.lerpVectors(gift.from, gift.to, k).setY(gift.from.y * (1 - k) + Math.sin(k * Math.PI) * 1.9);
+      gift.g.rotation.y = k * 6.28;
+    } else if (pt < GIFT.open) {
+      if (pt - dt < GIFT.land) { sfx.thud(0.6); chara.poke(0.6); say('선물이다!'); }
+      const u = pt - GIFT.land, w = Math.sin(u * 26) * 0.12 * Math.min(1, u * 2);
+      gift.g.position.copy(gift.to).setY(Math.abs(Math.sin(u * 9)) * 0.16 * Math.exp(-u * 3)); gift.g.rotation.set(0, 0, w);
+      gift.g.scale.set(1 + Math.abs(w), 1 - Math.abs(w), 1 + Math.abs(w));
+    } else {
+      gift.done = true; gift.g.visible = false;
+      spawnConfetti(gift.to.x, gift.to.z); sfx.fill(4, 'star'); sfx.pop(0.3);
+      closet.refresh(); chara.poke(1.2); chara.setState('wave');
+      const it = gift.item;
+      say(!it ? '꾸미기를 전부 모았어!' : it.auto ? `${eul(it.name)} 입었다! 어때?` : `우와, ${it.name}!`);
+      showGiftCard(it);
+    }
+  }
+  function showGiftCard(it) {
+    const pic = giftCard.querySelector('.pic'), name = giftCard.querySelector('.name'), sub = giftCard.querySelector('.sub'), btn = giftCard.querySelector('.wear');
+    pic.replaceChildren(); giftCard.className = it ? `r${it.rare}` : '';
+    if (it) { pic.append(closet.picture(it.id, renderer, chara)); giftCard.dataset.id = it.id; } else pic.textContent = '🎉';
+    name.textContent = it ? it.name : '전부 모았어요!';
+    sub.textContent = it ? `${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · ${closet.save.owned.length}/${closet.list.length}` : '옷장에서 마음껏 골라 입어요';
+    btn.hidden = !it || closet.wearing(it.id);
+    bannerEl.classList.remove('show'); // 글자가 카드와 겹치지 않게
+    giftCard.hidden = false; cardUntil = performance.now() + 7000;
+  }
+  giftCard.querySelector('.wear').addEventListener('click', () => { closet.wear(giftCard.dataset.id); chara.poke(0.8); sfx.part('tummy'); giftCard.hidden = true; });
+  giftCard.querySelector('.go').addEventListener('click', () => { const id = giftCard.dataset.id; giftCard.hidden = true; closetScreen.show(clock, closet.list.find((it) => it.id === id)?.slot); });
+  const drawFresh = () => closetBtn.classList.toggle('fresh', closet.save.fresh.length > 0);
+  closet.onChange(drawFresh); drawFresh();
+  const closetScreen = createClosetScreen({ closet, chara, renderer, canvas, onClose: () => { lastInput = clock; keys.clear(); } });
+  closetBtn.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); endPress(); giftCard.hidden = true; closetScreen.show(clock); });
+
   const levelEl = document.querySelector('#level');
   const bannerEl = document.querySelector('#banner');
   const fadeEl = document.querySelector('#fade');
@@ -1353,7 +1425,7 @@ async function start() {
       sfx.part('key'); say('반짝 공 속에서 레이저 총이 툭 떨어졌다! 주워 보자');
       return;
     }
-    if (!c.empty) { startSpill(c); return; }
+    if (!c.empty) { if (byHand) addHand(); startSpill(c); return; }
     // 꽝! 기운은 없고 깜짝 장난감이 튀어나옴: 스프링 뱀 또는 종이 가루
     c.halo.visible = false; c.core.visible = false;
     const cx = c.g.position.x, cz = c.g.position.z;
@@ -1606,6 +1678,7 @@ async function start() {
     stage = stageFor(level);
     const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
+    handCount = 0; gift = null; drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     const r = rng(level * 31 + 5);
     // 기운 순서는 공간마다 다름. 번개 기운은 4단계부터 한 번 꼭 들어가고, 모자라면 색이 겹침
@@ -2391,6 +2464,7 @@ async function start() {
   const holderL = new THREE.Group();
   if (handL && handL.parent) { handL.parent.add(holderL); holderL.position.copy(handL.position); holderL.position.y -= 0.02; }
   holderL.rotation.x = Math.PI / 2;
+  chara.gear = () => [holderR, holderL, springModel, ...Object.values(worn)].filter(Boolean); // 옷장에서는 도구를 내려놓은 모습으로
   let restR = null, restL = null; // { k, m }: 쥐고만 있는 도구 (오른손은 든 도구가 없을 때만)
   function handModel(k) {
     const m = itemModel(k);
@@ -2530,7 +2604,7 @@ async function start() {
       b.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         // 구슬총을 든 채로 꾹 누르고 있으면 연사
-        if (k === 'gun' && equipped === 'gun' && phase === 'play') { sfx.unlock(); if (autoMode) { autoMode = false; document.body.classList.remove('auto'); } lastInput = clock; goal = null; gunHold = true; startUse('gun'); }
+        if (k === 'gun' && equipped === 'gun' && phase === 'play') { sfx.unlock(); if (autoMode) { autoMode = false; document.body.classList.remove('auto'); } lastInput = clock; goal = null; byHand = true; gunHold = true; startUse('gun'); }
       });
 
       b.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); tapItem(k); });
@@ -2559,7 +2633,7 @@ async function start() {
   }
   function tapItem(k) {
     if (phase !== 'play') return;
-    lastInput = clock; goal = null;
+    lastInput = clock; goal = null; byHand = true;
     if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
     if (k === 'battery') { if (inv.includes('laser')) startUse('battery'); else say('레이저 총을 찾으면 끼우자!'); return; }
     if (equipped !== k) { equip(k); say(k === 'springs' ? '스프링 신발을 신었다! 한 번 더 누르면 점프' : `${eul(ITEMS[k].name)} 들었다! 한 번 더 누르면 써 봐요`); chara.poke(0.4); return; }
@@ -3735,6 +3809,7 @@ async function start() {
       const auto = !goal && !ix && !iz && t - lastInput > 3;
       if (auto !== autoMode) {
         autoMode = auto;
+        if (auto) byHand = false;
         document.body.classList.toggle('auto', auto);
         if (auto) { const c = nearestCube(); say(!chopTool() && capsulesLeft().length ? '두리번… 쓸 만한 게 있나?' : c ? (c.seen ? `${eul(c.label)} 깨러 가 볼까?` : '두리번… 기운 상자가 어디 있지?') : env.open >= 1 ? '열린 문으로 가 보자!' : '…'); }
         else say('바닥이나 상자를 톡 눌러 보세요');
@@ -4269,17 +4344,20 @@ async function start() {
       const dp = env.door.position, toC = new THREE.Vector3(-dp.x, 0, -dp.z).normalize();
       ex.headYaw *= 1 - Math.min(dt * 6, 1);
       ex.headTilt *= 1 - Math.min(dt * 6, 1);
-      if (pt < 3.4) {
-        // 문 쪽으로 돌아서서 바라봄
-        yaw += wrap(angTo(dp.x, dp.z) - yaw) * (1 - Math.exp(-dt * 4));
-        if (chara.state.name !== 'idle') chara.setState('idle');
+      if (pt < GIFT.end + 0.9) {
+        // 문 쪽으로 돌아서서 바라봄. 선물이 나오면 선물 쪽으로 돌아섰다가 다시 문으로
+        const toGift = gift && pt > GIFT.land - 0.4 && pt < GIFT.end;
+        const face = toGift ? (gift.done ? Math.atan2(gift.back.x, gift.back.z) : angTo(gift.to.x, gift.to.z)) : angTo(dp.x, dp.z);
+        yaw += wrap(face - yaw) * (1 - Math.exp(-dt * (toGift ? 7 : 5)));
+        giftStep(dt);
+        if (!(gift && gift.done && pt < GIFT.open + 1.5) && chara.state.name !== 'idle') chara.setState('idle');
         if (pt > 1.0 && !doorOpening) {
           doorOpening = true; exMark.visible = false;
           sfx.doorOpen();
           say('문이 열린다…!');
           showBanner('문이 열렸어요');
         }
-        if (pt > 2.9 && pt - dt <= 2.9) { chara.poke(0.6); say('들어가 볼까?'); }
+        if (pt > GIFT.end && pt - dt <= GIFT.end) { chara.poke(0.6); say('들어가 볼까?'); }
       } else {
         // 문 정면 앞에 선 다음 똑바로 걸어 들어감
         const fx2 = dp.x + toC.x * 1.3, fz2 = dp.z + toC.z * 1.3;
@@ -4770,16 +4848,20 @@ async function start() {
     const t = ms / 1000;
     const real = Math.min(t - last, 0.05);
     last = t;
+    if (closetScreen.open) { closetScreen.frame(real); if (!window.__norender) closetScreen.render(); return; } // 옷장을 여는 동안 게임은 멈춤
+    if (!giftCard.hidden && performance.now() > cardUntil) giftCard.hidden = true;
     const dt = real * speed;
     gameTime += dt;
     step(dt, gameTime);
+    closet.update(dt, gameTime);
     chara.update(gameTime);
     afterPose(dt);
     if (!window.__norender) renderer.render(scene, camera);
   };
   if (!new URLSearchParams(location.search).has('still')) renderer.setAnimationLoop(frame);
   // 테스트용: 시간을 직접 넘겨 그리기
-  window.__render = () => renderer.render(scene, camera);
+  window.__render = () => (closetScreen.open ? closetScreen.render() : renderer.render(scene, camera));
+  Object.assign(window.__dbg, { closet, closetScreen, stars: giftStars, hand: () => handCount, give2: (n) => closet.award(n) });
   window.__sim = (seconds, held = []) => {
     held.forEach((k) => keys.add(k));
     for (let i = 0; i < seconds * 60; i++) frame((last + 1 / 60) * 1000);

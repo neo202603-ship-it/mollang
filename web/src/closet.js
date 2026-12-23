@@ -1,0 +1,357 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import closetBytes from './closet.glb';
+
+// 몰랑이 꾸미기: 수집 목록과 저장, 인형에 입히기, 옷장(도감) 화면
+// 모양은 Blender에서 만든 closet.glb (blender/build_closet.py). cos_<id> 아래 <id>__<관절> 묶음을 그 관절에 붙임
+
+export const SLOTS = [
+  { id: 'hat', name: '모자' }, { id: 'face', name: '얼굴' }, { id: 'body', name: '옷' },
+  { id: 'charm', name: '키링' }, { id: 'color', name: '색' },
+];
+export const RARITY = ['보통', '귀한', '특별'];
+
+// rare: 0 보통, 1 귀한, 2 특별. lift: 키링 고리를 모자 위로 올리는 높이
+const LIST = [
+  { id: 'ribbon', slot: 'hat', name: '분홍 리본', rare: 0 },
+  { id: 'sprout', slot: 'hat', name: '새싹', rare: 0 },
+  { id: 'beret', slot: 'hat', name: '빨간 베레모', rare: 0, lift: 0.09 },
+  { id: 'beanie', slot: 'hat', name: '방울 털모자', rare: 0, lift: 0.07 },
+  { id: 'berry', slot: 'hat', name: '딸기 모자', rare: 1, lift: 0.07 },
+  { id: 'bunny', slot: 'hat', name: '토끼 귀', rare: 1 },
+  { id: 'frog', slot: 'hat', name: '개구리 모자', rare: 1, lift: 0.07 },
+  { id: 'crown', slot: 'hat', name: '왕관', rare: 2 },
+  { id: 'wizard', slot: 'hat', name: '꼬마 마법사 모자', rare: 2 },
+  { id: 'glasses', slot: 'face', name: '동그란 안경', rare: 0 },
+  { id: 'rudolph', slot: 'face', name: '루돌프 코', rare: 0 },
+  { id: 'heartglasses', slot: 'face', name: '하트 안경', rare: 1 },
+  { id: 'starglasses', slot: 'face', name: '별 안경', rare: 2 },
+  { id: 'scarf', slot: 'body', name: '줄무늬 목도리', rare: 0 },
+  { id: 'bowtie', slot: 'body', name: '나비넥타이', rare: 0 },
+  { id: 'bell', slot: 'body', name: '방울 목걸이', rare: 0 },
+  { id: 'backpack', slot: 'body', name: '소풍 가방', rare: 1 },
+  { id: 'overall', slot: 'body', name: '멜빵바지', rare: 1 },
+  { id: 'tutu', slot: 'body', name: '발레 치마', rare: 1 },
+  { id: 'raincoat', slot: 'body', name: '노란 우비', rare: 1 },
+  { id: 'cape', slot: 'body', name: '영웅 망토', rare: 2 },
+  { id: 'wings', slot: 'body', name: '천사 날개', rare: 2 },
+  { id: 'c_star', slot: 'charm', name: '별 키링', rare: 0 },
+  { id: 'c_berry', slot: 'charm', name: '딸기 키링', rare: 0 },
+  { id: 'c_clover', slot: 'charm', name: '네잎클로버 키링', rare: 0 },
+  { id: 'c_moon', slot: 'charm', name: '달님 키링', rare: 1 },
+  { id: 'c_pudding', slot: 'charm', name: '푸딩 키링', rare: 1 },
+  { id: 'c_mini', slot: 'charm', name: '꼬마 키링', rare: 2 },
+  { id: 'c_gem', slot: 'charm', name: '하트 보석 키링', rare: 2 },
+  { id: 'pinkmilk', slot: 'color', name: '딸기우유색', rare: 0, tint: ['#ffc9d8'] },
+  { id: 'mint', slot: 'color', name: '민트색', rare: 0, tint: ['#bff0dc'] },
+  { id: 'lemon', slot: 'color', name: '레몬색', rare: 0, tint: ['#fff0a6'] },
+  { id: 'lavender', slot: 'color', name: '라벤더색', rare: 1, tint: ['#d9ccff'] },
+  { id: 'choco', slot: 'color', name: '초코색', rare: 1, tint: ['#c99a78'] },
+  { id: 'cotton', slot: 'color', name: '솜사탕색', rare: 1, tint: ['#ffc2de', '#b5dcff'] },
+  { id: 'galaxy', slot: 'color', name: '은하수색', rare: 2, tint: ['#a78bf0', '#ffb5e6'], stars: 1 },
+];
+export const COSMETICS = Object.fromEntries(LIST.map((it) => [it.id, it]));
+
+// 마시멜로 치수로 만든 모양을 몰랑이에게 맞추는 값 (크기, 자리)
+const FIT = {
+  mollang: {
+    hat: { s: [1.05, 1.03, 1.1], p: [0, 0.0, -0.045] },
+    face: { s: [0.98, 1, 0.98], p: [0, -0.04, 0.004] },
+    charm: { s: [1, 1, 1], p: [0.005, -0.03, 0] },
+  },
+};
+
+// ───────────────────────── 저장: 가진 것, 입은 것, 아직 안 본 새것
+const SAVE_KEY = 'mollang-closet';
+function loadSave() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { /* 저장이 없거나 깨짐 */ }
+  const known = (a) => (Array.isArray(a) ? a.filter((id) => COSMETICS[id]) : []);
+  if (!s || typeof s !== 'object') return { owned: ['ribbon'], wear: {}, fresh: ['ribbon'] }; // 첫 선물
+  const wear = {};
+  // wear[칸]: 이름이면 입은 것, null이면 직접 벗은 것, 없으면 아직 고른 적 없음
+  for (const { id } of SLOTS) if (s.wear && id in s.wear) wear[id] = COSMETICS[s.wear[id]]?.slot === id ? s.wear[id] : null;
+  return { owned: [...new Set(known(s.owned))], wear, fresh: known(s.fresh) };
+}
+
+let templates = null;
+async function loadTemplates() {
+  if (!templates) {
+    const b = closetBytes;
+    templates = (await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '')).scene;
+  }
+  return templates;
+}
+
+export async function createCloset() {
+  const tpl = await loadTemplates();
+  const save = loadSave();
+  const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
+  const dolls = []; // { chara, fit, parts: {칸: [Object3D]} }
+  const listeners = new Set();
+  const changed = () => { store(); dolls.forEach(dress); listeners.forEach((f) => f()); };
+
+  const metalMap = (() => {
+    const t = new THREE.DataTexture(new Uint8Array([165, 165, 165, 255, 225, 225, 225, 255, 255, 255, 255, 255]), 3, 1, THREE.RGBAFormat);
+    t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t;
+  })();
+  function paint(root, chara) {
+    const mats = new Map(), meshes = [];
+    root.traverse((o) => o.isMesh && meshes.push(o));
+    for (const o of meshes) {
+      const src = o.material;
+      if (!mats.has(src.name)) {
+        const hex = '#' + src.color.getHexString();
+        mats.set(src.name, src.name.startsWith('CosFlat') ? new THREE.MeshBasicMaterial({ color: src.color })
+          : src.name.startsWith('CosMetal') ? new THREE.MeshToonMaterial({ color: src.color, gradientMap: metalMap, emissive: src.color.clone().multiplyScalar(0.15), flatShading: /^c_gem/.test(o.name) })
+            : chara.makeToon(hex));
+      }
+      o.material = mats.get(src.name);
+      if (!src.name.startsWith('CosFlat')) chara.addOutline(o);
+    }
+    return root;
+  }
+
+  const jointOf = (chara, name) => (name === 'charm' ? chara.joints.head : chara.root.getObjectByName(name));
+  function strip(d, slot) {
+    for (const p of d.parts[slot] || []) {
+      p.removeFromParent();
+      p.traverse((o) => { if (!o.isMesh) return; if (o.userData.isOutline) o.geometry.dispose(); else o.material.dispose(); });
+    }
+    d.parts[slot] = []; d.on[slot] = null;
+  }
+  function dress(d) {
+    for (const { id: slot } of SLOTS) {
+      const id = save.wear[slot] || null;
+      if (d.on[slot] === id) continue;
+      strip(d, slot);
+      d.on[slot] = id;
+      const it = COSMETICS[id];
+      if (slot === 'color') { d.chara.setTint(it ? { colors: it.tint, stars: it.stars || 0 } : null); continue; }
+      if (slot === 'hat') d.chara.setKeyLift(it?.lift || 0);
+      if (!it) continue;
+      const fit = FIT[d.kind]?.[slot];
+      for (const src of tpl.getObjectByName(`cos_${id}`).children) {
+        const joint = src.name.split('__')[1], g = new THREE.Group();
+        g.name = `wear_${src.name}`;
+        for (const m of src.children) g.add(m.clone(true));
+        if (fit) { g.scale.set(...fit.s); g.position.set(...fit.p); }
+        if (joint === 'charm') { g.position.x += src.position.x; g.position.y += src.position.y - 0.5; g.position.z += src.position.z; d.swing = { g, x: 0, v: 0 }; }
+        paint(g, d.chara);
+        jointOf(d.chara, joint).add(g);
+        d.parts[slot].push(g);
+      }
+      if (slot === 'charm' && !d.parts.charm.length) d.swing = null;
+    }
+  }
+
+  // ── 아이콘: 게임 속 모양 그대로 작게 찍음
+  const icons = new Map();
+  let iconKit = null;
+  function icon(id, renderer, chara) {
+    const it = COSMETICS[id];
+    if (it.slot === 'color') return null;
+    if (icons.has(id)) return icons.get(id);
+    if (!iconKit) {
+      const N = 144, rt = new THREE.WebGLRenderTarget(N, N, { samples: 4 }); rt.texture.colorSpace = THREE.SRGBColorSpace;
+      const scene = new THREE.Scene(), sun = new THREE.DirectionalLight('#fff3fb', 2.1); sun.position.set(2, 5, 4);
+      scene.add(sun, new THREE.AmbientLight('#efe6fb', 1.25));
+      iconKit = { N, rt, scene, cam: new THREE.PerspectiveCamera(22, 1, 0.01, 20) };
+    }
+    const { N, rt, scene, cam } = iconKit;
+    const g = paint(tpl.getObjectByName(`cos_${id}`).clone(true), chara);
+    g.rotation.y = id === 'backpack' ? Math.PI - 0.5 : it.slot === 'hat' || it.slot === 'body' ? -0.35 : 0;
+    scene.add(g); g.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(g), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+    const dist = Math.max(s.x, s.y) * 0.56 / Math.tan(THREE.MathUtils.degToRad(11)) + s.z / 2;
+    cam.position.set(c.x, c.y + dist * 0.2, c.z + dist); cam.lookAt(c);
+    const prevRT = renderer.getRenderTarget(), prevC = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
+    chara.withResolution(N * 1.6, N * 1.6, () => {
+      renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
+    });
+    const px = new Uint8Array(N * N * 4); renderer.readRenderTargetPixels(rt, 0, 0, N, N, px);
+    renderer.setRenderTarget(prevRT); renderer.setClearColor(prevC, prevA);
+    scene.remove(g);
+    g.traverse((o) => { if (!o.isMesh) return; if (o.userData.isOutline) o.geometry.dispose(); else o.material.dispose(); });
+    const cv = document.createElement('canvas'); cv.width = cv.height = N;
+    const x = cv.getContext('2d'), im = x.createImageData(N, N);
+    for (let y = 0; y < N; y++) im.data.set(px.subarray((N - 1 - y) * N * 4, (N - y) * N * 4), y * N * 4);
+    x.putImageData(im, 0, 0);
+    const url = cv.toDataURL('image/png');
+    icons.set(id, url);
+    return url;
+  }
+  /** 아이템 그림 요소 (색은 동그란 물감) */
+  function picture(id, renderer, chara) {
+    const it = COSMETICS[id], url = icon(id, renderer, chara);
+    if (url) return Object.assign(document.createElement('img'), { src: url, alt: '', draggable: false });
+    const el = document.createElement('span'); el.className = 'swatch';
+    el.style.background = it.tint.length > 1 ? `linear-gradient(${it.tint[1]}, ${it.tint[0]})` : it.tint[0];
+    if (it.stars) el.textContent = '✦';
+    return el;
+  }
+
+  return {
+    save,
+    onChange: (f) => listeners.add(f),
+    /** 인형에 지금 차림을 입히고, 앞으로 바뀔 때마다 따라 바뀌게 함 */
+    attach(chara, kind) { const d = { chara, kind, parts: {}, on: {}, swing: null }; dolls.push(d); dress(d); return d; },
+    detach(d) { for (const s of SLOTS) strip(d, s.id); dolls.splice(dolls.indexOf(d), 1); },
+    has: (id) => save.owned.includes(id),
+    wearing: (id) => save.wear[COSMETICS[id].slot] === id,
+    wear(id) { if (!save.owned.includes(id)) return; save.wear[COSMETICS[id].slot] = id; changed(); },
+    takeOff(slot) { save.wear[slot] = null; changed(); },
+    seen(ids) { const n = save.fresh.length; save.fresh = save.fresh.filter((id) => !ids.includes(id)); if (save.fresh.length !== n) changed(); },
+    /**
+     * 공간을 깬 선물 하나. stars(1~3)는 직접 깬 정도: 별이 많을수록 귀한 것이 잘 나오고, 별 3개면 보통은 안 나옴.
+     * 이미 가진 것은 나오지 않음. 다 모았으면 null
+     */
+    award(stars, rand = Math.random) {
+      const left = [0, 1, 2].map((r) => LIST.filter((it) => it.rare === r && !save.owned.includes(it.id)));
+      if (!left.some((l) => l.length)) return null;
+      const odds = [[0.8, 0.18, 0.02], [0.4, 0.48, 0.12], [0, 0.7, 0.3]][stars - 1];
+      let x = rand(), r = 0;
+      while (r < 2 && x >= odds[r]) x -= odds[r++];
+      // 그 등급을 다 모았으면 가까운 등급에서 (별이 많으면 위쪽부터)
+      const order = [r, ...(stars > 1 ? [r + 1, r + 2, r - 1, r - 2] : [r - 1, r + 1, r - 2, r + 2])];
+      const pool = left[order.find((k) => left[k]?.length)];
+      const it = pool[Math.floor(rand() * pool.length)];
+      save.owned.push(it.id); save.fresh.push(it.id);
+      const slot = it.slot;
+      const auto = !(slot in save.wear); // 아직 고른 적 없는 칸이면 바로 입어 봄
+      if (auto) save.wear[slot] = it.id;
+      store(); listeners.forEach((f) => f()); // 입은 모습은 선물이 열리는 순간 refresh()로
+      return { ...it, auto };
+    },
+    refresh: () => dolls.forEach(dress),
+    picture,
+    /** 키링 장식 흔들기: tilt는 머리 기울기나 걸음에서 오는 힘 */
+    update(dt, time) {
+      for (const d of dolls) {
+        const s = d.swing; if (!s || !d.on.charm) continue;
+        const walk = d.chara.state.name === 'walk' ? Math.sin(time * 7) * 7 : Math.sin(time * 1.7) * 0.5;
+        const h = Math.min(dt, 0.05);
+        s.v += (walk - 60 * s.x - 3 * s.v) * h; s.x = THREE.MathUtils.clamp(s.x + s.v * h, -0.7, 0.7);
+        s.g.rotation.set(s.x * 0.8, 0, Math.max(s.x, -0.1) * 0.7);
+      }
+    },
+    list: LIST,
+  };
+}
+
+// ───────────────────────── 옷장 화면: 위에는 인형, 아래에는 도감. 여는 동안 게임은 멈춤
+export function createClosetScreen({ closet, chara, renderer, canvas, onClose }) {
+  const el = document.querySelector('#closet');
+  const tabs = el.querySelector('.tabs'), gridEl = el.querySelector('.grid'), info = el.querySelector('.info'), count = el.querySelector('.count');
+  const scene = new THREE.Scene(); scene.background = new THREE.Color('#3b3166');
+  const sun = new THREE.DirectionalLight('#fff3fb', 2.1); sun.position.set(2, 5, 4);
+  scene.add(sun, new THREE.AmbientLight('#efe6fb', 1.15));
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.07, 48), chara.makeToon('#ffd59e')); disc.position.y = -0.04;
+  chara.addOutline(disc); scene.add(disc);
+  const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
+  let open = false, tab = 'hat', keep = null, time = 0, spin = 0, drag = null, waveUntil = 0;
+
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight, side = w > h;
+    // 도감이 덮지 않는 자리의 가운데에 인형이 오게
+    const sheet = el.querySelector('.sheet').getBoundingClientRect();
+    const vw = side ? sheet.left : w, vh = side ? h : sheet.top;
+    camera.aspect = w / h;
+    const half = Math.tan(THREE.MathUtils.degToRad(13));
+    const top = 64, need = Math.max(2.2 * h / Math.max(vh - top, 80), 1.25 * h / vw);
+    const dist = need / (2 * half);
+    camera.position.set(0, 0.78 + dist * 0.12, dist); camera.lookAt(0, 0.74, 0);
+    camera.setViewOffset(w, h, side ? (w - vw) / 2 : 0, side ? -top / 2 : (h - vh - top) / 2, w, h);
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', () => open && resize());
+
+  function tell(id, locked) {
+    info.replaceChildren();
+    if (!id) { info.textContent = '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
+    const it = COSMETICS[id], b = document.createElement('b');
+    b.textContent = locked ? '???' : it.name;
+    info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''}`);
+  }
+  function draw() {
+    const { save, list } = closet;
+    count.textContent = `${save.owned.length} / ${list.length}`;
+    tabs.replaceChildren(...SLOTS.map((s) => {
+      const b = document.createElement('button'); b.textContent = s.name; b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(s.id === tab));
+      if (s.id !== tab && save.fresh.some((id) => COSMETICS[id].slot === s.id)) b.classList.add('fresh');
+      b.addEventListener('click', () => { leaveTab(); tab = s.id; draw(); tell(); gridEl.scrollTop = 0; });
+      return b;
+    }));
+    const none = document.createElement('button'); none.className = 'cell'; none.setAttribute('aria-pressed', String(!save.wear[tab]));
+    { const x = document.createElement('span'); x.className = 'none'; const n = document.createElement('span'); n.className = 'nm'; n.textContent = tab === 'color' ? '원래 색' : '없음'; none.append(x, n); }
+    none.addEventListener('click', () => { closet.takeOff(tab); chara.poke(0.4); draw(); tell(); });
+    gridEl.replaceChildren(none, ...list.filter((it) => it.slot === tab).map((it) => {
+      const have = closet.has(it.id), b = document.createElement('button');
+      b.className = `cell r${it.rare}${have ? '' : ' locked'}${save.fresh.includes(it.id) ? ' fresh' : ''}`;
+      b.dataset.id = it.id;
+      b.setAttribute('aria-pressed', String(closet.wearing(it.id)));
+      b.setAttribute('aria-label', have ? it.name : `아직 못 찾은 ${RARITY[it.rare]} 꾸미기`);
+      const n = document.createElement('span'); n.className = 'nm'; n.textContent = have ? it.name : '???';
+      b.append(closet.picture(it.id, renderer, chara), n);
+      b.addEventListener('click', () => {
+        if (!have) { tell(it.id, true); return; }
+        if (closet.wearing(it.id)) closet.takeOff(tab); else { closet.wear(it.id); waveUntil = time + 1.5; if (it.id === 'backpack' || it.id === 'wings' || it.id === 'cape') spin = 2.5; }
+        chara.poke(0.7); draw(); tell(it.id);
+      });
+      return b;
+    }));
+  }
+  const leaveTab = () => closet.seen(closet.list.filter((it) => it.slot === tab).map((it) => it.id));
+
+  canvas.addEventListener('pointerdown', (e) => { if (!open) return; e.stopImmediatePropagation(); drag = { id: e.pointerId, x: e.clientX }; }, true);
+  window.addEventListener('pointermove', (e) => { if (drag && drag.id === e.pointerId) { spin += (e.clientX - drag.x) * 0.012; drag.x = e.clientX; } });
+  for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, (e) => { if (drag && drag.id === e.pointerId) drag = null; });
+  canvas.addEventListener('wheel', (e) => { if (open) { e.stopImmediatePropagation(); e.preventDefault(); } }, { capture: true, passive: false });
+  window.addEventListener('keydown', (e) => { if (!open) return; e.stopImmediatePropagation(); if (e.key === 'Escape') hide(); }, true);
+  el.querySelector('.close').addEventListener('click', () => hide());
+
+  function show(at, slot) {
+    if (open) return;
+    open = true; time = at; spin = 0; waveUntil = 0;
+    if (slot) tab = slot;
+    else { const f = closet.save.fresh.at(-1); if (f) tab = COSMETICS[f].slot; }
+    const { root, extra } = chara;
+    // 게임 속 자세를 적어 두고, 손에 든 것과 신발은 잠깐 숨김
+    keep = { parent: root.parent, pos: root.position.clone(), rot: root.rotation.clone(), extra: { ...extra }, state: chara.state.name,
+      hidden: chara.gear().filter((o) => o.visible), shadowY: chara.shadow.position.y };
+    keep.hidden.forEach((o) => (o.visible = false));
+    for (const k of Object.keys(extra)) extra[k] = 0;
+    Object.assign(extra, { eyes: 1, legSwing: 1, drape: 1 });
+    root.position.set(0, 0, 0); root.rotation.set(0, 0, 0); chara.shadow.position.y = 0.003;
+    scene.add(root);
+    chara.settle('idle');
+    el.hidden = false; document.body.classList.add('closet-open');
+    draw(); tell(); resize();
+  }
+  function hide() {
+    if (!open) return;
+    leaveTab();
+    open = false; drag = null;
+    const { root, extra } = chara;
+    keep.parent.add(root); root.position.copy(keep.pos); root.rotation.copy(keep.rot); chara.shadow.position.y = keep.shadowY;
+    Object.assign(extra, keep.extra);
+    keep.hidden.forEach((o) => (o.visible = true));
+    chara.settle(keep.state);
+    el.hidden = true; document.body.classList.remove('closet-open');
+    onClose?.();
+  }
+  return {
+    show, hide,
+    get open() { return open; },
+    frame(dt) {
+      time += dt;
+      chara.state.name = time < waveUntil ? 'wave' : 'idle';
+      if (!drag) spin -= spin * (1 - Math.exp(-dt * 0.9)) * (time < waveUntil ? 0.2 : 1);
+      chara.root.rotation.y = spin;
+      closet.update(dt, time);
+      chara.update(time);
+    },
+    render: () => renderer.render(scene, camera),
+  };
+}

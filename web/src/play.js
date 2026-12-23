@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { selectCharacter, closeSelect, firstCharacter, CHARACTERS } from './select.js';
-import { BASE, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS } from './closet.js';
+import { BASE, BEST, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS } from './closet.js';
 import jellyBytes from './jellyfish.glb';
 import propsBytes from './props.glb';
 import vortexBytes from './vortex.glb';
 import boltBytes from './bolt.glb';
 import windBytes from './wind.glb';
 import magicBytes from './magic.glb';
+import drinkBytes from './drink.glb';
 import { createSfx } from './sfx.js';
 import { themeFor, rng, makeProp } from './worlds.js';
 
@@ -91,7 +92,8 @@ async function start() {
   // ── Blender에서 만든 소품들 (props.glb): 재질 Prop_c0~c2 는 공간 색으로 물들임
   const propsGltf = await new GLTFLoader().parseAsync(propsBytes.buffer.slice(propsBytes.byteOffset, propsBytes.byteOffset + propsBytes.byteLength), '');
   const magicGltf = await new GLTFLoader().parseAsync(magicBytes.buffer.slice(magicBytes.byteOffset, magicBytes.byteOffset + magicBytes.byteLength), ''); // 마법서 조각
-  const propTpl = (kind) => propsGltf.scene.getObjectByName(`prop_${kind}`) || magicGltf.scene.getObjectByName(`prop_${kind}`);
+  const drinkGltf = await new GLTFLoader().parseAsync(drinkBytes.buffer.slice(drinkBytes.byteOffset, drinkBytes.byteOffset + drinkBytes.byteLength), ''); // 에너지 음료
+  const propTpl = (kind) => propsGltf.scene.getObjectByName(`prop_${kind}`) || magicGltf.scene.getObjectByName(`prop_${kind}`) || drinkGltf.scene.getObjectByName(`prop_${kind}`);
   function fromTemplate(kind, colors, rand, override = {}) {
     const g = propTpl(kind).clone(true);
     g.position.set(0, 0, 0);
@@ -1201,7 +1203,7 @@ async function start() {
     pic.replaceChildren(); giftCard.className = it ? `r${it.rare}` : '';
     if (it) { pic.append(closet.picture(it.id, renderer, chara)); giftCard.dataset.id = it.id; } else pic.textContent = '🎉';
     name.textContent = it ? it.name : '전부 모았어요!';
-    sub.textContent = it ? `${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · 체력 +${it.hp} 공격력 +${it.atk} · ${closet.save.owned.length}/${closet.list.length}` : '가방에서 마음껏 골라 입어요';
+    sub.textContent = it ? `${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · 체력 +${it.hp} 공격력 +${it.atk} 방어력 +${it.def} · ${closet.save.owned.length}/${closet.list.length}` : '가방에서 마음껏 골라 입어요';
     btn.hidden = !it || closet.wearing(it.id);
     bannerEl.classList.remove('show'); // 글자가 카드와 겹치지 않게
     giftCard.hidden = false; cardUntil = performance.now() + 7000;
@@ -1440,12 +1442,12 @@ async function start() {
     const cx = c.g.position.x, cz = c.g.position.z;
     if (c.surprise === 'snake') spawnSnake(cx, cz); else if (c.surprise === 'water') spawnWater(cx, c.g.position.y, cz); else spawnConfetti(cx, cz);
     scare = { x: cx, z: cz, kind: c.surprise || 'confetti' };
-    if (scare.kind !== 'water') tire(TIRE[scare.kind]);
+    if (scare.kind !== 'water') hurt(TIRE[scare.kind]);
     if (scare.kind === 'water') {
       // 물줄기 바로 아래에 있을 때만 흠뻑 젖음. 멀리서 깼으면 물은 상자 아래 바닥에만 쏟아짐
       scare.wet = Math.hypot(pos.x - cx, pos.z - cz) < 0.55;
       phase = 'scared'; pt = 0; chara.setState('idle'); sfx.splash(1.4);
-      if (scare.wet) { tire(TIRE.water); chara.poke(1.2); say('촤아아—! 으악, 물벼락!!'); } else say('촤아아—! 어? 물이 쏟아진다!');
+      if (scare.wet) { hurt(TIRE.water); chara.poke(1.2); say('촤아아—! 으악, 물벼락!!'); } else say('촤아아—! 어? 물이 쏟아진다!');
       return;
     }
     phase = 'scared'; pt = 0; chara.setState('idle');
@@ -1472,6 +1474,7 @@ async function start() {
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: e.color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     glow.position.copy(at); glow.scale.setScalar(1.4); g.add(glow);
     spill = { e, at, g, parts, glow, mat };
+    gain(1); lifeBar.until = clock + 2.4; // 기운을 받으면 체력이 가득 참
     phase = 'spill'; pt = 0; chara.setState('idle');
     sfx.appear && sfx.appear(e.shape); sfx.spread && sfx.spread(e.shape);
     say(['우와, 기운이 쏟아진다!', '와르르— 기운이 넘쳐 나온다!', `${e.name}이 왈칵!`][Math.floor(Math.random() * 3)]);
@@ -1688,7 +1691,7 @@ async function start() {
     stage = stageFor(level);
     const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
-    handCount = 0; gift = null; energy = 1; clearBack(); drawStars();
+    handCount = 0; gift = null; energy = 1; down = false; clearBack(); drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     const r = rng(level * 31 + 5);
     // 기운 순서는 공간마다 다름. 번개 기운은 4단계부터 한 번 꼭 들어가고, 모자라면 색이 겹침
@@ -1705,7 +1708,9 @@ async function start() {
     for (const k of Object.keys(worn)) unwear(k); hoops.length = 0; balloonY = null; laserInf = false;
     ex.splay = 0; ex.legSwing = 1; junkFly = [];
     for (const a of arrows) scene.remove(a.m); arrows.length = 0; bowToss = false; spillQueue.length = 0; rescueCheck = 2; equipped = null; autoDemo = []; specialWait = {}; magicAt = 0;
+    const cans = ammo.drink || 0; // 안 마신 음료는 다음 공간에도 가져감
     inv = MAGIC.filter((k) => closet.knows(k)); ammo = Object.fromEntries(inv.map((k) => [k, CHARGES[k]])); // 모은 마법은 공간마다 다시 채워짐
+    if (cans) { inv.push('drink'); ammo.drink = cans; }
     hornUses = 0; floorItems = []; renderItems();
     clearMagic();
     placeCubes(r);
@@ -2088,6 +2093,7 @@ async function start() {
     // 마법서 조각: 조각마다 마법이 하나씩 (종류가 다름)
     lift: { name: '둥실 쿵 마법서 조각', short: '둥실 쿵', icon: '📜', line: '물건을 둥실 들어 올렸다가 쿵! 떨어뜨리는 마법이래' },
     squash: { name: '쪼글 펑 마법서 조각', short: '쪼글 펑', icon: '📜', line: '물건을 쪼글쪼글 쪼그라트려 펑! 터뜨리는 마법이래' },
+    drink: { name: '에너지 음료', short: '음료', icon: '🥤', line: '에너지 음료다! 지칠 때 마시면 힘이 나겠어' },
     // 쓸모없는 것들
     duck: { name: '고무 오리', short: '오리', icon: '🦆', line: '고무 오리…? 이걸 어디다 쓰지' },
     umbrella: { name: '꼬마 우산', short: '우산', icon: '☂️', line: '꼬마 우산! …여기 비 와?' },
@@ -2108,9 +2114,9 @@ async function start() {
   const SPORT = { baseball: 'bat', volley: 'balloons', basket: 'hoop', soccer: 'boots', football: 'helmet' };
   const SPECIALS = Object.values(SPORT);
   const MAGIC = MAGIC_LIST.map((m) => m.id); // 조각마다 다른 마법. 한 번 얻으면 가방에 남음. 새 마법을 더하려면: closet.js MAGIC_LIST, ITEMS, CHARGES, 단계표 magic, build_magic.py, updateMagic
-  const WEAR = ['springs', 'boots', 'helmet', 'battery', ...MAGIC]; // 몸에 입는 것: 두 손 제한에 안 들어감
+  const WEAR = ['springs', 'boots', 'helmet', 'battery', 'drink', ...MAGIC]; // 몸에 입거나 주머니에 넣는 것: 두 손 제한에 안 들어감
   const USELESS = ['duck', 'umbrella', 'horn', 'car', 'trumpet'];
-  const ITEM_SCALE = { bow: 1.5, bat: 1.25, balloons: 1.1, hoop: 1.4, boots: 1.0, helmet: 1.0, hammer: 1.15, duck: 1.6, umbrella: 2.3, horn: 2.6, gun: 1.5, laser: 1.5, car: 1.7, trumpet: 1.5, homi: 1.25 };
+  const ITEM_SCALE = { bow: 1.5, bat: 1.25, balloons: 1.1, hoop: 1.4, boots: 1.0, helmet: 1.0, hammer: 1.15, duck: 1.6, umbrella: 2.3, horn: 2.6, gun: 1.5, laser: 1.5, car: 1.7, trumpet: 1.5, homi: 1.25, drink: 1.25 };
   const chopTool = () => (inv.includes('hammer') ? 'hammer' : inv.includes('homi') ? 'homi' : null); // 상자 깨는 도구: 망치 먼저, 없으면 호미
   // 쓸 수 있는 횟수가 정해진 도구 (다 쓰면 버림)
   const CHARGES = { bow: 3, gun: 15, fan: 3, laser: 100, bat: 5, balloons: 1, hoop: 1, boots: 5, helmet: 2, lift: 5, squash: 4 }; // 레이저는 % (초당 25%, 상자 하나 1.5초)
@@ -2186,6 +2192,7 @@ async function start() {
     say(dropped ? `${eul(ITEMS[dropped].name)} 내려놓고 ${eul(ITEMS[fi.k].name)} 집었다` : `${eul(ITEMS[fi.k].name)} 다시 집었다`);
     if (fi.k === 'laser' && inv.includes('battery') && !laserInf && phase === 'play') startUse('battery'); // 갖고 있던 무한 배터리를 바로 끼움
   }
+  let downSaid = false, restUp = 0;
   let sitT = null; // 엉덩방아 진행 시간
   const FLAT_TILT = 1.45, FLAT_LIFT = 0.0; // 뒤로 자빠질 때 기울기·높이
   let flatLift = 0.2;
@@ -2263,9 +2270,10 @@ async function start() {
     showHp(o, quiet ? null : dmg);
     return o.hpNow <= 0;
   }
-  // ── 몰랑이 체력: 망치질과 깜짝 놀람으로 줄고, 다 닳으면 잠깐 쪼그려 쉬며 다시 참. 게임이 끝나지는 않음
-  const TIRE = { swing: 5, jump: 7, awl: 3, magic: 4, snake: 20, water: 15, confetti: 10, knock: 25 };
-  const REST_T = 3.2;
+  // ── 몰랑이 체력: 도구질로 조금, 공이 터져 자빠지거나 놀라면 크게 줄어듦(방어력이 높을수록 덜). 다 닳으면 자빠져서 반쯤 찰 때까지 쉼. 게임이 끝나지는 않음
+  const TIRE = { swing: 5, jump: 7, awl: 3, magic: 4, snake: 20, water: 15, confetti: 10, knock: 25, burst: 22 };
+  const REST_T = 3.6; // 바닥에서 절반까지 차는 시간
+  let down = false; // 체력이 바닥나 누워 쉬어야 하는지
   let energy = 1; // 0~1 (꾸미기를 바꿔 입어도 비율은 그대로)
   const lifeBar = (() => {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
@@ -2274,9 +2282,34 @@ async function start() {
     sp.scale.set(0.8, 0.2, 1); sp.renderOrder = 22; sp.visible = false; scene.add(sp);
     return { sp, g: cv.getContext('2d'), tex, shown: -1, until: 0 };
   })();
-  function tire(n) { energy = Math.max(0, energy - n / closet.stats().hp); lifeBar.until = clock + 2.4; }
+  function tire(n) { energy = Math.max(0, energy - n / closet.stats().hp); if (energy <= 0) down = true; lifeBar.until = clock + 2.4; }
+  const hurt = (n) => tire(n * BASE.def / closet.stats().def); // 데미지: 방어력만큼 덜 아픔
+  function gain(k) { energy = Math.min(1, energy + k); if (energy >= 0.5) down = false; }
+  // 뒤로 벌렁 누운 자세 (k: 0 서 있음 ~ 1 누움). 머리 위로 별이 빙글
+  function lieFlat(k, w) {
+    if (k > 0.9) { const lo = dollLowest(); if (lo != null) flatLift = THREE.MathUtils.clamp(flatLift - lo * 0.5, 0, 0.6); } // 머리·모자·가방까지 바닥에 딱 닿게 (파묻히지도 뜨지도 않게)
+    ex.tilt = -FLAT_TILT * k; ex.lift = (FLAT_LIFT + flatLift) * k; ex.kickL = ex.kickR = 0.25 * k; ex.splay = 0.3 * k;
+    ex.armL = ex.armR = 1.2 * k;
+    if (w <= 0) return;
+    ex.headYaw = Math.sin(clock * 3.2) * 0.18 * w; ex.headTilt = -0.12 * w; ex.eyes = 1 - 0.75 * w; // 고개는 들지 않고 바닥에 누운 채 좌우로만 살짝
+    if (!dizzyStars.length) dizzyStars = [0, 1, 2].map(() => { const b = bubble('★'); b.scale.setScalar(0.22); b.visible = true; b.material.color.set('#ffe066'); return b; });
+    const hp = chara.joints.head.localToWorld(new THREE.Vector3(0, 0.62, 0));
+    dizzyStars.forEach((st, i) => { const an = clock * 5 + i * 2.09; st.position.set(hp.x + Math.cos(an) * 0.3, hp.y + Math.sin(clock * 3 + i) * 0.04, hp.z + Math.sin(an) * 0.3); });
+  }
+  function standUp() {
+    if (dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
+    flatLift = 0.2; ex.tilt = ex.lift = 0; ex.kickL = ex.kickR = 0; ex.splay = 0; ex.armL = ex.armR = 0; ex.headYaw = 0; ex.headTilt = 0; ex.eyes = 1;
+  }
+  // 화면 왼쪽 위 게이지: 체력은 지금 남은 만큼, 공격력과 방어력은 가장 좋은 차림에 견준 만큼
+  const gaugeEl = Object.fromEntries(['hp', 'atk', 'def'].map((k) => [k, document.querySelector(`#gauges .${k}`)]));
+  const gaugeNow = {};
+  function drawGauges() {
+    const st = closet.stats(), v = { hp: energy, atk: st.atk / BEST.atk, def: st.def / BEST.def };
+    for (const k in v) { const n = Math.round(v[k] * 100); if (n === gaugeNow[k]) continue; gaugeNow[k] = n; gaugeEl[k].querySelector('b').style.width = n + '%'; if (k === 'hp') gaugeEl.hp.classList.toggle('low', n <= 25); }
+  }
   function updateLife(dt) {
-    if (phase === 'play') energy = Math.min(1, energy + 0.4 * dt / closet.stats().hp);
+    if (phase === 'play' && !down) gain(0.4 * dt / closet.stats().hp);
+    drawGauges();
     const fade = phase === 'doorScene' || phase === 'enter' || phase === 'descend' ? 0 : Math.min(1, Math.max(0, (lifeBar.until - clock) / 0.4));
     lifeBar.sp.visible = fade > 0; lifeBar.sp.material.opacity = fade;
     if (!fade) return;
@@ -2754,7 +2787,7 @@ async function start() {
   }
   function equip(k) {
     if (equipped === k) return;
-    if (held && !WEAR.includes(k)) { held.parent.remove(held); held = null; } // 몸에 입는 건 손에 든 걸 그대로 둠
+    if (held && (!WEAR.includes(k) || k === 'drink')) { held.parent.remove(held); held = null; } // 몸에 입는 건 손에 든 걸 그대로 둠
     equipped = k; if (!MAGIC.includes(k)) magicReady = false;
     if (MAGIC.includes(k)) { renderItems(); return; } // 책장은 손에 쥐지 않고 곁에 둥실 떠 있음
     if (k === 'battery') { equipped = null; renderItems(); return; } // 배터리는 손에 들지 않고 레이저에 끼움
@@ -2777,6 +2810,7 @@ async function start() {
     if (phase !== 'play') return;
     lastInput = clock; goal = null; byHand = true;
     if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
+    if (k === 'drink') { if (energy > 0.97) say('지금은 힘이 넘쳐! 지치면 마시자'); else startUse('drink'); return; }
     if (k === 'battery') { if (inv.includes('laser')) startUse('battery'); else say('레이저 총을 찾으면 끼우자!'); return; }
     if (MAGIC.includes(k) && !((ammo[k] ?? 0) > 0)) { say('마법을 다 썼어. 다음 공간에 가면 다시 채워져!'); return; }
     if (MAGIC.includes(k) && !(magicReady && equipped === k)) { equip(k); magicReady = true; say(k === 'lift' ? '둥실 쿵 마법! 들어 올릴 물건을 톡 눌러요' : '쪼글 펑 마법! 터뜨릴 물건을 톡 눌러요'); chara.poke(0.4); sfx.magic(0.5); return; }
@@ -2827,7 +2861,7 @@ async function start() {
       if (od < 1.8 && od > 1e-3) { const k = (1.8 - od) * (1 + b.r * 2); o.vx += (ox / od) * k; o.vz += (oz / od) * k; o.vy += k * 0.4; }
     }
     sfx.pop(b.r);
-    if (!opt.noKick) chara.poke(1.6);
+    if (!opt.noKick) { chara.poke(1.6); hurt(TIRE.burst * THREE.MathUtils.clamp(b.r / 0.4, 0.7, 1.4)); } // 큰 공일수록 아픔
     if (!opt.noKick) ex.eyes = 0.14;
     if (b.cap) {
       const c = b.cap; b.cap = null; c.inBall = null;
@@ -2928,19 +2962,19 @@ async function start() {
         if (sitT !== null) {
           // 엉덩방아: 뒤로 휘청(0.18초) → 쿵 주저앉음 → 잠깐 멍 → 벌떡
           sitT += dt;
+          // 체력이 바닥났으면 반쯤 찰 때까지 누운 채로 쉼
+          if (down && sitT > 0.18 + SIT_HOLD() - 0.05) {
+            if (!downSaid) { downSaid = true; say('체력이 바닥났다… 좀 누워 있자'); }
+            sitT -= dt; pt -= dt; gain(0.5 * dt / REST_T); lifeBar.until = clock + 1.2;
+          } else if (!down) downSaid = false;
           // 주저앉은 채 얼떨떨: 고개가 갸웃갸웃, 눈은 가늘게, 머리 위로 별이 빙글
           const hold = SIT_HOLD(), a = Math.min(sitT / 0.18, 1);
           const up = sitT > 0.18 + hold ? Math.min((sitT - 0.18 - hold) / 0.3, 1) : 0, k = a * (1 - up);
           // 앉지 않고 그대로 뒤로 벌렁 자빠짐 (머리도 바닥에 툭 닿은 채)
-          if (k > 0.9) { const lo = dollLowest(); if (lo != null) flatLift = THREE.MathUtils.clamp(flatLift - lo * 0.5, 0, 0.6); } // 머리·모자·가방까지 바닥에 딱 닿게 (파묻히지도 뜨지도 않게)
-          ex.tilt = -FLAT_TILT * k; ex.lift = (FLAT_LIFT + flatLift) * k; ex.kickL = ex.kickR = 0.25 * k; ex.splay = 0.3 * k;
-          ex.armL = ex.armR = 1.2 * k; ex.fwdR = Math.max(ex.fwdR * (1 - a), 0);
+          lieFlat(k, sitT > 0.18 && up < 1 ? Math.min((sitT - 0.18) / 0.2, 1) * (1 - up) : 0);
+          ex.fwdR = Math.max(ex.fwdR * (1 - a), 0);
           if (sitT > 0.18 && up < 1) {
-            const u = sitT - 0.18, w = Math.min(u / 0.2, 1) * (1 - up);
-            ex.headYaw = Math.sin(u * 3.2) * 0.18 * w; ex.headTilt = -0.12 * w; ex.eyes = 1 - 0.75 * w; // 고개는 들지 않고 바닥에 누운 채 좌우로만 살짝
-            if (!dizzyStars.length) dizzyStars = [0, 1, 2].map(() => { const b = bubble('★'); b.scale.setScalar(0.22); b.visible = true; b.material.color.set('#ffe066'); return b; });
-            const hp = chara.joints.head.localToWorld(new THREE.Vector3(0, 0.62, 0));
-            dizzyStars.forEach((st, i) => { const an = u * 5 + i * 2.09; st.position.set(hp.x + Math.cos(an) * 0.3, hp.y + Math.sin(u * 3 + i) * 0.04, hp.z + Math.sin(an) * 0.3); });
+            const u = sitT - 0.18;
             if (u > hold * 0.55 && u - dt <= hold * 0.55 && awlSpree <= 0) say(['어… 어? 뭐였지…', '어질어질… 방금 뭐가 터진 거야?', '…어라?'][Math.floor(Math.random() * 3)]);
           }
           if (up > 0 && dizzyStars.length) { dizzyStars.forEach((st) => scene.remove(st)); dizzyStars = []; }
@@ -3118,6 +3152,19 @@ async function start() {
         ex.fwdL = ex.fwdR = 0; ex.headTilt = 0; laserT = null;
         if ((ammo.laser ?? 0) <= 0) tossJunk('laser', t, '충전이 다 됐다… 고마웠어, 레이저 총!');
         else { phase = 'play'; pt = 0; lastInput = t; }
+      }
+    } else if (k === 'drink') {
+      // 캔을 들어 벌컥벌컥 → 체력 30%
+      const up = ease(Math.min(pt / 0.35, 1)) * (1 - ease(THREE.MathUtils.clamp((pt - 1.7) / 0.3, 0, 1)));
+      ex.fwdR = 2.8 * up; ex.armR = -0.5 * up; ex.headTilt = -0.28 * up; ex.eyes = 1 - 0.8 * up;
+      for (const g of [0.55, 0.9, 1.25]) if (pt > g && pt - dt <= g) { sfx.bonk(0.35, 0.05); chara.poke(0.25); say(g < 0.6 ? '꿀꺽!' : g < 1 ? '꿀꺽꿀꺽!' : '벌컥벌컥!'); }
+      if (pt > 1.5 && pt - dt <= 1.5) { gain(0.3); lifeBar.until = clock + 2.4; [0, 1, 2].forEach((i) => sfx.fill(i * 2, 'star')); say('캬~ 힘이 난다!'); }
+      if (pt > 2.1) {
+        ex.fwdR = ex.armR = ex.headTilt = 0; ex.eyes = 1;
+        ammo.drink = (ammo.drink || 1) - 1;
+        if (ammo.drink <= 0) tossJunk('drink', t, '다 마셨다! 빈 캔은 휙!');
+        else { if (held) { held.parent.remove(held); held = null; } equipped = null; phase = 'play'; pt = 0; lastInput = t; }
+        const back = chopTool() || handItems()[0]; if (back) equip(back); else { syncHands(); renderItems(); }
       }
     } else if (k === 'duck') {
       // 두 손으로 꾹 → 삑! 세 번. 아무 일도 안 일어남
@@ -3902,7 +3949,7 @@ async function start() {
   function placeCapsules(r) {
     // 쓸모 있는 4개는 늘 들어 있고, 쓸모없는 것 2개가 섞임 (망치·스프링은 공간마다 꼭 있음)
     const junk = USELESS.slice().sort(() => r() - 0.5).slice(0, 2);
-    const kinds = [...stage.tools, ...junk.slice(0, stage.junk)].sort(() => r() - 0.5);
+    const kinds = [...stage.tools, 'drink', ...junk.slice(0, 1)].sort(() => r() - 0.5);
     for (let i = 0; i < kinds.length; i++) {
       const cols = [env.theme.colors[i % env.theme.colors.length], env.theme.colors[(i + 1) % env.theme.colors.length]];
       const m = fromTemplate('capsule', cols, () => 0, { Prop_capglass: '#e8f6ff' });
@@ -3919,7 +3966,7 @@ async function start() {
     // 송곳이 나오는 단계부터는 좋은 도구를 큰 공 속에 숨김. 송곳 캡슐은 늘 밖에 둠
     if (stage.tools.includes('awl')) {
       // 쓸모 있는 도구(망치, 스프링, 송풍기, 구슬공기총)는 모두 공 속 캡슐에. 송곳과 쓸모없는 것은 밖에
-      const hide = env.capsules.filter((c) => c.kind !== 'awl' && !USELESS.includes(c.kind));
+      const hide = env.capsules.filter((c) => c.kind !== 'awl' && c.kind !== 'drink' && !USELESS.includes(c.kind));
       const big = env.balls.filter((b) => !b.pour && b.r >= 0.3 && Math.hypot(b.mesh.position.x - env.door.position.x, b.mesh.position.z - env.door.position.z) > 2.2)
         .sort((a, b) => b.r - a.r);
       for (const c of hide) {
@@ -4075,6 +4122,11 @@ async function start() {
       if (k > 2.6) {
         env.group.remove(c.g); if (c.prize) env.group.remove(c.prize);
         if (CHARGES[c.kind] != null) ammo[c.kind] = CHARGES[c.kind];
+        if (c.kind === 'drink') {
+          if (!inv.includes('drink')) inv.push('drink');
+          ammo.drink = (ammo.drink || 0) + 1; renderItems();
+          opening = null; phase = 'play'; pt = 0; lastInput = t - 1.5; return;
+        }
         const hs = handItems();
         if (!WEAR.includes(c.kind) && hs.length >= 2 && keepScore(c.kind) < Math.min(...hs.map(keepScore))) {
           // 손이 꽉 찼고 새것이 덜 중요하면 새것을 바닥에 둠 (나중에 집을 수 있음)
@@ -4201,16 +4253,17 @@ async function start() {
         lastInput = t;
       }
     } else if (phase === 'rest') {
-      // 지침: 쪼그리고 눈 감고 숨 고르기 → 체력이 가득 차면 폴짝
-      const k = Math.min(pt / 0.35, 1) * (1 - THREE.MathUtils.clamp((pt - REST_T + 0.3) / 0.3, 0, 1));
-      energy = Math.min(1, pt / (REST_T - 0.3)); lifeBar.until = clock + 1.2;
-      ex.press = (0.26 + Math.sin(pt * 4) * 0.04) * k; ex.eyes = 1 - 0.88 * k; ex.headTilt = 0.2 * k; ex.tilt = 0.06 * k; ex.armL = ex.armR = 0.12 * k;
-      if (pt > REST_T) {
-        energy = 1; ex.press = 0; ex.eyes = 1; ex.headTilt = 0; ex.tilt = 0; ex.armL = ex.armR = 0;
+      // 체력이 바닥남: 뒤로 벌렁 자빠져 반쯤 찰 때까지 쉼 → 벌떡
+      if (down) { gain(0.5 * dt / REST_T); lifeBar.until = clock + 1.2; } else restUp += dt / 0.3;
+      if (pt > 0.25 && pt - dt <= 0.25) { sfx.thud(0.7); chara.poke(0.9); }
+      const k = Math.min(pt / 0.25, 1) * (1 - Math.min(restUp, 1));
+      lieFlat(k, pt > 0.25 ? k : 0);
+      if (restUp >= 1) {
+        standUp();
         phase = 'play'; pt = 0; lastInput = t - 2.5; hopV = Math.max(hopV, 1.8); chara.poke(0.8); say('다시 힘이 난다!');
       }
-    } else if (phase === 'play' && energy <= 0 && hopY <= 0 && !goal?.held && awlSpree <= 0 && openAt < 0 && env.open < 1) {
-      phase = 'rest'; pt = 0; chara.setState('idle'); say('헥헥… 잠깐만 쉬자');
+    } else if (phase === 'play' && down && hopY <= 0 && !goal?.held && openAt < 0 && env.open < 1) {
+      phase = 'rest'; pt = 0; restUp = 0; chara.setState('idle'); say('헥헥… 힘이 다 빠졌다…');
     } else if (phase === 'play') {
       let ix = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
       let iz = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
@@ -4253,7 +4306,7 @@ async function start() {
         if ((specialWait.boots ?? 0) > t) autoDemo = autoDemo.filter((x) => x !== 'boots');
         const needCap = !chopTool() || (!inv.includes('springs') && env.cubes.some((c) => !c.broken && c.float));
         // 스페셜 캡슐(스포츠 공·무한 배터리)은 도구가 다 있어도 열어 봄
-        let cap = (needCap ? capsulesLeft() : capsulesLeft().filter((c) => c.special)).sort((a, b2) => Math.hypot(a.g.position.x - pos.x, a.g.position.z - pos.z) - Math.hypot(b2.g.position.x - pos.x, b2.g.position.z - pos.z))[0] || null;
+        let cap = (needCap ? capsulesLeft() : capsulesLeft().filter((c) => c.special || (c.kind === 'drink' && energy < 0.6))).sort((a, b2) => Math.hypot(a.g.position.x - pos.x, a.g.position.z - pos.z) - Math.hypot(b2.g.position.x - pos.x, b2.g.position.z - pos.z))[0] || null;
         // 송풍기 쓸 횟수가 남아 있으면 다 쓸 때까지 레이저로 도로 바꾸지 않음
         const fanBusy = autoDemo.includes('fan') && inv.includes('fan') && (ammo.fan ?? 0) > 0;
         // 스프링을 찾느라 송곳이 필요한 동안엔 레이저를 다시 집지 않음 (둘을 번갈아 집었다 놓으며 멈추지 않게)
@@ -4269,7 +4322,8 @@ async function start() {
         const c = cap || capBall ? null : nearestCube();
         const nearPop = !capBall && !goal && inv.includes('awl') && t > awlNearT ? env.balls.filter((o) => !o.held && !o.falling && !o.pour)
           .map((o) => ({ o, d: Math.hypot(o.mesh.position.x - pos.x, o.mesh.position.z - pos.z) - o.r })).filter((x) => x.d < 0.6).sort((a, b2) => a.d - b2.d)[0]?.o : null;
-        if (nearPop) {
+        if (!goal && inv.includes('drink') && energy < 0.7) startUse('drink');
+        else if (nearPop) {
           // 송곳을 들고 있으면 오뚝이 공만이 아니라 가까이 있는 공은 다 콕 (가는 길도 트임)
           awlNearT = t + 2.5; equip('awl'); awlTarget = nearPop; startUse('awl');
         } else if (capBall) {
@@ -4606,7 +4660,7 @@ async function start() {
         }
         if (pt > 1.5) {
           // 버티다가 꽈당
-          phase = 'knock'; pt = 0; knocked = true; tire(TIRE.knock);
+          phase = 'knock'; pt = 0; knocked = true; hurt(TIRE.knock);
           sfx.thud(1); shockwave(0.8);
           chara.poke(1.6);
           chara.setState('lie');
@@ -5251,7 +5305,7 @@ async function start() {
   window.__dbg.open = (i) => startOpen(env.capsules[i]);
   window.__dbg.pt = () => pt;
   window.__dbg.stats = () => ({ ...closet.stats(), energy, power: power() });
-  window.__dbg.tire = tire;
+  window.__dbg.tire = tire; window.__dbg.gain = gain;
   window.__dbg.back = () => (back ? { t: back.t, y: back.y, landed: back.landed } : null);
   window.__dbg.walk = (x, z) => { pos.x = x; pos.z = z; };
   window.__dbg.worn = () => worn;

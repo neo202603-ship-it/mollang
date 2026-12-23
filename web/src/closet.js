@@ -50,21 +50,22 @@ const LIST = [
   { id: 'cotton', slot: 'color', name: '솜사탕색', rare: 1, tint: ['#ffc2de', '#b5dcff'] },
   { id: 'galaxy', slot: 'color', name: '은하수색', rare: 2, tint: ['#a78bf0', '#ffb5e6'], stars: 1 },
 ];
-// 능력치: 칸과 귀한 정도로 정해짐 [보통, 귀한, 특별]. 얼굴과 키링은 공격력, 옷과 색은 체력, 모자는 골고루
+// 능력치: 칸과 귀한 정도로 정해짐 [보통, 귀한, 특별]. 얼굴과 키링은 공격력, 옷과 색은 체력과 방어력, 모자는 골고루
 const POWER = {
-  hat: { hp: [15, 20, 30], atk: [1, 2, 3] },
-  face: { hp: [5, 10, 20], atk: [2, 3, 4] },
-  body: { hp: [20, 30, 40], atk: [1, 1, 2] },
-  charm: { hp: [5, 10, 20], atk: [2, 3, 4] },
-  color: { hp: [20, 30, 40], atk: [1, 1, 2] },
+  hat: { hp: [15, 20, 30], atk: [1, 2, 3], def: [1, 2, 3] },
+  face: { hp: [5, 10, 20], atk: [2, 3, 4], def: [1, 1, 2] },
+  body: { hp: [20, 30, 40], atk: [1, 1, 2], def: [2, 3, 4] },
+  charm: { hp: [5, 10, 20], atk: [2, 3, 4], def: [1, 1, 2] },
+  color: { hp: [20, 30, 40], atk: [1, 1, 2], def: [1, 2, 3] },
 };
-for (const it of LIST) { it.hp = POWER[it.slot].hp[it.rare]; it.atk = POWER[it.slot].atk[it.rare]; }
+for (const it of LIST) { it.hp = POWER[it.slot].hp[it.rare]; it.atk = POWER[it.slot].atk[it.rare]; it.def = POWER[it.slot].def[it.rare]; }
 // 마법서 조각: 조각마다 마법이 다름. 가챠에서 한 번 얻으면 가방에 계속 남음
 export const MAGIC_LIST = [
   { id: 'lift', name: '둥실 쿵', line: '물건을 들어 올렸다가 떨어뜨려요. 깨지기도 하고 튀어 오르기도 해요.' },
   { id: 'squash', name: '쪼글 펑', line: '물건을 쪼글쪼글 쪼그라트렸다가 펑 터뜨려요.' },
 ];
-export const BASE = { hp: 100, atk: 10 }; // 아무것도 안 입었을 때
+export const BASE = { hp: 100, atk: 10, def: 10 }; // 아무것도 안 입었을 때
+export const BEST = Object.fromEntries(['hp', 'atk', 'def'].map((k) => [k, BASE[k] + Object.values(POWER).reduce((n, p) => n + p[k][2], 0)])); // 가장 좋은 차림
 export const COSMETICS = Object.fromEntries(LIST.map((it) => [it.id, it]));
 
 // 마시멜로 치수로 만든 모양을 몰랑이에게 맞추는 값 (크기, 자리)
@@ -234,7 +235,7 @@ export async function createCloset(kinds, main) {
     /** 지금 노는 캐릭터의 능력치: 기본 + 입은 것 */
     stats() {
       const s = { ...BASE };
-      for (const { id } of SLOTS) { const it = COSMETICS[save.wear[id]]; if (it) { s.hp += it.hp; s.atk += it.atk; } }
+      for (const { id } of SLOTS) { const it = COSMETICS[save.wear[id]]; if (it) { s.hp += it.hp; s.atk += it.atk; s.def += it.def; } }
       return s;
     },
     wearing: (id) => save.wear[COSMETICS[id].slot] === id,
@@ -311,7 +312,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     if (!id) { info.textContent = tab === 'magic' ? '가챠에서 나온 마법서 조각이 모여요. 조각마다 마법이 달라요.' : '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
     const it = COSMETICS[id], b = document.createElement('b');
     b.textContent = locked ? '???' : it.name;
-    info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''} · 체력 +${it.hp}, 공격력 +${it.atk}`);
+    info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''} · 체력 +${it.hp}, 공격력 +${it.atk}, 방어력 +${it.def}`);
   }
   const TABS = [...SLOTS, { id: 'magic', name: '마법' }];
   // 마법 조각 모음: 조각을 누르면 무슨 마법인지 알려 줌
@@ -335,7 +336,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     const { save, list } = closet;
     count.textContent = `${save.owned.length} / ${list.length}`;
     const st = closet.stats();
-    for (const k of ['hp', 'atk']) {
+    for (const k of ['hp', 'atk', 'def']) {
       stats.querySelector(`.${k} b`).textContent = st[k];
       stats.querySelector(`.${k} small`).textContent = st[k] > BASE[k] ? `+${st[k] - BASE[k]}` : '';
     }
@@ -358,7 +359,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       b.setAttribute('aria-pressed', String(closet.wearing(it.id)));
       b.setAttribute('aria-label', have ? it.name : `아직 못 찾은 ${RARITY[it.rare]} 꾸미기`);
       const n = document.createElement('span'); n.className = 'nm'; n.textContent = have ? it.name : '???';
-      const p = document.createElement('span'); p.className = 'pw'; p.textContent = `체력+${it.hp} 공격+${it.atk}`;
+      const p = document.createElement('span'); p.className = 'pw'; p.textContent = `체력+${it.hp}\n공격+${it.atk} 방어+${it.def}`;
       b.append(closet.picture(it.id, renderer, chara), n, p);
       b.addEventListener('click', () => {
         if (!have) { tell(it.id, true); return; }

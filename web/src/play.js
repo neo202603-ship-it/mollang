@@ -1524,7 +1524,7 @@ async function start() {
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: e.color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     glow.position.copy(at); glow.scale.setScalar(1.4); g.add(glow);
     spill = { e, at, g, parts, glow, mat };
-    gain(1); lifeBar.until = clock + 2.4; // 기운을 받으면 체력이 가득 참
+    startSurge(0.95); // 기운이 몸에 빨려 들기 시작할 때부터 게이지가 차오름
     phase = 'spill'; pt = 0; chara.setState('idle');
     sfx.appear && sfx.appear(e.shape); sfx.spread && sfx.spread(e.shape);
     say(['우와, 기운이 쏟아진다!', '와르르— 기운이 넘쳐 나온다!', `${e.name}이 왈칵!`][Math.floor(Math.random() * 3)]);
@@ -1743,7 +1743,7 @@ async function start() {
     const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
     closet.bags.reach(level + 1); drawPurse();
-    handCount = 0; gift = null; energy = 1; down = false; clearBack(); drawStars();
+    handCount = 0; gift = null; energy = 1; down = false; surge = null; gaugesEl.classList.remove('surge'); clearBack(); drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     const r = rng(level * 31 + 5);
     // 기운 순서는 공간마다 다름. 번개 기운은 4단계부터 한 번 꼭 들어가고, 모자라면 색이 겹침
@@ -2329,11 +2329,11 @@ async function start() {
   const lifeBar = (() => {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false }));
     sp.scale.set(0.8, 0.2, 1); sp.renderOrder = 22; sp.visible = false; scene.add(sp);
-    return { sp, g: cv.getContext('2d'), tex, shown: -1, until: 0 };
+    return { sp, g: cv.getContext('2d'), tex, shown: -1 };
   })();
-  function tire(n) { energy = Math.max(0, energy - n / closet.stats().hp); if (energy <= 0) down = true; lifeBar.until = clock + 2.4; }
+  function tire(n) { energy = Math.max(0, energy - n / closet.stats().hp); if (energy <= 0) down = true; }
   const hurt = (n) => tire(n * BASE.def / closet.stats().def); // 데미지: 방어력만큼 덜 아픔
   function gain(k) { energy = Math.min(1, energy + k); if (energy >= 0.5) down = false; }
   // 뒤로 벌렁 누운 자세 (k: 0 서 있음 ~ 1 누움). 머리 위로 별이 빙글
@@ -2354,16 +2354,31 @@ async function start() {
   // 화면 왼쪽 위 게이지: 체력은 지금 남은 만큼, 공격력과 방어력은 가장 좋은 차림에 견준 만큼
   const gaugeEl = Object.fromEntries(['hp', 'atk', 'def'].map((k) => [k, document.querySelector(`#gauges .${k}`)]));
   const gaugeNow = {};
+  // 기운 흡수: 체력이 끝까지 차오르고, 공격력과 방어력 막대도 0부터 제 값까지 차례로 차오르며 반짝임 (두 능력치 값은 그대로)
+  const SURGE_T = 1.2, gaugesEl = document.querySelector('#gauges');
+  let surge = null; // { t, from }
+  function startSurge(delay) { if (surge && surge.t < 0) return; surge = { t: -delay, from: null }; }
+  const surgeAt = (i) => (surge && surge.t >= 0 ? ease(THREE.MathUtils.clamp((surge.t - i * 0.18) / (SURGE_T - 0.36), 0, 1)) : 1);
+  function updateSurge(dt) {
+    if (!surge) return;
+    surge.t += dt;
+    if (surge.t < 0) return;
+    if (surge.from === null) { surge.from = energy; down = false; gaugesEl.classList.add('surge'); }
+    energy = Math.max(energy, surge.from + (1 - surge.from) * surgeAt(0));
+    for (let i = 0; i < 3; i++) { const at = SURGE_T - 0.36 + i * 0.18; if (surge.t >= at && surge.t - dt < at) sfx.fill(i * 2, 'star'); }
+    if (surge.t > SURGE_T + 0.5) { energy = 1; surge = null; gaugesEl.classList.remove('surge'); }
+  }
   function drawGauges() {
-    const st = closet.stats(), v = { hp: energy, atk: st.atk / BEST.atk, def: st.def / BEST.def };
+    const st = closet.stats(), v = { hp: energy, atk: st.atk / BEST.atk * surgeAt(1), def: st.def / BEST.def * surgeAt(2) };
     for (const k in v) { const n = Math.round(v[k] * 100); if (n === gaugeNow[k]) continue; gaugeNow[k] = n; gaugeEl[k].querySelector('b').style.width = n + '%'; if (k === 'hp') gaugeEl.hp.classList.toggle('low', n <= 25); }
   }
   function updateLife(dt) {
     if (phase === 'play' && !down) gain(0.4 * dt / closet.stats().hp);
-    drawGauges();
-    const fade = phase === 'doorScene' || phase === 'enter' || phase === 'descend' ? 0 : Math.min(1, Math.max(0, (lifeBar.until - clock) / 0.4));
-    lifeBar.sp.visible = fade > 0; lifeBar.sp.material.opacity = fade;
-    if (!fade) return;
+    updateSurge(dt); drawGauges();
+    // 머리 위 막대는 늘 보임 (Neo). 문 너머로 사라질 때만 숨김. 기운이 차오를 땐 통통 커졌다 돌아옴
+    lifeBar.sp.visible = phase !== 'enter';
+    const puff = surge && surge.t > 0 ? 1 + 0.18 * Math.sin(Math.min(surge.t / SURGE_T, 1) * Math.PI) : 1;
+    lifeBar.sp.scale.set(0.8 * puff, 0.2 * puff, 1);
     const v = Math.round(energy * 100);
     if (v !== lifeBar.shown) {
       lifeBar.shown = v;
@@ -3017,7 +3032,7 @@ async function start() {
           // 체력이 바닥났으면 반쯤 찰 때까지 누운 채로 쉼
           if (down && sitT > 0.18 + SIT_HOLD() - 0.05) {
             if (!downSaid) { downSaid = true; say('체력이 바닥났다… 좀 누워 있자'); }
-            sitT -= dt; pt -= dt; gain(0.5 * dt / REST_T); lifeBar.until = clock + 1.2;
+            sitT -= dt; pt -= dt; gain(0.5 * dt / REST_T);
           } else if (!down) downSaid = false;
           // 주저앉은 채 얼떨떨: 고개가 갸웃갸웃, 눈은 가늘게, 머리 위로 별이 빙글
           const hold = SIT_HOLD(), a = Math.min(sitT / 0.18, 1);
@@ -3210,7 +3225,7 @@ async function start() {
       const up = ease(Math.min(pt / 0.35, 1)) * (1 - ease(THREE.MathUtils.clamp((pt - 1.7) / 0.3, 0, 1)));
       ex.fwdR = 2.8 * up; ex.armR = -0.5 * up; ex.headTilt = -0.28 * up; ex.eyes = 1 - 0.8 * up;
       for (const g of [0.55, 0.9, 1.25]) if (pt > g && pt - dt <= g) { sfx.bonk(0.35, 0.05); chara.poke(0.25); say(g < 0.6 ? '꿀꺽!' : g < 1 ? '꿀꺽꿀꺽!' : '벌컥벌컥!'); }
-      if (pt > 1.5 && pt - dt <= 1.5) { gain(0.3); lifeBar.until = clock + 2.4; [0, 1, 2].forEach((i) => sfx.fill(i * 2, 'star')); say('캬~ 힘이 난다!'); }
+      if (pt > 1.5 && pt - dt <= 1.5) { gain(0.3); [0, 1, 2].forEach((i) => sfx.fill(i * 2, 'star')); say('캬~ 힘이 난다!'); }
       if (pt > 2.1) {
         ex.fwdR = ex.armR = ex.headTilt = 0; ex.eyes = 1;
         ammo.drink = (ammo.drink || 1) - 1;
@@ -4306,7 +4321,7 @@ async function start() {
       }
     } else if (phase === 'rest') {
       // 체력이 바닥남: 뒤로 벌렁 자빠져 반쯤 찰 때까지 쉼 → 벌떡
-      if (down) { gain(0.5 * dt / REST_T); lifeBar.until = clock + 1.2; } else restUp += dt / 0.3;
+      if (down) { gain(0.5 * dt / REST_T); } else restUp += dt / 0.3;
       if (pt > 0.25 && pt - dt <= 0.25) { sfx.thud(0.7); chara.poke(0.9); }
       const k = Math.min(pt / 0.25, 1) * (1 - Math.min(restUp, 1));
       lieFlat(k, pt > 0.25 ? k : 0);

@@ -193,6 +193,7 @@ export function createNature({ scene, glowTex, tex, sfx, floorR, balls, heft, bu
   const shaftMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(fadeCv), color: '#ffc04a', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
   additive.push(shaftMat);
   const shaft = add(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.4, 5, 28, 1, true), shaftMat));
+  const shaftSun = add(new THREE.Sprite(mat(tex.sun, '#ffb02e', { blending: THREE.NormalBlending }))); // 햇살 위의 작은 해: 태양 기운이 비추는 빛임을 알아보게
   let shaftT = 0, shaftCube = null;
 
   // 숲: 새싹과 일곱 색 꽃
@@ -290,18 +291,19 @@ export function createNature({ scene, glowTex, tex, sfx, floorR, balls, heft, bu
     // 밝은 공간에서는 빛을 더하면 하얗게 날아가 색이 안 보이므로 색을 그대로 칠함
     setLight(v) { light = v; for (const m of [...additive, ...ENERGIES.map((e) => e.pointMat)]) { m.blending = v ? THREE.NormalBlending : THREE.AdditiveBlending; m.needsUpdate = true; } },
     get blending() { return light ? THREE.NormalBlending : THREE.AdditiveBlending; },
-    begin(e) { hideSwirl(); burnT = 0; burnt = 0; for (const w of waves) w.hit.clear(); if (e.id === 'forest') growT = -1; if (e.id === 'sun') { shaftCube = null; shaftT = 0; } },
+    begin(e) { hideSwirl(); burnT = 0; burnt = 0; for (const w of waves) w.hit.clear(); if (e.id === 'forest') growT = -1; if (e.id === 'sun') { shaftCube = null; shaftT = 0; shaftSun.visible = false; } },
     // 회오리가 도는 동안 매 프레임. t: 지난 시간, k: 세기 0~1
     step(e, dt, t, k, pos) { WORK[e.id]?.(dt, t, k, pos); },
     end: hideSwirl,
-    clear() { hideSwirl(); shaftT = 0; shaftCube = null; shaft.visible = false; growT = -1; for (const p of plants) p.visible = false; drops.visible = false; },
+    clear() { hideSwirl(); shaftT = 0; shaftCube = null; shaft.visible = shaftSun.visible = false; growT = -1; for (const p of plants) p.visible = false; drops.visible = false; },
     // 회오리가 끝난 뒤에도 남는 것: 햇살, 새싹, 튄 물방울
     update(dt, t) {
       if (shaftCube) {
         shaftT -= dt; if (shaftCube.broken) shaftT = Math.min(shaftT, 0.4);
         const p = shaftCube.g.position; shaft.position.set(p.x, 2.4, p.z);
         shaftMat.opacity = Math.min(1, shaftT, SUN_T - shaftT) * (light ? 0.4 : 0.2 + 0.05 * Math.sin(t * 3)); shaft.visible = shaftMat.opacity > 0;
-        if (shaftT <= 0) { shaftCube = null; shaft.visible = false; }
+        shaftSun.position.set(p.x, p.y + 1.15 + Math.sin(t * 3) * 0.06, p.z); shaftSun.scale.setScalar(0.5); shaftSun.material.opacity = Math.min(1, shaftT, SUN_T - shaftT); shaftSun.material.rotation = t * 0.7; shaftSun.visible = shaft.visible;
+        if (shaftT <= 0) { shaftCube = null; shaft.visible = shaftSun.visible = false; }
       }
       if (growT >= 0) {
         growT += dt; heal(GROW_HEAL * dt);

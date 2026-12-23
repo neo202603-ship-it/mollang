@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { selectCharacter, closeSelect, firstCharacter, CHARACTERS } from './select.js';
 import { BASE, BEST, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS, MAGIC_MAX } from './closet.js';
 import { COINS } from './bags.js';
+import { createGoods, GOODS, GOODS_BY_ID, GOODS_LEVEL, GUARD_DEF } from './goods.js';
+import goodsBytes from './goods.glb';
 import jellyBytes from './jellyfish.glb';
 import propsBytes from './props.glb';
 import vortexBytes from './vortex.glb';
@@ -105,7 +107,8 @@ async function start() {
   const propsGltf = await new GLTFLoader().parseAsync(propsBytes.buffer.slice(propsBytes.byteOffset, propsBytes.byteOffset + propsBytes.byteLength), '');
   const magicGltf = await new GLTFLoader().parseAsync(magicBytes.buffer.slice(magicBytes.byteOffset, magicBytes.byteOffset + magicBytes.byteLength), ''); // 마법서 조각
   const drinkGltf = await new GLTFLoader().parseAsync(drinkBytes.buffer.slice(drinkBytes.byteOffset, drinkBytes.byteOffset + drinkBytes.byteLength), ''); // 에너지 음료
-  const propTpl = (kind) => propsGltf.scene.getObjectByName(`prop_${kind}`) || magicGltf.scene.getObjectByName(`prop_${kind}`) || drinkGltf.scene.getObjectByName(`prop_${kind}`);
+  const goodsGltf = await new GLTFLoader().parseAsync(goodsBytes.buffer.slice(goodsBytes.byteOffset, goodsBytes.byteOffset + goodsBytes.byteLength), ''); // 가게에서 파는 카드와 아이템
+  const propTpl = (kind) => propsGltf.scene.getObjectByName(`prop_${kind}`) || magicGltf.scene.getObjectByName(`prop_${kind}`) || drinkGltf.scene.getObjectByName(`prop_${kind}`) || goodsGltf.scene.getObjectByName(`prop_${kind}`);
   function fromTemplate(kind, colors, rand, override = {}) {
     const g = propTpl(kind).clone(true);
     g.position.set(0, 0, 0);
@@ -1206,7 +1209,7 @@ async function start() {
     const key = sec + (hurry ? '!' : '');
     if (C.shown !== key) {
       C.shown = key;
-      const g = C.cv.getContext('2d'), W = C.cv.width, H = C.cv.height, k = timeLeft / LIMIT, ink = hurry ? '#ff6b7d' : '#ffe9b0';
+      const g = C.cv.getContext('2d'), W = C.cv.width, H = C.cv.height, k = Math.min(1, timeLeft / LIMIT), ink = hurry ? '#ff6b7d' : '#ffe9b0';
       g.clearRect(0, 0, W, H); g.fillStyle = '#1a1426'; g.beginPath(); g.roundRect(0, 0, W, H, 32); g.fill();
       g.fillStyle = ink; g.font = '900 96px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(clockText(sec), W / 2, 60);
       g.fillStyle = '#4a4176'; g.beginPath(); g.roundRect(36, 114, W - 72, 14, 7); g.fill();
@@ -1353,7 +1356,7 @@ async function start() {
   let coinDing = 0;
   const drawPurse = () => {
     const n = closet.bags.coins - coinsOut.reduce((sum, c) => sum + c.n, 0);
-    purseN.textContent = n.toLocaleString('ko-KR'); purse.setAttribute('aria-label', `금화 ${n}개, 가방 가게 열기`); purse.classList.toggle('fresh', closet.bags.canGrow); purse.dataset.n = '!';
+    purseN.textContent = n.toLocaleString('ko-KR'); purse.setAttribute('aria-label', `금화 ${n}개, 가방 가게 열기`); purse.classList.toggle('fresh', closet.bags.canGrow || closet.bags.goodsNew); purse.dataset.n = '!';
   };
   function dropCoins(at, n) {
     closet.bags.earn(n);
@@ -1878,7 +1881,8 @@ async function start() {
     stage = stageFor(level);
     const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
-    closet.bags.reach(level + 1); drawPurse();
+    const shopOpens = closet.bags.reach(level + 1) && level + 1 === GOODS_LEVEL; drawPurse(); goods.clear();
+    if (!closet.bags.guarded(level)) closet.bags.setGuard(-1); // 방패는 쓴 단계에서만
     handCount = 0; gift = null; energy = 1; down = false; clearBoost(); clearBack(); drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     timeLeft = LIMIT; ticking = false; clockLook = 0;
@@ -1908,7 +1912,7 @@ async function start() {
     placeMagic(r);
     updateHoles();
     levelEl.textContent = `${level + 1}단계 · ${th.name} · 기운 ${stage.need}개`; renderItems();
-    showBanner(`${level + 1}단계 · ${th.name}\n${LIMIT_MIN}분 안에 ${stage.intro}\n${env.capsules.some((c) => MAGIC.includes(c.kind)) ? '반짝이는 캡슐에 마법서 조각이 들어 있어!' : stage.tip}`);
+    showBanner(`${level + 1}단계 · ${th.name}\n${LIMIT_MIN}분 안에 ${stage.intro}\n${env.capsules.some((c) => MAGIC.includes(c.kind)) ? '반짝이는 캡슐에 마법서 조각이 들어 있어!' : shopOpens ? '가게에 마법 카드와 특수 아이템이 들어왔어!' : stage.tip}`);
   }
   const ex = chara.extra;
   const ease = (x) => x * x * (3 - 2 * x);
@@ -1939,7 +1943,8 @@ async function start() {
           b.mesh.position.z = pos.z + nz * min;
           const push = Math.max(0, dvx * nx + dvz * nz);
           const rel = (b.vx - dvx) * nx + (b.vz - dvz) * nz;
-          if (rel < 0) {
+          if (b.ice > 0) { b.vx = nx * (0.4 + push * 1.5); b.vz = nz * (0.4 + push * 1.5); } // 얼음 카드: 저항도 튀어 오름도 없이 스르르 비켜남
+          else if (rel < 0) {
             const kick = (1.1 + push * 1.6) * Math.min(1, (0.25 / b.r) ** 1.3) * w;
             b.vx += nx * kick - rel * nx * 0.5;
             b.vz += nz * kick - rel * nz * 0.5;
@@ -1975,7 +1980,7 @@ async function start() {
       if (b.held) continue;
       // 굴러가며 서서히 멈춤
       const sp = Math.hypot(b.vx, b.vz);
-      const fr = Math.max(0, 1 - dt * 0.5); // 잘 굴러가게 (밀린 공이 금방 서지 않음)
+      const fr = Math.max(0, 1 - dt * (b.ice > 0 ? 2.2 : 0.5)); // 잘 굴러가게 (밀린 공이 금방 서지 않음)
       b.vx *= fr; b.vz *= fr;
       b.mesh.position.x += b.vx * dt;
       b.mesh.position.z += b.vz * dt;
@@ -2050,7 +2055,8 @@ async function start() {
       if (b.cap && !b.falling) {
         if (!b.home) { b.home = { x: b.mesh.position.x, z: b.mesh.position.z }; b.tx = 0; b.tz = 0; b.tvx = 0; b.tvz = 0; }
         { const mx = b.mesh.position.x - b.home.x, mz = b.mesh.position.z - b.home.z;
-          if (Math.hypot(mx, mz) > 0.06) { const k = 1 - Math.exp(-dt * 2.6 * w); b.home.x += mx * k; b.home.z += mz * k; } }
+          if (b.ice > 0) { b.home.x = b.mesh.position.x; b.home.z = b.mesh.position.z; }
+          else if (Math.hypot(mx, mz) > 0.06) { const k = 1 - Math.exp(-dt * 2.6 * w); b.home.x += mx * k; b.home.z += mz * k; } }
         const ox = b.mesh.position.x - b.home.x, oz = b.mesh.position.z - b.home.z;
         b.vx -= ox * 24 * dt; b.vz -= oz * 24 * dt;          // 제자리로 끌어당김
         const dmp = Math.exp(-dt * 2.4); b.vx *= dmp; b.vz *= dmp; // 몇 번 흔들리다 멈춤
@@ -2698,6 +2704,7 @@ async function start() {
   let defDrop = 0; // 0~1, 떨어진 뒤 줄어든 방어력 (25초에 걸쳐 돌아옴, 방어력 기운을 받으면 바로 회복)
   function heroStats() {
     const st = closet.stats();
+    if (closet.bags.guarded(level)) st.def += GUARD_DEF; // 방패
     for (const k of ['atk', 'def']) if (boost[k] > 0) st[k] += Math.max(BEST[k] - st[k], st[k] * 0.3) * boost[k]; // 이미 가장 좋은 차림이어도 30%는 강해짐
     if (defDrop > 0) st.def *= 1 - 0.35 * defDrop; // 바닥 밖으로 떨어지면 방어력이 잠시 줄었다가 돌아옴
     return st;
@@ -3198,7 +3205,7 @@ async function start() {
   function renderItems() {
     if (!itemsEl) return;
     // 단계·도구 목록·든 것이 그대로면 숫자 배지만 고침 (버튼을 다시 만들지 않아 깜박이거나 밀리지 않게)
-    const key = level + '|' + inv.join(',') + '|' + equipped + '|' + inv.map((k) => (ammo[k] == null ? 'n' : 'a')).join('');
+    const key = level + '|' + inv.join(',') + '|' + equipped + '|' + inv.map((k) => (ammo[k] == null ? 'n' : 'a')).join('') + '|' + goods.armed + GOODS.map((it) => closet.bags.stock(it.id)).join('');
     if (key === itemsKey) {
       for (const b of [...itemsEl.children, ...spellsEl.children]) { if (!b.dataset.k) continue; if (!MAGIC.includes(b.dataset.k)) b.classList.toggle('empty', ammo[b.dataset.k] === 0); const n = b.querySelector('.cnt'), t = cntText(b.dataset.k); if (n && t != null && n.textContent !== t) n.textContent = t; }
       return;
@@ -3226,6 +3233,16 @@ async function start() {
 
       b.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); tapItem(k); });
       (MAGIC.includes(k) ? spellsEl : itemsEl).append(b); // 모은 마법은 왼쪽 게이지 아래에 따로
+    }
+    // 가게에서 산 카드와 아이템은 도구 뒤에. 단계가 바뀌어도 남음
+    for (const it of GOODS) {
+      const n = closet.bags.stock(it.id); if (!n) continue;
+      const b = document.createElement('button'), url = itemIcon(it.id);
+      b.className = `item good${goods.armed === it.id ? ' on' : ''}`; b.dataset.good = it.id; b.setAttribute('aria-label', `${it.name} ${n}개, ${goods.armed === it.id ? '쓰기' : '고르기'}`);
+      b.append(Object.assign(document.createElement('img'), { className: 'ic3d', src: url || '', alt: '' }), Object.assign(document.createElement('span'), { className: 'nm', textContent: it.short }), Object.assign(document.createElement('span'), { className: 'cnt', textContent: String(n) }));
+      b.addEventListener('pointerdown', (e) => e.stopPropagation());
+      b.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); goods.tap(it.id); });
+      itemsEl.append(b);
     }
     if (spellsEl.children.length) {
       const lv = magicLv(), tag = Object.assign(document.createElement('div'), { className: 'lv' + (shownLv && lv > shownLv ? ' up' : ''), textContent: lv >= MAGIC_MAX ? '만렙' : `Lv.${lv}` });
@@ -4505,6 +4522,19 @@ async function start() {
       if (casting && Math.random() < dt * 14) sparkle(pageM.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.4, 0)), MAGIC_INK[k], 0, 0.6, 0, 0.12);
     }
   }
+  // ── 가게에서 산 마법 카드와 특수 아이템 (goods.js)
+  const goods = createGoods({
+    pos, sfx, say, tell, bags: closet.bags, LIVES, env: () => env, level: () => level, now: () => clock, sparkle, damage, model: itemModel,
+    live: () => ticking && !['timeUp', 'enter', 'heroOut'].includes(phase), running: () => ticking && filled.length < stage.need,
+    ring: impactRing, crack: addCracks, busy: (c) => c === opening, redraw: () => renderItems(), poke: (v) => chara.poke(v),
+    facing: () => Math.atan2(camera.position.x - pos.x, camera.position.z - pos.z),
+    breakCube: (c, line) => { const was = byHand; byHand = true; breakCubeNow(c, line); byHand = was; }, // 사람이 산 카드로 깬 것이니 선물 별도 늘어남
+    star: () => { const m = fromTemplate('star', ['#ffd84d', '#ffd84d', '#ffd84d'], () => 0); m.scale.setScalar(0.7); return m; },
+    addTime: (s) => { timeLeft += s; }, lives: () => lives, addLife: () => { setLives(Math.min(LIVES, lives + 1)); livesEl.classList.remove('gain'); void livesEl.offsetWidth; livesEl.classList.add('gain'); },
+    armor: () => { defDrop = 0; },
+  });
+  closet.onChange(() => renderItems());
+  window.__dbg.goods = goods;
   // 마법 거는 몸짓: 둥실은 두 팔을 천천히 들었다가 확 내리고, 쪼글은 앞에서 두 손을 꾸욱 모음
   function castPose(dt, t) {
     const e = 1 - Math.exp(-dt * 12), go = (n, v) => { ex[n] += (v - ex[n]) * e; };
@@ -5187,7 +5217,7 @@ async function start() {
         const facing = Math.cos(d) > 0.3 ? 1 : 0.35; // 돌아서는 중엔 천천히
         // 공이 빽빽한 곳에선 허우적허우적 헤치며 나아감 (조금 느려짐)
         let crowd = 0;
-        for (const b of env.balls) { if (b.held || b.falling) continue; const dd = Math.hypot(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z); if (dd < b.r + 0.55) crowd++; }
+        for (const b of env.balls) { if (b.held || b.falling || b.ice > 0) continue; const dd = Math.hypot(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z); if (dd < b.r + 0.55) crowd++; }
         flail += ((crowd >= 2 ? Math.min(1, (crowd - 1) / 3) : 0) - flail) * (1 - Math.exp(-dt * 6));
         const speed = (goal ? 1.05 : autoMode ? 0.95 : 1.15) * facing * (1 - 0.28 * flail);
         pos.x += (ix / len) * speed * dt;
@@ -5690,7 +5720,7 @@ async function start() {
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
     { const bm = env.group.userData.beam; if (bm) { const on = phase === 'descend' || phase === 'release' || phase === 'fall'; bm.material.opacity += ((on ? 0.07 : 0) - bm.material.opacity) * (1 - Math.exp(-dt * 3)); bm.visible = bm.material.opacity > 0.003; } }
-    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt); nature.update(dt, t); updateClusters(dt, t);
+    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); goods.update(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt); nature.update(dt, t); updateClusters(dt, t);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];
       sh.life -= dt; sh.vy -= 9 * dt;
@@ -6127,7 +6157,7 @@ async function start() {
     e.currentTarget.blur(); endPress(); keys.clear();
     const { save, bags } = closet;
     wipeDlg.querySelector('.who').textContent = charaName;
-    wipeDlg.querySelector('.what').textContent = `꾸미기 ${save.owned.length + save.held.length}개, 금화 ${bags.coins.toLocaleString('ko-KR')}개, 가방 ${bags.count}개, 마법 조각 ${save.magic.length}개`;
+    wipeDlg.querySelector('.what').textContent = `꾸미기 ${save.owned.length + save.held.length}개, 금화 ${bags.coins.toLocaleString('ko-KR')}개, 가방 ${bags.count}개, 마법 조각 ${save.magic.length}개, 카드와 아이템 ${GOODS.reduce((n, it) => n + bags.stock(it.id), 0)}개`;
     wipeDlg.showModal();
   });
   wipeDlg.addEventListener('keydown', (e) => e.stopPropagation()); // 게임 조작 키로 새지 않게

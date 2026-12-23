@@ -148,6 +148,7 @@
   @keyframes sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
   @media (prefers-reduced-motion: reduce) { #gauges.surge, #gauges.surge .up b { animation: none; } }
   @media (max-height: 460px) { #gauges { padding: 4px 8px 4px 6px; gap: 3px; } }
+  #items .item.good { background: #5a3a16e6; border-color: #ffcf4d; } #items .item.good.on { background: #ffd59e; border-color: #fff; }
   #closetq { margin: 0; width: var(--tool); height: var(--tool); box-sizing: border-box; padding: 0; display: grid; place-items: center; align-content: center; gap: 2px; font-size: 10.5px; font-weight: 700; line-height: 1.1;
     background: #3a3163; color: #f4eeff; border: 2px solid #ffd59e; border-radius: 14px; box-shadow: 3px 3px 0 #0e0b1c; }
   #closetq svg { width: 26px; height: 26px; }
@@ -166,6 +167,7 @@
   #lives { color: #ffe9b0; border-color: #ff9db9; pointer-events: none; }
   #lives svg { width: 20px; height: 20px; fill: #ff5f86; stroke: #fff; stroke-width: 1.8; transition: fill .3s; } #lives svg.off { fill: #0e0b1c; stroke: #c9b8ff88; }
   #lives b { display: none; min-width: 44px; margin-right: 3px; text-align: center; font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; } #lives.timed b { display: block; }
+  #lives.gain { animation: pop .6s cubic-bezier(.3,1.8,.5,1); }
   #lives.hurry b { color: #ff8a99; } #lives.lose { animation: lose .7s ease; }
   @keyframes lose { 0%, 100% { transform: none; } 15% { transform: scale(1.25); } 30%, 60% { transform: scale(1.15) translateX(-5px); } 45%, 75% { transform: scale(1.1) translateX(5px); } }
   @media (prefers-reduced-motion: reduce) { #lives.lose { animation: none; } }
@@ -201,6 +203,8 @@
   #closet.shop .stats { display: none; }
   #closet .cell.bag .slots { font-size: 13px; font-weight: 900; color: #ffe9b0; } #closet .cell.bag .price { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #2a2347; color: #f4eeff; white-space: nowrap; }
   #closet .cell.bag.ok .price { background: #ffcf4d; color: #2a2347; } #closet .cell.bag.level img { opacity: .45; } #closet .cell.bag.pick { border-color: #ffcf4d; } #closet .cell.bag[aria-pressed="true"] .slots { color: #8a5a10; }
+  #closet .sect { grid-column: 1 / -1; margin: 4px 2px -4px; font-size: 14px; font-weight: 900; color: #ffe9b0; } #closet .cell.good { position: relative; } #closet .cell.good.full .price { opacity: .6; }
+  #closet .cell.good .own { position: absolute; top: -7px; right: -5px; padding: 1px 7px; border-radius: 10px; background: #ff6f91; color: #fff; font-size: 12px; font-weight: 900; }
   /* 전체 보기: 도감이 화면을 다 덮고 모든 칸이 한 화면에 */
   #closet.whole .sheet { top: calc(66px + env(safe-area-inset-top)); height: auto; } #closet.whole .stats { display: none; }
   #closet.whole .info { min-height: 58px; margin: 8px 4px; }

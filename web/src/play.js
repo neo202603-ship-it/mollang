@@ -2003,7 +2003,7 @@ async function start() {
     let v = null; try { v = JSON.parse(localStorage.getItem(VITALS_KEY)); } catch { /* 망가진 저장은 버림 */ }
     if (!v || v.level !== level) v = {};
     const num = (x, max, or) => (Number.isFinite(x) ? THREE.MathUtils.clamp(x, 0, max) : or);
-    energy = num(v.energy, 1, START_HP); guard = num(v.guard, 1, 1); mana = num(v.mana, MANA.max, 0); down = energy < 0.5 && (energy <= 0 || !!v.down);
+    energy = num(v.energy, 1, START_HP); guard = num(v.guard, 1, 1); mana = num(v.mana, MANA.max, 0); manaPour = 0; down = energy < 0.5 && (energy <= 0 || !!v.down);
     for (const k of ['atk', 'def']) { boost[k] = num(v[k]?.[0], 1, 0); boostHold[k] = num(v[k]?.[1], BOOST_HOLD, 0); }
     for (const k of MAGIC) { cool[k] = num(v.cool?.[k], COOL, 0); if (!cool[k]) delete cool[k]; }
   }
@@ -2034,15 +2034,15 @@ async function start() {
     for (const k of Object.keys(worn)) unwear(k); hoops.length = 0; balloonY = null; laserInf = false;
     ex.splay = 0; ex.legSwing = 1; junkFly = [];
     for (const a of arrows) scene.remove(a.m); arrows.length = 0; bowToss = false; clearClusters(); rescueCheck = 2; equipped = null; autoDemo = []; specialWait = {}; magicAt = 0;
-    const cans = ammo.drink || 0; // 안 마신 음료는 다음 공간에도 가져감
+    const cans = DRINKS.filter((k) => ammo[k]).map((k) => [k, ammo[k]]); // 안 마신 음료는 다음 공간에도 가져감
     inv = MAGIC.filter((k) => closet.knows(k)); ammo = {}; // 모은 마법은 다음 공간에서도 그대로
-    if (cans) { inv.push('drink'); ammo.drink = cans; }
+    for (const [k, n] of cans) { inv.push(k); ammo[k] = n; }
     hornUses = 0; floorItems = []; renderItems();
     clearMagic(); if (!carry) loadVitals(); saveVitals(); manaOn = false; showMana(true); // 몸 상태는 앞 단계에서 이어짐
     nature.clear(); { const bg = scene.background; nature.setLight(!!bg && bg.r * 0.3 + bg.g * 0.59 + bg.b * 0.11 > 0.55); }
     placeCubes(r);
     placeCapsules(r);
-    placeMagic(r);
+    placeMagic(r); placeMana();
     pests.spawn(level, stage.pests); startClimate(); pestKx = pestKz = pestEyes = 0;
     updateHoles();
     levelEl.textContent = `${level + 1}단계 · ${th.name} · 기운 ${stage.need}개`; renderItems();
@@ -2653,6 +2653,7 @@ async function start() {
     lift: { name: '둥실 쿵 마법서 조각', short: '둥실 쿵', icon: '📜', line: '물건을 둥실 들어 올렸다가 쿵! 떨어뜨리는 마법이래' },
     squash: { name: '쪼글 펑 마법서 조각', short: '쪼글 펑', icon: '📜', line: '물건을 쪼글쪼글 쪼그라트려 펑! 터뜨리는 마법이래' },
     gust: { name: '휘휘 쏴아 마법서 조각', short: '쏴아', icon: '📜', line: '머리 위에 모은 바람을 쏴아 쏟아서 퍼뜨리는 마법이래' },
+    manadrink: { name: '마나 음료', short: '마나', icon: '🧪', line: '마나 음료다! 마시면 마나가 가득 차' },
     drink: { name: '에너지 음료', short: '음료', icon: '🥤', line: '에너지 음료다! 지칠 때 마시면 힘이 나겠어' },
     // 쓸모없는 것들
     duck: { name: '고무 오리', short: '오리', icon: '🦆', line: '고무 오리…? 이걸 어디다 쓰지' },
@@ -2674,9 +2675,10 @@ async function start() {
   const SPORT = { baseball: 'bat', volley: 'balloons', basket: 'hoop', soccer: 'boots', football: 'helmet' };
   const SPECIALS = Object.values(SPORT);
   const MAGIC = MAGIC_LIST.map((m) => m.id); // 조각마다 다른 마법. 한 번 얻으면 가방에 남음. 새 마법을 더하려면: closet.js MAGIC_LIST, ITEMS, MANA, 단계표 magic, build_magic.py, updateMagic
-  const WEAR = ['springs', 'boots', 'helmet', 'battery', 'drink', ...MAGIC]; // 몸에 입거나 주머니에 넣는 것: 두 손 제한에 안 들어감
+  const DRINKS = ['drink', 'manadrink']; // 마시는 것: 에너지 음료(체력 30%), 마나 음료(마나 가득). 안 마시면 다음 공간에도 가져감
+  const WEAR = ['springs', 'boots', 'helmet', 'battery', ...DRINKS, ...MAGIC]; // 몸에 입거나 주머니에 넣는 것: 두 손 제한에 안 들어감
   const USELESS = ['duck', 'umbrella', 'horn', 'car', 'trumpet'];
-  const ITEM_SCALE = { bow: 1.5, bat: 1.25, balloons: 1.1, hoop: 1.4, boots: 1.0, helmet: 1.0, hammer: 1.15, duck: 1.6, umbrella: 2.3, horn: 2.6, gun: 1.5, laser: 1.5, car: 1.7, trumpet: 1.5, homi: 1.25, drink: 1.25 };
+  const ITEM_SCALE = { bow: 1.5, bat: 1.25, balloons: 1.1, hoop: 1.4, boots: 1.0, helmet: 1.0, hammer: 1.15, duck: 1.6, umbrella: 2.3, horn: 2.6, gun: 1.5, laser: 1.5, car: 1.7, trumpet: 1.5, homi: 1.25, drink: 1.25, manadrink: 1.25 };
   const chopTool = () => (inv.includes('hammer') ? 'hammer' : inv.includes('homi') ? 'homi' : null); // 상자 깨는 도구: 망치 먼저, 없으면 호미
   // 쓸 수 있는 횟수가 정해진 도구 (다 쓰면 버림)
   const CHARGES = { bow: 3, gun: 15, fan: 3, laser: 100, bat: 5, balloons: 1, hoop: 1, boots: 5, helmet: 2 }; // 레이저는 % (초당 25%, 상자 하나 1.5초)
@@ -2961,14 +2963,13 @@ async function start() {
   let surge = null; // { e, t, from }
   const surgeAt = (i) => ease(THREE.MathUtils.clamp((surge.t - i * 0.18) / (SURGE_T - 0.36), 0, 1));
   function startSurge(e, delay) { if (surge) fillSurge(1); endSurge(); surge = { e, t: -delay, from: null }; }
-  function endSurge() { surge = null; gaugesEl.classList.remove('surge'); manaEl.classList.remove('up'); for (const k in gaugeEl) gaugeEl[k].classList.remove('up'); }
+  function endSurge() { surge = null; gaugesEl.classList.remove('surge'); for (const k in gaugeEl) gaugeEl[k].classList.remove('up'); }
   function fillSurge(done) {
-    const from = surge.from ?? { hp: energy, atk: boost.atk, def: boost.def, guard, mana }, at = (i) => done || surgeAt(i);
+    const from = surge.from ?? { hp: energy, atk: boost.atk, def: boost.def, guard }, at = (i) => done || surgeAt(i);
     surge.e.fill.forEach((k, i) => {
       const v = from[k] + (1 - from[k]) * at(i);
       if (k === 'hp') { energy = Math.max(energy, v); if (energy >= 0.5) down = false; } else { boost[k] = v; boostHold[k] = BOOST_HOLD; if (k === 'def') guard = Math.max(guard, from.guard + (1 - from.guard) * at(i)); }
     });
-    mana = Math.max(mana, from.mana + (MANA.max - from.mana) * at(2)); showMana();
   }
   function updateSurge(dt) {
     // 기운 연출을 보는 동안에는 줄지 않음
@@ -2978,8 +2979,8 @@ async function start() {
     surge.t += dt;
     if (surge.t < 0) return;
     if (surge.from === null) {
-      surge.from = { hp: energy, atk: boost.atk, def: boost.def, guard, mana };
-      gaugesEl.classList.add('surge'); manaEl.classList.add('up'); // 마나는 어떤 기운이든 함께 참
+      surge.from = { hp: energy, atk: boost.atk, def: boost.def, guard };
+      gaugesEl.classList.add('surge');
       for (const k of surge.e.fill) gaugeEl[k].classList.add('up');
       tell(`${surge.e.name}: ${STAT_NAME[surge.e.fill[0]]}과 ${STAT_NAME[surge.e.fill[1]]}이 차올라요`);
     }
@@ -3474,7 +3475,7 @@ async function start() {
   { const l = new THREE.DirectionalLight('#fff3fb', 2.1); l.position.set(2, 5, 3); iconScene.add(l); iconScene.add(new THREE.AmbientLight('#8b78d6', 1.0)); iconScene.add(new THREE.AmbientLight('#ffffff', 0.35)); }
   const iconCam = new THREE.PerspectiveCamera(26, 1, 0.01, 50);
   const ICON_TILT = { hammer: 0.7, awl: 0.75, homi: 0.7, bat: 0.75, laser: 0.12, gun: 0, umbrella: 0.5, balloons: 0, hoop: 0, horn: 0.6, trumpet: 0.4, fan: 0, car: 0, duck: 0, springs: 0, boots: 0, helmet: 0, battery: 0.35, lift: 0.1, squash: 0.1 };
-  const ICON_YAW = { laser: 1.75, gun: -1.5, car: -0.9, duck: -0.5, boots: -0.4, helmet: -0.4, lift: -0.15, squash: -0.15, gust: -0.15 };
+  const ICON_YAW = { laser: 1.75, gun: -1.5, car: -0.9, duck: -0.5, boots: -0.4, helmet: -0.4, lift: -0.15, squash: -0.15, gust: -0.15, manadrink: -0.15 };
   function itemIcon(k) {
     const key = k + '|' + env.theme.colors.join(',');
     if (iconCache.has(key)) return iconCache.get(key);
@@ -3583,7 +3584,7 @@ async function start() {
   }
   function equip(k) {
     if (equipped === k) return;
-    if (held && (!WEAR.includes(k) || k === 'drink')) { held.parent.remove(held); held = null; } // 몸에 입는 건 손에 든 걸 그대로 둠
+    if (held && (!WEAR.includes(k) || DRINKS.includes(k))) { held.parent.remove(held); held = null; } // 몸에 입는 건 손에 든 걸 그대로 둠
     equipped = k;
     if (MAGIC.includes(k)) { renderItems(); return; } // 책장은 손에 쥐지 않고 곁에 둥실 떠 있음
     if (k === 'battery') { equipped = null; renderItems(); return; } // 배터리는 손에 들지 않고 레이저에 끼움
@@ -3608,6 +3609,7 @@ async function start() {
     lastInput = clock; goal = null; byHand = true;
     if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
     if (k === 'drink') { if (energy > 0.97) say('지금은 힘이 넘쳐! 지치면 마시자'); else startUse('drink'); return; }
+    if (k === 'manadrink') { if (hasMana()) say('마나가 벌써 가득해! 아껴 두자'); else { noteEl.classList.remove('on'); startUse(k); } return; }
     if (k === 'battery') { if (inv.includes('laser')) startUse('battery'); else say('레이저 총을 찾으면 끼우자!'); return; }
     if (equipped !== k) { equip(k); tell(k === 'springs' ? '스프링 신발: 한 번 더 누르면 점프해요' : `${ITEMS[k].name}: 한 번 더 누르면 써요`); chara.poke(0.4); return; }
     startUse(k);
@@ -3952,16 +3954,16 @@ async function start() {
         if ((ammo.laser ?? 0) <= 0) tossJunk('laser', t, '충전이 다 됐다… 고마웠어, 레이저 총!');
         else { phase = 'play'; pt = 0; lastInput = t; }
       }
-    } else if (k === 'drink') {
-      // 캔을 들어 벌컥벌컥 → 체력 30%
+    } else if (DRINKS.includes(k)) {
+      // 들어 올려 벌컥벌컥 → 에너지 음료는 체력 30%, 마나 음료는 마나 가득
       const up = ease(Math.min(pt / 0.35, 1)) * (1 - ease(THREE.MathUtils.clamp((pt - 1.7) / 0.3, 0, 1)));
       ex.fwdR = 2.8 * up; ex.armR = -0.5 * up; ex.headTilt = -0.28 * up; ex.eyes = 1 - 0.8 * up;
       for (const g of [0.55, 0.9, 1.25]) if (pt > g && pt - dt <= g) { sfx.bonk(0.35, 0.05); chara.poke(0.25); say(g < 0.6 ? '꿀꺽!' : g < 1 ? '꿀꺽꿀꺽!' : '벌컥벌컥!'); }
-      if (pt > 1.5 && pt - dt <= 1.5) { gain(0.3); [0, 1, 2].forEach((i) => sfx.fill(i * 2, 'star')); say('캬~ 힘이 난다!'); }
+      if (pt > 1.5 && pt - dt <= 1.5) { if (k === 'drink') { gain(0.3); say('캬~ 힘이 난다!'); } else { manaPour = 1; say('캬~ 마나가 차오른다!'); } [0, 1, 2].forEach((i) => sfx.fill(i * 2, 'star')); }
       if (pt > 2.1) {
         ex.fwdR = ex.armR = ex.headTilt = 0; ex.eyes = 1;
-        ammo.drink = (ammo.drink || 1) - 1;
-        if (ammo.drink <= 0) tossJunk('drink', t, '다 마셨다! 빈 캔은 휙!');
+        ammo[k] = (ammo[k] || 1) - 1;
+        if (ammo[k] <= 0) tossJunk(k, t, k === 'drink' ? '다 마셨다! 빈 캔은 휙!' : '다 마셨다! 빈 병은 휙!');
         else { if (held) { held.parent.remove(held); held = null; } equipped = null; phase = 'play'; pt = 0; lastInput = t; }
         const back = chopTool() || handItems()[0]; if (back) equip(back); else { syncHands(); renderItems(); }
       }
@@ -4372,11 +4374,12 @@ async function start() {
   const MAGIC_INK = { lift: '#3f9cff', squash: '#ff4fa3', gust: '#12b896' };
   const DROP_BREAK = { snowman: '눈사람이 와르르… 미안해!', crystal: '수정이 쨍그랑!', ico: '보석이 산산조각!', octa: '수정 조각이 쨍그랑!', candy: '사탕이 와작!', lolli: '막대사탕이 와작!', coral: '산호가 와르르…', icepillar: '얼음 기둥이 쨍그랑!', icearch: '얼음 문이 와르르…', stalactite: '돌고드름이 와르르…', shell: '조개가 와작!', acorn: '도토리가 톡!' };
   const DROP_BOUNCE = { torus: 0.62, cloud: 0.5, mushroom: 0.6, star: 0.55, jelly: 0.66, box: 0.35, sphere: 0.5, paperlamp: 0.5, planet: 0.55, lotus: 0.4, bigflower: 0.4 }; // 여기 없는 것(나무, 선인장, 피라미드…)은 쿵 하고 그대로
-  // 마나: 가득 차야 마법을 쓸 수 있고, 쓰면 다 소진됨. 30초에 가득 참. 처음 시작하거나 라이프를 잃으면 0부터, 다음 단계로 넘어갈 때는 그대로 이어짐 (Neo)
-  const MANA = { max: 100, perSec: 100 / 30 };
+  // 마나: 가득 차야 마법을 쓸 수 있고, 쓰면 다 소진됨. 1분에 가득 참 (Neo). 마나는 시간과 가챠의 마나 음료로만 차고, 기운을 흡수해도 차지 않음 (Neo). 처음 시작하거나 라이프를 잃으면 0부터, 다음 단계로 넘어갈 때는 그대로 이어짐 (Neo)
+  const MANA = { max: 100, perSec: 100 / 60 };
   const CHANT_T = { lift: 1.35, squash: 1.35, gust: 1.9 }; // 준비 동작 시간
+  let manaPour = 0; // 마나 음료를 마신 뒤 0.8초 동안 막대가 차오름
   let mana = 0, manaOn = false, manaShown = -1, chant = null;
-  const hasMana = () => mana >= MANA.max;
+  const hasMana = () => mana >= MANA.max, manaRate = () => (climate.mana ?? 1) * MANA.perSec; // 기후에 따라 조금 빨리 차는 공간이 있음
   // 쓴 마법은 COOL초 동안 쉼 (Neo). 다른 마법은 마나만 차면 쓸 수 있음. cool: 마법마다 남은 초
   const COOL = 90, cool = {};
   const coolLeft = (k) => Math.ceil(cool[k] || 0), magicOk = (k) => hasMana() && !coolLeft(k);
@@ -4402,7 +4405,8 @@ async function start() {
   function lowMana(k) {
     if (coolLeft(k)) { spellNote(k, `${coolLeft(k)}초 뒤에 다시 쓸 수 있어요`); chara.poke(0.3); return; }
     manaEl.classList.remove('shake'); void manaEl.offsetWidth; manaEl.classList.add('shake');
-    spellNote(k, `마나가 ${Math.ceil((MANA.max - mana) / MANA.perSec)}초 뒤에 가득 차요`); chara.poke(0.3);
+    const s = Math.ceil((MANA.max - mana) / manaRate());
+    spellNote(k, inv.includes('manadrink') ? `마나가 ${s}초 뒤에 가득 차요. 마나 음료를 마시면 바로!` : `마나가 ${s}초 뒤에 가득 차요`); chara.poke(0.3);
   }
   const spells = []; let magicAt = 0, pageM = null, pageGlow = 0;
   const magObj = (T) => (T.kind === 'self' ? { position: pos } : T.kind === 'ball' ? T.o.mesh : T.kind === 'prop' ? T.o : T.o.g);
@@ -4843,7 +4847,8 @@ async function start() {
   function updateMagic(dt, t) {
     manaOn ||= phase === 'play'; // 떨어져 내려와 걸을 수 있게 된 때부터 차기 시작
     tickCool(dt);
-    if (manaOn && mana < MANA.max) { mana = Math.min(MANA.max, mana + (climate.mana ?? 1) * MANA.perSec * dt); showMana(); }
+    if (manaPour > 0) { manaPour -= dt / 0.8; mana = manaPour > 0 ? Math.min(MANA.max, mana + (MANA.max - mana) * Math.min(1, dt * 6)) : MANA.max; manaEl.classList.toggle('up', manaPour > 0); gaugesEl.classList.toggle('pour', manaPour > 0); showMana(); }
+    else if (manaOn && mana < MANA.max) { mana = Math.min(MANA.max, mana + manaRate() * dt); showMana(); }
     if (chant) { if (phase === 'useItem' && useKind === chant.k) chantStep(dt); else { const k = chant.k; endChant(true); if (byHand) wish = { k, until: clock + WISH_T }; } } // 끊기면 마나를 돌려받고, 직접 쓴 것이면 다시 씀. 도중에 놀라거나 넘어지면 마나를 돌려받음
     updateBlast(dt); updateMarks(dt); updateWish(dt); updateAim();
     // 상자가 깨지며 마법 몸짓이 먼저 끝난 경우에도 자세와 조각을 정리
@@ -5203,6 +5208,15 @@ async function start() {
       }
     }
   }
+  // 마나 음료 캡슐: 마법서 조각이 나오기 시작하는 단계(4단계)부터 하나씩. 다른 물건의 자리가 바뀌지 않게 난수를 따로 씀
+  function placeMana() {
+    if (!stage.magic.length) return;
+    const r = rng(level * 131 + 977), m = fromTemplate('capsule', ['#2f8dff', '#bfe4ff'], () => 0, { Prop_capglass: '#dff1ff' }), dome = m.getObjectByName('capsule_dome');
+    if (dome) { dome.material = dome.material.clone(); dome.material.transparent = true; dome.material.opacity = 0.38; dome.material.depthWrite = false; }
+    const [x, z] = findSpot(r, { rMin: 1.8, gapCube: 1.1, gapCap: 1.3, ballPad: 0.3 }); clearBalls(x, z, 0.32);
+    m.position.set(x, 0, z); m.rotation.y = r() * 6.28; env.group.add(m);
+    env.capsules.push({ g: m, top: m.getObjectByName('capsule_top'), kind: 'manadrink', opened: false });
+  }
   function placeMagic(r) {
     // 마법서 조각 캡슐: 조각마다 따로 하나씩. 늘 공 밖에 있고, 캡슐 색으로 어떤 마법인지 알 수 있음
     for (const kind of stage.magic) {
@@ -5306,9 +5320,9 @@ async function start() {
       if (k > 2.6) {
         env.group.remove(c.g); if (c.prize) env.group.remove(c.prize);
         if (CHARGES[c.kind] != null) ammo[c.kind] = CHARGES[c.kind];
-        if (c.kind === 'drink') {
-          if (!inv.includes('drink')) inv.push('drink');
-          ammo.drink = (ammo.drink || 0) + 1; renderItems();
+        if (DRINKS.includes(c.kind)) {
+          if (!inv.includes(c.kind)) inv.push(c.kind);
+          ammo[c.kind] = (ammo[c.kind] || 0) + 1; renderItems();
           opening = null; phase = 'play'; pt = 0; lastInput = t - 1.5; return;
         }
         const hs = handItems();
@@ -5509,8 +5523,8 @@ async function start() {
         else tell('바닥이나 상자를 톡 눌러 보세요');
       }
       if (auto) {
-        // 모은 마법은 가끔 한 번씩. 마나가 찬 뒤에도 40초쯤 남겨 둠 (직접 써 볼 몫)
-        if (t > magicAt && !autoDemo.length && phase === 'play') { const L = MAGIC.filter((k) => inv.includes(k) && magicOk(k) && energy > 0.6 && !handMagic && fullT > 40); if (L.length) { autoDemo.push(L[Math.floor(Math.random() * L.length)]); magicAt = t + 70; } }
+        // 모은 마법은 가끔 한 번씩. 마나가 차는 1분에 더해 10초쯤 남겨 둠 (직접 써 볼 몫)
+        if (t > magicAt && !autoDemo.length && phase === 'play') { const L = MAGIC.filter((k) => inv.includes(k) && magicOk(k) && energy > 0.6 && !handMagic && fullT > 10); if (L.length) { autoDemo.push(L[Math.floor(Math.random() * L.length)]); magicAt = t + 70; } }
         // 남은 횟수가 있는 스페셜은 다 쓸 때까지 차례로 씀 (중간에 끊겨도 다시 줄 세움)
         for (const k of SPECIALS) if (inv.includes(k) && (ammo[k] ?? 0) > 0 && !autoDemo.includes(k) && !((specialWait[k] ?? 0) > t)) autoDemo.push(k);
         if ((specialWait.boots ?? 0) > t) autoDemo = autoDemo.filter((x) => x !== 'boots');
@@ -5523,7 +5537,7 @@ async function start() {
         // 송곳이 있고 찾는 도구가 공 속에 있으면 밖의 캡슐은 두고 그 공으로. 마법서 조각 같은 스페셜은 가까운 기운 상자보다 가까울 때 들름
         const inBall = needCap && inv.includes('awl') && hiddenCaps().some((h) => wish.includes(h.kind));
         const box = needCap ? null : nearestCube(), boxFar = box ? farOf(box.g) : Infinity;
-        let cap = (needCap && !inBall ? capsulesLeft() : capsulesLeft().filter((c) => (c.special && !needCap && farOf(c.g) < boxFar) || (inBall && wish.includes(c.kind)) || (c.kind === 'drink' && energy < 0.6))).sort((a, b2) => farOf(a.g, a.kind) - farOf(b2.g, b2.kind))[0] || null;
+        let cap = (needCap && !inBall ? capsulesLeft().filter((c) => c.kind !== 'manadrink') : capsulesLeft().filter((c) => (c.special && !needCap && farOf(c.g) < boxFar) || (inBall && wish.includes(c.kind)) || (c.kind === 'drink' && energy < 0.6) || (c.kind === 'manadrink' && !needCap && farOf(c.g) < Math.min(boxFar, 3)))).sort((a, b2) => farOf(a.g, a.kind) - farOf(b2.g, b2.kind))[0] || null;
         // 송풍기 쓸 횟수가 남아 있으면 다 쓸 때까지 레이저로 도로 바꾸지 않음
         const fanBusy = autoDemo.includes('fan') && inv.includes('fan') && (ammo.fan ?? 0) > 0;
         // 스프링을 찾느라 송곳이 필요한 동안엔 레이저를 다시 집지 않음 (둘을 번갈아 집었다 놓으며 멈추지 않게)
@@ -5540,6 +5554,7 @@ async function start() {
         const nearPop = !capBall && !goal && inv.includes('awl') && t > awlNearT + (guard > 0.5 ? 0 : 6) ? env.balls.filter((o) => !o.held && !o.falling && !o.pour)
           .map((o) => ({ o, d: Math.hypot(o.mesh.position.x - pos.x, o.mesh.position.z - pos.z) - o.r })).filter((x) => x.d < 0.6).sort((a, b2) => a.d - b2.d)[0]?.o : null;
         if (!goal && inv.includes('drink') && energy < 0.7) startUse('drink');
+        else if (!goal && inv.includes('manadrink') && !handMagic && mana < 30 && MAGIC.some((m) => inv.includes(m) && !coolLeft(m))) startUse('manadrink');
         else if (nearPop) {
           // 송곳을 들고 있으면 오뚝이 공만이 아니라 가까이 있는 공은 다 콕 (가는 길도 트임. 방어력이 반 아래면 몸을 사려 뜸하게)
           awlNearT = t + 5; equip('awl'); awlTarget = nearPop; startUse('awl');

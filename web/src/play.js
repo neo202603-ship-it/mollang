@@ -4921,7 +4921,7 @@ async function start() {
         exMark.visible = false; phase = 'play'; pt = 0; ticking = true;
         document.body.classList.add('can-play');
         say(stage.empty ? `기운 상자가 흩어져 있어! 기운 ${stage.need}개를 모으자 (꽝도 있대)` : `기운 상자 ${stage.need}개가 흩어져 있어! 찾아보자`);
-        lastInput = t;
+        lastInput = t + 2.2; // 단계를 시작할 때는 직접 해 볼 틈을 3초 줌
       }
     } else if (phase === 'rest') {
       // 체력이 바닥남: 뒤로 벌렁 자빠져 반쯤 찰 때까지 쉼 → 벌떡
@@ -4960,8 +4960,8 @@ async function start() {
           actGoal(dt, t);
         }
       }
-      // 3초 넘게 입력이 없으면 스스로 기운을 찾아감
-      const auto = !window.__noauto && !goal && !ix && !iz && t - lastInput > 3;
+      // 3초 넘게 입력이 없으면 스스로 기운을 찾아감. 이미 혼자 하던 중이면 동작 하나가 끝날 때마다 3초씩 기다리지 않고 바로 이어 함
+      const auto = !window.__noauto && !goal && !ix && !iz && t - lastInput > (byHand ? 3 : 0.8);
       if (auto !== autoMode) {
         autoMode = auto;
         if (auto) byHand = false;

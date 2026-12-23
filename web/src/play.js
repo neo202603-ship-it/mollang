@@ -172,13 +172,13 @@ async function start() {
       intro: '기운 6개를 모아 문을 열자', tip: '새 기운: 번개! 새 도구: 송풍기. 하늘에 반짝이는 공도!' },
     { need: 7, laser: true, area: 1 / 1.7, cap: 185, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 1, storm: true, wind: true,
       intro: '기운 7개를 모아 문을 열자', tip: '일곱 빛깔 기운이 모두 모이는 곳! 꽝 상자는 조심' },
-    { need: 8, laser: true, area: 1 / 1.4, cap: 218, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 2, empty: 2, storm: true, wind: true,
-      intro: '기운 8개를 모아 문을 열자', tip: '공중 상자 2개, 꽝 상자 2개!' },
+    { need: 7, laser: true, area: 1 / 1.6, cap: 195, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 2, empty: 2, storm: true, wind: true,
+      intro: '기운 7개를 모아 문을 열자', tip: '공중 상자 2개, 꽝 상자 2개!' },
   ];
   const stageFor = (lv) => STAGES[Math.min(lv, STAGES.length - 1)];
-  // 제한 시간: 모든 단계 10분 (Neo). 못 깨는 단계가 없게, 아무것도 안 입은 자동 진행이 이 안에 끝나야 함.
+  // 제한 시간: 모든 단계 5분 (Neo). 못 깨는 단계가 없게, 아무것도 안 입은 자동 진행이 이 안에 끝나야 함.
   // 오래 걸리는 단계가 생기면 시간이 아니라 난이도를 낮춤
-  const LIMIT_MIN = 10, LIMIT = LIMIT_MIN * 60;
+  const LIMIT_MIN = 5, LIMIT = LIMIT_MIN * 60;
   let stage = STAGES[0];
   // ── 문 위의 시계 모양: 기운 칸 위에 다리 두 개로 선 전광판. 숫자와 줄어드는 막대
   const CLOCK = { w: 0.86, h: 0.36, y: 2.43 };
@@ -865,7 +865,7 @@ async function start() {
     free: () => phase === 'play' && !down && env.open < 1,
     hittable: () => !down && (['play', 'breakCube', 'jumpBreak', 'openCapsule'].includes(phase) || phase === 'useItem' && sitT === null),
     calm: () => ['doorScene', 'enter', 'timeUp'].includes(phase) || filled.length >= stage.need,
-    napping: () => down, late: () => timeLeft < 240,
+    napping: () => down, late: () => timeLeft < LIMIT * 0.4,
     umbrella: () => equipped === 'umbrella',
     ouch: (from) => { // 폴짝 놀라며 두어 걸음 밀려남
       const dx = pos.x - from.x, dz = pos.z - from.z, d = Math.hypot(dx, dz) || 1;
@@ -4948,8 +4948,8 @@ async function start() {
     }
     // 송곳이 나오는 단계부터는 좋은 도구를 큰 공 속에 숨김. 송곳 캡슐은 늘 밖에 둠
     if (stage.tools.includes('awl')) {
-      // 쓸모 있는 도구(망치, 스프링, 송풍기, 구슬공기총)는 모두 공 속 캡슐에. 송곳과 쓸모없는 것은 밖에
-      const hide = env.capsules.filter((c) => c.kind !== 'awl' && c.kind !== 'drink' && !USELESS.includes(c.kind));
+      // 쓸모 있는 도구(망치, 송풍기, 구슬공기총 등)는 공 속 캡슐에. 송곳, 스프링, 쓸모없는 것은 밖에
+      const hide = env.capsules.filter((c) => !['awl', 'springs', 'drink'].includes(c.kind) && !USELESS.includes(c.kind));
       const big = env.balls.filter((b) => !b.pour && b.r >= 0.3 && Math.hypot(b.mesh.position.x - env.door.position.x, b.mesh.position.z - env.door.position.z) > 2.2)
         .sort((a, b) => b.r - a.r);
       for (const c of hide) {
@@ -4959,12 +4959,15 @@ async function start() {
         if (b.r < 0.45) { b.mesh.scale.multiplyScalar(0.48 / b.r); b.mesh.position.y += 0.48 - b.r; b.r = 0.48; } // 캡슐이 들어갈 만큼 크게
         b.rt = 1 + r() * 2;
       }
-      // 스프링이 나오는 3단계부터는 상자를 깨는 데 꼭 필요한 도구를 송곳 가까이 있는 공에 먼저 담음 (망치를 맨 나중에 찾느라 공을 수십 개 터뜨리며 자꾸 쓰러지지 않게)
+      // 스프링이 나오는 3단계부터는 상자를 깨는 데 꼭 필요한 망치를 송곳 가까이 있는 공에 먼저 담음 (망치를 맨 나중에 찾느라 공을 수십 개 터뜨리며 자꾸 쓰러지지 않게)
+      // 송곳은 밖에 있는 캡슐 가운데 시작하는 자리에서 가장 가까운 것에
+      const out = env.capsules.filter((c) => !c.inBall).sort((a, b) => a.g.position.length() - b.g.position.length());
+      const was = out.find((c) => c.kind === 'awl');
+      if (level >= 2 && was) { was.kind = out[0].kind; out[0].kind = 'awl'; }
       const awl = env.capsules.find((c) => c.kind === 'awl');
       if (level >= 2 && awl) {
         const near = hide.filter((c) => c.inBall).sort((a, b) => a.inBall.mesh.position.distanceTo(awl.g.position) - b.inBall.mesh.position.distanceTo(awl.g.position));
-        const first = ['hammer', 'springs'], kinds = near.map((c) => c.kind), rank = (k) => (first.indexOf(k) + 1 || 9);
-        kinds.sort((a, b) => rank(a) - rank(b)); near.forEach((c, i) => { c.kind = kinds[i]; });
+        const kinds = near.map((c) => c.kind).sort((a, b) => (b === 'hammer') - (a === 'hammer')); near.forEach((c, i) => { c.kind = kinds[i]; });
       }
     }
     // 스포츠 공과 그 속 스페셜 가챠는 뺐음 (Neo, 2026-12-22: 특별할 게 없다). 다시 켜려면 SPORTS_ON = true
@@ -5046,6 +5049,7 @@ async function start() {
     ex.tilt = u < 0.38 ? -0.12 * (u / 0.38) : u < 0.5 ? 0.3 : 0.3 * (1 - (u - 0.5) / 0.35);
     ex.press = u >= 0.5 && u < 0.62 ? 0.25 : ex.press;
   }
+  const OPEN_SPEED = 1.3; // 캡슐 여는 동작 빠르기 (제한 시간 5분에 맞춰 조금 서두름)
   function openCapsuleStep(dt, t) {
     const c = opening, cp = c.g.position;
     // 여는 동안 바로 곁의 공은 살살 밀려나 자리를 비켜 줌 (캡슐과 손이 공에 묻히지 않게)
@@ -5320,9 +5324,16 @@ async function start() {
         // 남은 횟수가 있는 스페셜은 다 쓸 때까지 차례로 씀 (중간에 끊겨도 다시 줄 세움)
         for (const k of SPECIALS) if (inv.includes(k) && (ammo[k] ?? 0) > 0 && !autoDemo.includes(k) && !((specialWait[k] ?? 0) > t)) autoDemo.push(k);
         if ((specialWait.boots ?? 0) > t) autoDemo = autoDemo.filter((x) => x !== 'boots');
-        const needCap = !chopTool() || (!inv.includes('springs') && env.cubes.some((c) => !c.broken && c.float));
+        // 망치를 찾으면 바닥 상자부터 깨고, 스프링은 공중 상자만 남았을 때 찾으러 감
+        const needCap = !chopTool() || (!inv.includes('springs') && env.cubes.some((c) => !c.broken && c.float) && !env.cubes.some((c) => !c.broken && !c.float));
+        // 자동 진행은 감이 좋음: 지금 꼭 필요한 도구가 든 캡슐로 먼저 감 (다른 캡슐을 다 열어 보다 시간이 모자라지 않게)
+        const wish = !needCap ? [] : !inv.includes('awl') && hiddenCaps().length ? ['awl'] : !chopTool() ? ['hammer', 'homi'] : ['springs'];
+        const farOf = (g, k) => Math.hypot(g.position.x - pos.x, g.position.z - pos.z) - (wish.includes(k) ? 20 : 0);
         // 스페셜 캡슐(스포츠 공·무한 배터리)은 도구가 다 있어도 열어 봄
-        let cap = (needCap ? capsulesLeft() : capsulesLeft().filter((c) => c.special || (c.kind === 'drink' && energy < 0.6))).sort((a, b2) => Math.hypot(a.g.position.x - pos.x, a.g.position.z - pos.z) - Math.hypot(b2.g.position.x - pos.x, b2.g.position.z - pos.z))[0] || null;
+        // 송곳이 있고 찾는 도구가 공 속에 있으면 밖의 캡슐은 두고 그 공으로. 마법서 조각 같은 스페셜은 가까운 기운 상자보다 가까울 때 들름
+        const inBall = needCap && inv.includes('awl') && hiddenCaps().some((h) => wish.includes(h.kind));
+        const box = needCap ? null : nearestCube(), boxFar = box ? farOf(box.g) : Infinity;
+        let cap = (needCap && !inBall ? capsulesLeft() : capsulesLeft().filter((c) => (c.special && !needCap && farOf(c.g) < boxFar) || (inBall && wish.includes(c.kind)) || (c.kind === 'drink' && energy < 0.6))).sort((a, b2) => farOf(a.g, a.kind) - farOf(b2.g, b2.kind))[0] || null;
         // 송풍기 쓸 횟수가 남아 있으면 다 쓸 때까지 레이저로 도로 바꾸지 않음
         const fanBusy = autoDemo.includes('fan') && inv.includes('fan') && (ammo.fan ?? 0) > 0;
         // 스프링을 찾느라 송곳이 필요한 동안엔 레이저를 다시 집지 않음 (둘을 번갈아 집었다 놓으며 멈추지 않게)
@@ -5334,14 +5345,14 @@ async function start() {
         if (needTool && !cap) { setGoal({ kind: 'item', it: needTool }); }
         const wantBalls = needCap ? hiddenCaps() : hiddenCaps().filter((h) => h.special);
         const capBall = !needTool && !cap && wantBalls.length && inv.includes('awl') && !goal
-          ? wantBalls.map((h) => h.inBall).sort((a, b2) => a.mesh.position.distanceTo(pos) - b2.mesh.position.distanceTo(pos))[0] : null;
+          ? wantBalls.map((h) => h.inBall).sort((a, b2) => farOf(a.mesh, a.cap.kind) - farOf(b2.mesh, b2.cap.kind))[0] : null;
         const c = cap || capBall ? null : nearestCube();
         const nearPop = !capBall && !goal && inv.includes('awl') && t > awlNearT + (guard > 0.5 ? 0 : 6) ? env.balls.filter((o) => !o.held && !o.falling && !o.pour)
           .map((o) => ({ o, d: Math.hypot(o.mesh.position.x - pos.x, o.mesh.position.z - pos.z) - o.r })).filter((x) => x.d < 0.6).sort((a, b2) => a.d - b2.d)[0]?.o : null;
         if (!goal && inv.includes('drink') && energy < 0.7) startUse('drink');
         else if (nearPop) {
           // 송곳을 들고 있으면 오뚝이 공만이 아니라 가까이 있는 공은 다 콕 (가는 길도 트임. 방어력이 반 아래면 몸을 사려 뜸하게)
-          awlNearT = t + 2.5; equip('awl'); awlTarget = nearPop; startUse('awl');
+          awlNearT = t + 5; equip('awl'); awlTarget = nearPop; startUse('awl');
         } else if (capBall) {
           equip('awl'); awlSpree = 0;
           setGoal({ kind: 'ball', ball: capBall });
@@ -5454,7 +5465,7 @@ async function start() {
         let crowd = 0;
         for (const b of env.balls) { if (b.held || b.falling || b.ice > 0) continue; const dd = Math.hypot(b.mesh.position.x - pos.x, b.mesh.position.z - pos.z); if (dd < b.r + 0.55) crowd++; }
         flail += ((crowd >= 2 ? Math.min(1, (crowd - 1) / 3) : 0) - flail) * (1 - Math.exp(-dt * 6));
-        const speed = (goal ? 1.05 : autoMode ? 0.95 : 1.15) * facing * (1 - 0.28 * flail);
+        const speed = (goal ? 1.3 : autoMode ? 1.25 : 1.4) * facing * (1 - 0.28 * flail);
         pos.x += (ix / len) * speed * dt;
         pos.z += (iz / len) * speed * dt;
         const r = Math.hypot(pos.x, pos.z), maxR = FLOOR_R - 0.5;
@@ -5857,7 +5868,7 @@ async function start() {
       }
       if (pt > 2.4) { ex.headTilt = 0; ex.fwdR = 0; breaking = null; phase = 'play'; pt = 0; lastInput = t - 1.5; }
     } else if (phase === 'openCapsule') {
-      openCapsuleStep(dt, t);
+      pt += dt * (OPEN_SPEED - 1); openCapsuleStep(dt * OPEN_SPEED, t);
     } else if (phase === 'useItem') {
       useItemStep(dt, t);
     } else if (phase === 'doorScene') {

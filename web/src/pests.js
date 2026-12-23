@@ -13,7 +13,7 @@ export const pestPlan = (lv) => ({
   jelly: at(lv, [[3, 1], [9, 2]]),
   cactus: at(lv, [[4, 1], [8, 2]]),
   storm: at(lv, [[5, 1], [16, 2]]),
-  power: Math.min(1.5, 1 + (lv - 1) * 0.02), // 단계가 올라갈수록 조금씩 아프게
+  power: Math.min(1.25, 1 + (lv - 1) * 0.015), // 단계가 올라갈수록 조금씩 아프게
 });
 const WARN = { meteor: 1.7, jelly: 1.4, storm: 1.4 }; // 때리기 전에 보여 주는 시간
 const REACH = { meteor: 0.8, jelly: 1.15, storm: 0.55 };
@@ -168,7 +168,7 @@ export function createPests(X) {
     if (o.M) {
       k = stepMark(o.M, dt); p.x += Math.sin(t * 60) * 0.012;
       if (k >= 1) {
-        const M = o.M; unmark(M); o.M = null; o.rest = 14 + Math.random() * 5; o.near = 0;
+        const M = o.M; unmark(M); o.M = null; o.rest = 18 + Math.random() * 6; o.near = 0;
         X.bolt(new THREE.Vector3(M.x, 0, M.z)); sfx.zap(0.8); X.ring(M.x, M.z, '#ffe14d', 0.8);
         if (dist(M) < M.r) { if (X.umbrella()) X.say('우산이 번개를 막아 줬어!'); else if (hit('storm', M, pick(['찌리릿! 번개 맞았어!', '으갸갸갹!', '머리가 뽀글뽀글해졌어…']))) o.rest += 7; }
       }
@@ -202,7 +202,8 @@ export function createPests(X) {
     }
     for (const o of [...list]) if (!STEP[o.kind](o, dt, t)) list.splice(list.indexOf(o), 1);
     // 선인장: 스치기만 해도 따끔
-    if (safe <= 0 && X.pos.y < 0.5) for (const m of env.floaters) if (m.userData.kind === 'cactus' && !m.userData.mag && dist(m.position) < X.propR(m) + 0.34) { if (hit('cactus', m.position, pick(['따끔! 선인장이다!', '아야, 가시에 찔렸어!']))) once('cactus', '선인장은 돌아서 가요'); break; }
+    if (safe <= 0 && X.pos.y < 0.5) for (const m of env.floaters) if (m.userData.kind === 'cactus' && !m.userData.mag && !(m.userData.prick > t) && dist(m.position) < X.propR(m) + 0.34) { if (hit('cactus', m.position, pick(['따끔! 선인장이다!', '아야, 가시에 찔렸어!']))) { m.userData.prick = t + 15; once('cactus', '선인장은 돌아서 가요'); } // 옆에서 일해도 계속 찔리지 않게 한참 쉼
+      break; }
   }
   // 도구로 때림 (x, z 둘레 r). 맞은 것이 있으면 true. dmg가 0이면 발로 뻥
   function strike(x, z, r, dmg) {

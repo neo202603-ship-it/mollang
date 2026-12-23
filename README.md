@@ -122,7 +122,7 @@ cp props/props.glb ../web/src/
 
 # 꾸미기
 blender -b -P build_closet.py -- closet
-blender -b closet/closet.blend -P export_glb.py -- closet/closet.glb 'cos_*'
+blender -b closet/closet.blend -P export_glb.py -- closet/closet.glb 'cos_*,bag_*'
 cp closet/closet.glb ../web/src/
 ```
 

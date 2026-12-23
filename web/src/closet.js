@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import closetBytes from './closet.glb';
+import { createBags } from './bags.js';
 
 // 몰랑이 꾸미기: 수집 목록과 저장, 인형에 입히기, 옷장(도감) 화면
 // 모양은 Blender에서 만든 closet.glb (blender/build_closet.py). cos_<id> 아래 <id>__<관절> 묶음을 그 관절에 붙임
@@ -105,6 +106,7 @@ export async function createCloset(kinds, main) {
   const tpl = await loadTemplates();
   const saves = loadSaves(kinds, main);
   let save = saves[main]; // 지금 노는 캐릭터의 옷장
+  const bags = createBags(kinds, main, (k) => saves[k].owned.length);
   const store = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(saves)); } catch (e) { /* 저장이 막힌 브라우저 */ } };
   const dolls = []; // { chara, fit, parts: {칸: [Object3D]} }
   const listeners = new Set();
@@ -131,7 +133,8 @@ export async function createCloset(kinds, main) {
     return root;
   }
 
-  const jointOf = (chara, name) => (name === 'charm' ? chara.joints.head : chara.root.getObjectByName(name));
+  // 가방 몸통(pack)은 등에 붙으니 몸과 함께 움직임
+  const jointOf = (chara, name) => (name === 'charm' ? chara.joints.head : chara.root.getObjectByName(name === 'pack' ? 'hips' : name));
   function strip(d, slot) {
     for (const p of d.parts[slot] || []) {
       p.removeFromParent();
@@ -149,19 +152,28 @@ export async function createCloset(kinds, main) {
       const it = COSMETICS[id];
       if (slot === 'color') { d.chara.setTint(it ? { colors: it.tint, stars: it.stars || 0 } : null); continue; }
       if (slot === 'hat') d.chara.setKeyLift(it?.lift || 0);
-      if (!it) continue;
-      const fit = FIT[d.kind]?.[slot];
-      for (const src of tpl.getObjectByName(`cos_${id}`).children) {
-        const joint = src.name.split('__')[1], g = new THREE.Group();
-        g.name = `wear_${src.name}`;
-        for (const m of src.children) g.add(m.clone(true));
-        if (fit) { g.scale.set(...fit.s); g.position.set(...fit.p); }
-        if (joint === 'charm') { g.position.x += src.position.x; g.position.y += src.position.y - 0.5; g.position.z += src.position.z; d.swing = { g, x: 0, v: 0 }; }
-        paint(g, d.chara);
-        jointOf(d.chara, joint).add(g);
-        d.parts[slot].push(g);
-      }
+      if (it) mount(d, slot, `cos_${id}`);
       if (slot === 'charm' && !d.parts.charm.length) d.swing = null;
+    }
+    dressBag(d);
+  }
+  // 메는 가방: 소풍 가방 꾸미기를 입으면 그것이 대신 보이고, 망토를 입으면 망토 위로 조금 물러나서 멤
+  function dressBag(d) {
+    const body = saves[d.kind].wear.body, id = body === 'backpack' ? null : bags.worn(d.kind);
+    if (d.on.bag !== id) { strip(d, 'bag'); d.on.bag = id; if (id) mount(d, 'bag', `bag_${id}`); }
+    for (const g of d.parts.bag || []) if (g.name.endsWith('__pack')) g.position.z = body === 'cape' ? -0.085 : 0;
+  }
+  function mount(d, slot, name) {
+    const fit = FIT[d.kind]?.[slot];
+    for (const src of tpl.getObjectByName(name).children) {
+      const joint = src.name.split('__')[1], g = new THREE.Group();
+      g.name = `wear_${src.name}`;
+      for (const m of src.children) g.add(m.clone(true));
+      if (fit) { g.scale.set(...fit.s); g.position.set(...fit.p); }
+      if (joint === 'charm') { g.position.x += src.position.x; g.position.y += src.position.y - 0.5; g.position.z += src.position.z; d.swing = { g, x: 0, v: 0 }; }
+      paint(g, d.chara);
+      jointOf(d.chara, joint).add(g);
+      d.parts[slot].push(g);
     }
   }
 
@@ -214,12 +226,13 @@ export async function createCloset(kinds, main) {
   store(); // 예전 저장에서 옮겨 온 것도 바로 남김
   return {
     get save() { return save; },
+    bags,
     /** 고른 캐릭터의 옷장으로 바꿈 */
-    use(kind) { save = saves[kind]; listeners.forEach((f) => f()); },
+    use(kind) { save = saves[kind]; bags.use(kind); listeners.forEach((f) => f()); },
     onChange: (f) => listeners.add(f),
     /** 인형에 지금 차림을 입히고, 앞으로 바뀔 때마다 따라 바뀌게 함 */
     attach(chara, kind) { const d = { chara, kind, parts: {}, on: {}, swing: null }; dolls.push(d); dress(d); return d; },
-    detach(d) { for (const s of SLOTS) strip(d, s.id); dolls.splice(dolls.indexOf(d), 1); },
+    detach(d) { for (const s of SLOTS) strip(d, s.id); strip(d, 'bag'); dolls.splice(dolls.indexOf(d), 1); },
     has: (id) => save.owned.includes(id),
     /** 지금 노는 캐릭터의 능력치: 기본 + 입은 것 */
     stats() {

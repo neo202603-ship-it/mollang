@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { selectCharacter, closeSelect, firstCharacter, CHARACTERS } from './select.js';
 import { BASE, createCloset, createClosetScreen, RARITY, SLOTS } from './closet.js';
+import { COINS } from './bags.js';
 import jellyBytes from './jellyfish.glb';
 import propsBytes from './props.glb';
 import vortexBytes from './vortex.glb';
@@ -1205,6 +1206,39 @@ async function start() {
   }
   giftCard.querySelector('.wear').addEventListener('click', () => { closet.wear(giftCard.dataset.id); chara.poke(0.8); sfx.part('tummy'); giftCard.hidden = true; });
   giftCard.querySelector('.go').addEventListener('click', () => { const id = giftCard.dataset.id; giftCard.hidden = true; closetScreen.show(clock, closet.list.find((it) => it.id === id)?.slot); });
+  // ── 금화: 공이 터지거나 상자가 깨지면 튀어나와 몰랑이에게 날아감. 지갑에는 바로 들어가고, 날아가는 모습은 보여 주기만 함
+  const purse = document.querySelector('#purse'), purseN = purse.querySelector('b');
+  const coinGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.022, 20).rotateX(Math.PI / 2);
+  const coinMat = new THREE.MeshToonMaterial({ color: '#ffcf4d', emissive: '#7a5200' }), coinEdge = new THREE.MeshBasicMaterial({ color: '#3a2a2e', side: THREE.BackSide });
+  const coinsFlying = [];
+  let coinDing = 0;
+  const drawPurse = () => { const n = closet.bags.coins; purseN.textContent = n.toLocaleString('ko-KR'); purse.setAttribute('aria-label', `금화 ${n}개, 가방 가게 열기`); };
+  function dropCoins(at, n) {
+    closet.bags.earn(n); drawPurse();
+    const show = Math.min(5, Math.ceil(n / 2), 40 - coinsFlying.length);
+    for (let i = 0; i < show; i++) {
+      const m = new THREE.Mesh(coinGeo, coinMat), edge = new THREE.Mesh(coinGeo, coinEdge); edge.scale.setScalar(1.22); m.add(edge);
+      m.position.copy(at); m.position.y = Math.max(0.15, at.y);
+      const a = Math.random() * Math.PI * 2, sp = 0.5 + Math.random() * 0.9;
+      env.group.add(m); coinsFlying.push({ m, t: -i * 0.05, vx: Math.cos(a) * sp, vy: 2.6 + Math.random(), vz: Math.sin(a) * sp });
+    }
+  }
+  function updateCoins(dt) {
+    coinDing -= dt;
+    for (let i = coinsFlying.length - 1; i >= 0; i--) {
+      const c = coinsFlying[i], p = c.m.position;
+      if (c.m.parent !== env.group) { coinsFlying.splice(i, 1); continue; } // 다음 공간으로 넘어감
+      c.t += dt; c.m.rotation.y += dt * 11;
+      if (c.t < 0.55) { c.vy -= 9 * dt; p.x += c.vx * dt; p.z += c.vz * dt; p.y = Math.max(0.1, p.y + c.vy * dt); continue; }
+      const k = 1 - Math.exp(-dt * (4 + (c.t - 0.55) * 22)), y = chara.root.position.y + 0.45;
+      p.x += (pos.x - p.x) * k; p.y += (y - p.y) * k; p.z += (pos.z - p.z) * k;
+      if (Math.hypot(pos.x - p.x, y - p.y, pos.z - p.z) < 0.22 || c.t > 2.5) {
+        env.group.remove(c.m); coinsFlying.splice(i, 1);
+        if (coinDing <= 0) { coinDing = 0.09; sfx.coin(); purse.classList.remove('up'); void purse.offsetWidth; purse.classList.add('up'); }
+      }
+    }
+  }
+  closet.onChange(drawPurse); drawPurse();
   // 옷장 버튼의 동그라미: 아직 안 본 새 꾸미기 수. 새로 생기면 통통 튀고, 옷장에서 보면 사라짐
   const drawFresh = () => {
     const n = closet.save.fresh.length, before = Number(closetBtn.dataset.n || 0);
@@ -1666,6 +1700,7 @@ async function start() {
   }
   function shatter(c) {
     c.broken = true; c.g.visible = false;
+    dropCoins(c.g.position, COINS.box);
     const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(c.e.color).lerp(new THREE.Color('#ffffff'), 0.6), transparent: true, opacity: 0.9 });
     for (let i = 0; i < 10; i++) {
       const m = new THREE.Mesh(new THREE.TetrahedronGeometry(0.06 + Math.random() * 0.06), mat);
@@ -2795,6 +2830,7 @@ async function start() {
     env.balls.splice(i, 1);
     env.group.remove(b.mesh);
     const bp = b.mesh.position;
+    dropCoins(bp, b.cap ? COINS.capsule : COINS.ball);
     const cols = env.theme.colors;
     for (let k = 0; k < 14; k++) {
       const mat = new THREE.MeshBasicMaterial({ color: k % 3 === 1 ? '#ffffff' : cols[k % cols.length], transparent: true, opacity: 0.9, side: THREE.DoubleSide });
@@ -3493,7 +3529,7 @@ async function start() {
         b.mesh.position.lerpVectors(b.sucked.from, ring, u); b.mesh.position.y += Math.sin(u * Math.PI) * 0.5;
         b.mesh.scale.setScalar(b.sucked.s0 * Math.max(0.01, 1 - u));
         b.vx = b.vz = 0;
-        if (u >= 1) { env.group.remove(b.mesh); disposeTree(b.mesh); env.balls.splice(j, 1); h.n++; sfx.pop(0.25); if (h.n % 5 === 1) say(['슉— 골인!', '슈웅, 또 골인!', `벌써 ${h.n}골!`][Math.min(2, Math.floor(h.n / 5))]); }
+        if (u >= 1) { env.group.remove(b.mesh); disposeTree(b.mesh); env.balls.splice(j, 1); h.n++; dropCoins(ring, COINS.ball); sfx.pop(0.25); if (h.n % 5 === 1) say(['슉— 골인!', '슈웅, 또 골인!', `벌써 ${h.n}골!`][Math.min(2, Math.floor(h.n / 5))]); }
       }
       if (h.t > 7) { const k = Math.max(0.001, 1 - (h.t - 7) / 0.8); h.m.scale.setScalar(h.s * k); h.m.rotation.y += dt * 10; }
       if (h.t > 7.8) { env.group.remove(h.m); hoops.splice(i, 1); say(`블랙홀 골대가 사라졌다… 공 ${h.n}개 골인!`); }
@@ -4588,7 +4624,7 @@ async function start() {
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
     { const bm = env.group.userData.beam; if (bm) { const on = phase === 'descend' || phase === 'release' || phase === 'fall'; bm.material.opacity += ((on ? 0.07 : 0) - bm.material.opacity) * (1 - Math.exp(-dt * 3)); bm.visible = bm.material.opacity > 0.003; } }
-    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateSurprises(dt); updateHp(dt); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt);
+    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateSurprises(dt); updateCoins(dt); updateHp(dt); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];
       sh.life -= dt; sh.vy -= 9 * dt;

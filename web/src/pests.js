@@ -22,7 +22,7 @@ const BUR_R = 0.24;
 
 export function createPests(X) {
   const { sfx, floorR } = X;
-  let env = null, plan = null, list = [], marks = [], safe = 0, quiet = 0, meteorT = 0, told = {}, count = {}, rand = Math.random;
+  let env = null, plan = null, list = [], marks = [], safe = 0, quiet = 0, mercy = false, meteorT = 0, told = {}, count = {}, rand = Math.random;
   const ringGeo = new THREE.RingGeometry(0.93, 1, 48), discGeo = new THREE.CircleGeometry(1, 48);
   const dist = (p) => Math.hypot(p.x - X.pos.x, p.z - X.pos.z);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -188,6 +188,8 @@ export function createPests(X) {
   const STEP = { meteor, jelly, bur, storm };
   function update(dt, t) {
     if (!plan || !env || env !== X.env()) return;
+    // 쓰러져 쪽잠을 잤으면 한동안 봐줌 (연달아 쓰러지지 않게)
+    if (X.napping()) { if (!mercy) { mercy = true; safe = Math.max(safe, 4); meteorT += 12; for (const o of list) if (o.rest != null) o.rest = Math.max(o.rest, 0) + 14; } } else mercy = false;
     if (X.free()) { safe = Math.max(0, safe - dt); if (!marks.length) quiet = Math.max(0, quiet - dt); }
     if (X.calm()) { for (const M of [...marks]) unmark(M); for (const o of list) { o.M = null; if (o.rock) { o.rock.parent?.remove(o.rock); o.gone = true; } } list = list.filter((o) => !o.gone); return; } // 문이 열리면 모두 얌전해짐
     if (X.free()) meteorT -= dt;

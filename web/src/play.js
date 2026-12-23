@@ -2085,7 +2085,7 @@ async function start() {
     m.position.set(x, base + h.y, z);
     if (h.y === 0 && h.n > 0 && Math.hypot(h.vx, h.vz) < 0.12 && hopOverlap(o, x, z, myR)) { // 아직 겹치면 빈 쪽으로 조금 더 굴러감
       const a = Math.random() * Math.PI * 2; h.vx = Math.sin(a) * 0.8; h.vz = Math.cos(a) * 0.8; h.tries = (h.tries || 0) + 1;
-      if (h.tries > 12) { const sp = findSpot(Math.random, { rMin: 1, gapCube: myR + 0.5, gapCap: myR + 0.4, ballPad: myR }); if (sp) { const k = Math.min(1, HOP_R / Math.hypot(sp[0], sp[1])); x = sp[0] * k; z = sp[1] * k; clearBalls(x, z, myR); } h.vx = h.vz = 0; h.tries = -1e9; }
+      if (h.tries > 12) { const sp = findSpot(Math.random, { rMin: 1, gapCube: myR + 0.5, gapCap: myR + 0.4, ballPad: myR }); if (sp) { const k = Math.min(1, HOP_R / Math.hypot(sp[0], sp[1])); x = sp[0] * k; z = sp[1] * k; clearBalls(x, z, myR); m.position.set(x, base, z); } h.vx = h.vz = 0; h.tries = -1e9; }
     }
     if (h.y === 0 && h.n > 0 && Math.hypot(h.vx, h.vz) < 0.12) { // 다 굴렀으면 평소처럼 돌려 놓음
       if (o.mesh) { o.held = false; o.y = 0; o.vx = o.vz = o.vy = 0; o.home = { x, z }; o.tx = o.tz = 0; o.tvx = h.vx * 6 + 1.2; o.tvz = h.vz * 6 + 0.8; } else o.away = false;

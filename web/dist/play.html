@@ -110,6 +110,10 @@
   #spells { position: fixed; left: var(--el); bottom: var(--low); z-index: 1; display: flex; flex-flow: column-reverse wrap; align-content: flex-start; gap: 8px; pointer-events: none;
     max-height: calc(100vh - var(--low) - var(--under) - 96px); max-height: calc(100dvh - var(--low) - var(--under) - 96px); }
   #spells .item { pointer-events: auto; }
+  #spells .lv { width: var(--tool); box-sizing: border-box; padding: 3px 0; border-radius: 9px; background: #2a2347d9; border: 2px solid #ffd84d; color: #ffe9a3; font-size: 11.5px; font-weight: 900; line-height: 1; text-align: center; }
+  #spells .lv.up { animation: lvup 1.4s cubic-bezier(.3,1.8,.5,1); }
+  @keyframes lvup { 0%, 100% { transform: none; } 25%, 60% { transform: scale(1.35); background: #ffd84d; color: #2a2347; } }
+  @media (prefers-reduced-motion: reduce) { #spells .lv.up { animation: none; } }
   #spells .item { border-radius: 50%; background: #4b2f8ae6; border-color: #ffd84d; }
   #select { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
   #select[hidden] { display: none; }
@@ -277,7 +281,7 @@
     <span style="color:#7f84ff">●</span> 바람 (체력, 방어력): 빈 공이 휘몰아쳐 날아가요<br />
     <span style="color:#c07aff">●</span> 달빛 (공격력, 방어력): 빈 공이 두둥실 떠올라요<br />
     왼쪽 동그란 마법 버튼: 누른 다음 물건을 톡 하면 마법이 걸려요 (바람 마법은 누르면 바로). 마나가 가득 차야 쓸 수 있고, 쓰면 다시 처음부터 차요<br />
-    마법은 체력이 많을수록 넓게(100%면 공간 전체), 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요<br />
+    단계가 오를수록 마법 레벨이 올라요(10단계에서 만렙). 마법은 레벨과 체력이 높을수록 넓게(만렙에 체력 100%면 공간 전체), 레벨과 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
     기운 상자를 직접 깨면 선물 별이 늘고, 공간을 깰 때 더 귀한 꾸미기가 나와요<br />
@@ -311,6 +315,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223zs"></script>
+<script src="play.js?v=20261223zt"></script>
 </body>
 </html>

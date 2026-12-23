@@ -66,6 +66,7 @@ export const MAGIC_LIST = [
   { id: 'squash', name: '쪼글 펑', line: '물건을 쪼글쪼글 쪼그라트렸다가 펑 터뜨려요.' },
   { id: 'gust', name: '휘휘 쏴아', line: '머리 위에 모은 바람을 바닥에 쏟아 퍼뜨려요. 가벼운 것은 날아가고 무거운 것은 충격을 받아요.' },
 ];
+export const MAGIC_MAX = 10; // 마법 만렙이 되는 단계 (Neo: 우선 10)
 export const BASE = { hp: 100, atk: 10, def: 10 }; // 아무것도 안 입었을 때
 export const BEST = Object.fromEntries(['hp', 'atk', 'def'].map((k) => [k, BASE[k] + Object.values(POWER).reduce((n, p) => n + p[k][2], 0)])); // 가장 좋은 차림
 export const COSMETICS = Object.fromEntries(LIST.map((it) => [it.id, it]));
@@ -350,7 +351,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
   function tell(id, locked) {
     if (tab === 'bag') { tellBag(id); return; }
     info.replaceChildren();
-    if (!id) { info.textContent = tab === 'magic' ? '가챠에서 나온 마법서 조각이 모여요. 조각마다 마법이 달라요. 체력이 많을수록 넓게(100%면 공간 전체), 공격력이 높을수록 세게 걸리고, 쓰면 남은 체력이 절반으로 줄어요.' : '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
+    if (!id) { info.textContent = tab === 'magic' ? `${closet.magicLv ? `지금 마법 레벨 ${closet.magicLv}${closet.magicLv >= MAGIC_MAX ? ' (만렙)' : ''}. ` : ''}가챠에서 나온 마법서 조각이 모여요. 조각마다 마법이 달라요. 단계가 곧 마법 레벨이에요(${MAGIC_MAX}단계에서 만렙). 레벨과 체력이 높을수록 넓게, 레벨과 공격력이 높을수록 세게 걸리고, 쓰면 남은 체력이 절반으로 줄어요.` : '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
     const it = COSMETICS[id], b = document.createElement('b');
     b.textContent = locked ? '???' : it.name;
     info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''} · 체력 +${it.hp}, 공격력 +${it.atk}, 방어력 +${it.def}`);

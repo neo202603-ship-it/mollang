@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { selectCharacter, closeSelect, firstCharacter, CHARACTERS } from './select.js';
-import { BASE, BEST, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS } from './closet.js';
+import { BASE, BEST, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS, MAGIC_MAX } from './closet.js';
 import { COINS } from './bags.js';
 import jellyBytes from './jellyfish.glb';
 import propsBytes from './props.glb';
@@ -3127,6 +3127,7 @@ async function start() {
     window.addEventListener('resize', edgeItems);
   }
   const cntText = (k) => (ammo[k] == null ? null : k === 'laser' ? (laserInf ? '∞' : Math.ceil(ammo[k]) + '%') : String(ammo[k]));
+  let shownLv = 0; // 화면에 보이던 마법 레벨. 오르면 톡 커지는 효과
   function renderItems() {
     if (!itemsEl) return;
     // 단계·도구 목록·든 것이 그대로면 숫자 배지만 고침 (버튼을 다시 만들지 않아 깜박이거나 밀리지 않게)
@@ -3159,6 +3160,11 @@ async function start() {
       b.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); tapItem(k); });
       (MAGIC.includes(k) ? spellsEl : itemsEl).append(b); // 모은 마법은 왼쪽 게이지 아래에 따로
     }
+    if (spellsEl.children.length) {
+      const lv = magicLv(), tag = Object.assign(document.createElement('div'), { className: 'lv' + (shownLv && lv > shownLv ? ' up' : ''), textContent: lv >= MAGIC_MAX ? '만렙' : `Lv.${lv}` });
+      tag.setAttribute('aria-label', `마법 레벨 ${lv}`); spellsEl.append(tag); shownLv = lv;
+    }
+    closet.magicLv = magicLv();
     itemsEl.scrollLeft = slid;
     const on = itemsEl.querySelector('.on'); // 새로 든 도구가 가려져 있으면 보이는 곳까지 밀어 줌
     if (on && equipped !== shownTool) {
@@ -4053,10 +4059,14 @@ async function start() {
   }
   // 마법의 힘 (Neo): 체력이 많을수록 닿는 범위가 넓고, 공격력이 높을수록 세고 치명타도 잦고 강함. 쓰는 순간 남은 체력의 절반이 깎임
   //  범위는 깎이기 전 체력으로 정함
-  //  범위는 공간 바닥 넓이의 체력 %만큼 (Neo: 체력 100% = 공간 영역 100%). 최대 체력이 얼마든 %로만 셈
+  //  범위는 만렙이면 공간 바닥 넓이의 체력 %만큼 (Neo: 체력 100% = 공간 영역 100%). 최대 체력이 얼마든 %로만 셈
+  //  마법 레벨 (Neo): 지금 단계가 곧 레벨이고 MAGIC_MAX 단계가 만렙. 만렙 숫자만 바꾸면 아래가 모두 따라감
+  //  넓이는 만렙일 때의 레벨/만렙, 위력과 치명타 확률은 40%에서 시작해 만렙에서 100%
+  const magicLv = () => Math.min(level + 1, MAGIC_MAX);
   function magicForce() {
-    const a = THREE.MathUtils.clamp((heroStats().atk - BASE.atk) / (BEST.atk - BASE.atk), 0, 1);
-    return { reach: Math.sqrt(energy), crit: 0.15 + 0.45 * a, mult: 2 + a };
+    const a = THREE.MathUtils.clamp((heroStats().atk - BASE.atk) / (BEST.atk - BASE.atk), 0, 1), lv = magicLv();
+    const pow = MAGIC_MAX > 1 ? 0.4 + 0.6 * (lv - 1) / (MAGIC_MAX - 1) : 1;
+    return { reach: Math.sqrt(energy * lv / MAGIC_MAX), pow, crit: (0.15 + 0.45 * a) * pow, mult: 2 + a };
   }
   // 닿는 자리: 공간 바닥(반지름 FLOOR_R)을 마법 건 곳 쪽으로 reach 배 줄인 원. 1이면 바닥 전체와 꼭 같고, 언제나 바닥 안에 있음
   const zone = (reach, x, z) => ({ x: x * (1 - reach), z: z * (1 - reach), r: FLOOR_R * reach });
@@ -4065,7 +4075,7 @@ async function start() {
   function magicHit(o, dmg, F) {
     const crit = Math.random() < F.crit;
     if (crit) critPop((o.mesh || o.g).position);
-    return damage(o, crit ? dmg * F.mult : dmg);
+    return damage(o, dmg * F.pow * (crit ? F.mult : 1));
   }
   const critTex = (() => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d');
@@ -4202,7 +4212,7 @@ async function start() {
         B.hurt++; b.said = true; b.vx += h.nx * 2.6 * h.f * heft(); b.vz += h.nz * 2.6 * h.f * heft(); b.squashT = 0; b.s0 ??= b.mesh.scale.x; sfx.bonk(0.6, b.r);
         if (magicHit(b, ATK.gustHard * h.f, B.F)) { B.broke++; popBall(b, { noKick: true }); }
       } else {
-        const v = Math.min(8, 5 * h.f * Math.min(1.5, (0.25 / b.r) ** 0.9)) * (0.75 + 0.25 * heft()); B.blown++; // 작고 가벼울수록 멀리
+        const v = Math.min(8, 5 * h.f * Math.min(1.5, (0.25 / b.r) ** 0.9)) * (0.75 + 0.25 * heft()) * (0.4 + 0.6 * B.F.pow); B.blown++; // 작고 가벼울수록 멀리
         b.vx += h.nx * v; b.vz += h.nz * v; b.vy = Math.max(b.vy || 0, v * 0.42); b.y = Math.max(b.y, 0.001);
       }
     }

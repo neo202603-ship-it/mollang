@@ -11,6 +11,7 @@ import windBytes from './wind.glb';
 import magicBytes from './magic.glb';
 import drinkBytes from './drink.glb';
 import { createSfx } from './sfx.js';
+import { createBgm } from './bgm.js';
 import { themeFor, rng, makeProp } from './worlds.js';
 
 // 의문의 공간: 몰랑이가 떨어지고 → 일어나 두리번거리고 → WASD로 걷는다
@@ -22,7 +23,16 @@ async function start() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const sfx = createSfx();
-  window.addEventListener('pointerdown', () => sfx.unlock());
+  for (const ev of ['pointerdown', 'pointerup', 'click']) window.addEventListener(ev, () => sfx.unlock(), true); // 아이폰은 손을 뗄 때부터 소리를 허락함
+  // 배경 음악 켜기/끄기: 설정의 체크 상자와 음표 버튼이 같은 값을 씀 (다음에 열어도 기억, 소리 버튼과는 따로)
+  const bgm = createBgm(sfx), bgmBox = document.querySelector('#bgm'), bgmQ = document.querySelector('#bgmq');
+  function setBgm(on) {
+    bgm.set(on); bgmBox.checked = on; localStorage.setItem('mollang-bgm', on ? '1' : '0');
+    bgmQ.setAttribute('aria-pressed', String(on)); bgmQ.setAttribute('aria-label', on ? '배경 음악 끄기' : '배경 음악 켜기');
+  }
+  bgmBox.addEventListener('change', () => setBgm(bgmBox.checked));
+  bgmQ.addEventListener('click', () => { bgmQ.blur(); setBgm(!bgm.on); });
+  setBgm(localStorage.getItem('mollang-bgm') !== '0');
   const closet = await createCloset(CHARACTERS.map((c) => c.id), firstCharacter());
   const { chara, name: charaName } = await selectCharacter(renderer, canvas, closet);
 
@@ -36,7 +46,7 @@ async function start() {
 
   scene.add(chara.root);
   window.__chara = chara;
-  window.__dbg = {};
+  window.__dbg = { bgm, sfx };
 
   // ── Blender에서 만든 해파리: 갓이 오므렸다 펴며 헤엄치고, 촉수는 셰이더로 물결침
   const jellyGltf = await new GLTFLoader().parseAsync(jellyBytes.buffer.slice(jellyBytes.byteOffset, jellyBytes.byteOffset + jellyBytes.byteLength), '');

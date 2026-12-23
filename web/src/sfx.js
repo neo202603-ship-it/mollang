@@ -17,7 +17,7 @@ export const VOICES = {
 };
 
 export function createSfx() {
-  let ctx = null, master = null, noiseBuf = null;
+  let ctx = null, master = null, out = null, noiseBuf = null;
   let muted = false;
   let laser = null;
 
@@ -28,15 +28,21 @@ export function createSfx() {
       ctx = new AC();
       master = ctx.createGain();
       master.gain.value = muted ? 0 : 0.55;
-      const comp = ctx.createDynamicsCompressor();
-      master.connect(comp).connect(ctx.destination);
+      out = ctx.createDynamicsCompressor();
+      master.connect(out).connect(ctx.destination);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {}); // 아이폰은 다른 앱에 다녀오면 'interrupted'
     return ctx;
   }
+
+  // 다른 앱이나 탭으로 가면 소리도 멈추고, 돌아오면 이어서
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend().catch(() => {}); else ensure();
+  });
 
   const env = (g, t, a, peak, d) => {
     g.gain.setValueAtTime(0.0001, t);
@@ -81,6 +87,7 @@ export function createSfx() {
 
   return {
     unlock: ensure,
+    get output() { return ctx && { ctx, dest: out }; }, // 배경 음악이 나갈 길 (효과음 끄기와 상관없음)
     setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.55; },
     get muted() { return muted; },
 

@@ -5725,6 +5725,8 @@ async function start() {
       sk.glow.material.opacity = sk.e ? 0.75 + Math.sin(t * 3 + sk.hole.position.x * 5) * 0.2 : 0;
       sk.glow.scale.setScalar(sk.e ? 0.45 + (1 - sk.pop) * 0.6 : 0.4);
     }
+    // 문 열리는 장면이 막 시작할 때 깜짝 상자 같은 것에 끊기면 문이 영영 안 열리므로 다시 예약함
+    if (openAt < 0 && phase === 'play' && filled.length >= stage.need && !doorOpening && env.open < 1 && !fxPending && !spill) openAt = t + 0.6;
     if (openAt > 0 && t > openAt && phase === 'play') {
       // 문 열리는 장면: 돌아서기 → 화면 전환 → 문 열림 → 걸어 들어가기 (조작 잠시 멈춤)
       openAt = -1; phase = 'doorScene'; pt = 0; reachedFront = false;

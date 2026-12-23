@@ -39,6 +39,9 @@ export function createBags(kinds, main, usedOf) {
   return {
     list: BAGS,
     use(k) { kind = k; },
+    /** 이 캐릭터의 금화와 가방을 처음 상태로 (되돌릴 수 없음) */
+    wipe() { saves[kind] = clean(null, 0); store(); },
+    get count() { return saves[kind].owned.length; },
     get coins() { return saves[kind].coins; },
     reach(level) { if (level > saves[kind].top) { saves[kind].top = level; store(); } },
     earn(n) { saves[kind].coins += n; store(); },

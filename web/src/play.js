@@ -6092,6 +6092,24 @@ async function start() {
 
   document.querySelector('#chara-name').textContent = charaName;
   document.querySelector('#rechoose').addEventListener('click', () => location.reload());
+  // 모두 지우고 새로 시작: 한 번 더 물어보고, 이 캐릭터가 모은 것과 단계, 라이프를 비운 뒤 캐릭터 고르기부터 다시. 창이 열린 동안 게임은 멈춤
+  const wipeDlg = document.querySelector('#wipe'), wipeYes = wipeDlg.querySelector('.yes');
+  document.querySelector('#fresh').addEventListener('click', (e) => {
+    e.currentTarget.blur(); endPress(); keys.clear();
+    const { save, bags } = closet;
+    wipeDlg.querySelector('.who').textContent = charaName;
+    wipeDlg.querySelector('.what').textContent = `꾸미기 ${save.owned.length + save.held.length}개, 금화 ${bags.coins.toLocaleString('ko-KR')}개, 가방 ${bags.count}개, 마법 조각 ${save.magic.length}개`;
+    wipeDlg.showModal();
+  });
+  wipeDlg.addEventListener('keydown', (e) => e.stopPropagation()); // 게임 조작 키로 새지 않게
+  wipeDlg.addEventListener('close', () => { lastInput = clock; });
+  wipeDlg.querySelector('.no').addEventListener('click', () => wipeDlg.close());
+  wipeYes.addEventListener('click', () => {
+    wipeYes.disabled = true;
+    closet.wipe(); level = 0; localStorage.setItem(SAVE_KEY, '0'); setLives(LIVES);
+    localStorage.setItem('mollang-panel', '0'); // 새 게임을 설정 창이 가리지 않게
+    location.reload();
+  });
   closeSelect();
   drop();
   let last = 0, gameTime = 0;
@@ -6099,6 +6117,7 @@ async function start() {
     const t = ms / 1000;
     const real = Math.min(t - last, 0.05);
     last = t;
+    if (wipeDlg.open) return;
     if (closetScreen.open) { closetScreen.frame(real); if (!window.__norender) closetScreen.render(); return; } // 옷장을 여는 동안 게임은 멈춤
     if (!giftCard.hidden && performance.now() > cardUntil) giftCard.hidden = true;
     const dt = real * speed;

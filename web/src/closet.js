@@ -256,6 +256,9 @@ export async function createCloset(kinds, main) {
     bagPicture,
     /** 고른 캐릭터의 옷장으로 바꿈 */
     use(kind) { save = saves[kind]; bags.use(kind); listeners.forEach((f) => f()); },
+    /** 이 캐릭터가 모은 것을 모두 처음 상태로 (되돌릴 수 없음). 저장만 비우므로 바로 뒤에 화면을 새로 열어야 함.
+     *  칸을 지우지 않고 첫 상태를 적어 둠: 지우면 예전 저장(OLD_KEY)에서 다시 옮겨 옴 */
+    wipe() { for (const k in saves) if (saves[k] === save) save = saves[k] = clean(null); store(); bags.wipe(); },
     onChange: (f) => listeners.add(f),
     /** 인형에 지금 차림을 입히고, 앞으로 바뀔 때마다 따라 바뀌게 함 */
     attach(chara, kind) { const d = { chara, kind, parts: {}, on: {}, swing: null }; dolls.push(d); dress(d); return d; },

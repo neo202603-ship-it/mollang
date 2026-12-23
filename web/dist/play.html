@@ -116,11 +116,11 @@
   #gauges div { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; line-height: 1; color: #f4eeff; } #gauges span { width: 35px; }
   #gauges i { display: block; width: 78px; height: 9px; border-radius: 6px; background: #0e0b1c; overflow: hidden; } #gauges b { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--c); transition: width .25s; }
   #gauges .hp { --c: #ff8fb8; } #gauges .atk { --c: #ffc65c; } #gauges .def { --c: #8fe08a; } #gauges .low { --c: #ff4f5e; }
-  #gauges.surge { border-color: #fff3c4; animation: glow 1.2s ease-out; } #gauges.surge b { transition: none; background: linear-gradient(100deg, var(--c) 35%, #fff 50%, var(--c) 65%) 0 0 / 250% 100%; animation: sheen .6s linear infinite; }
+  #gauges.surge { border-color: #fff3c4; animation: glow 1.2s ease-out; } #gauges.surge > :not(.up) { opacity: .4; } #gauges .boost i { box-shadow: 0 0 6px 1px var(--c); } #gauges.surge .up b { transition: none; background: linear-gradient(100deg, var(--c) 35%, #fff 50%, var(--c) 65%) 0 0 / 250% 100%; animation: sheen .6s linear infinite; }
   .mana.surge i { transition: none !important; background: linear-gradient(100deg, #59b7ff 35%, #fff 50%, #59b7ff 65%) 0 0 / 250% 100% !important; animation: sheen .6s linear infinite; }
   @keyframes glow { 0%, 100% { box-shadow: 3px 3px 0 #0e0b1c, 0 0 0 0 #ffe99a00; } 45% { box-shadow: 3px 3px 0 #0e0b1c, 0 0 22px 7px #ffe99acc; } }
   @keyframes sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
-  @media (prefers-reduced-motion: reduce) { #gauges.surge, #gauges.surge b, .mana.surge i { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #gauges.surge, #gauges.surge .up b, .mana.surge i { animation: none; } }
   @media (max-height: 420px) { #gauges { top: 66px; padding: 4px 8px 4px 6px; gap: 3px; } }
   #closetq { left: 68px; width: 44px; padding: 0; display: grid; place-items: center; }
   #closetq svg { width: 26px; height: 26px; }
@@ -225,7 +225,8 @@
     가챠 캡슐을 톡: 열어서 도구를 얻어요 (기운 상자는 망치로만 깨져요)<br />
     기운 상자를 톡: 찾아가서 깨고 기운을 받아요<br />
     왼쪽 아래 도구 칸: 한 번 누르면 들고, 또 누르면 써요<br />
-    에너지 음료 칸을 톡: 마시면 체력이 30% 차요. 기운 상자에서 기운이 나오면 가득 차요<br />
+    에너지 음료 칸을 톡: 마시면 체력이 30% 차요<br />
+    기운을 흡수하면 종류마다 다른 게이지 두 개가 차올라요: 분홍·번개는 체력과 공격력, 하늘·초록·바람은 체력과 방어력, 노랑·보라는 공격력과 방어력<br />
     동그란 마법 버튼: 누른 다음 물건을 톡 하면 마법이 걸려요. 마나는 시간이 가면 차요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
@@ -268,6 +269,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223v"></script>
+<script src="play.js?v=20261223w"></script>
 </body>
 </html>

@@ -511,14 +511,15 @@ async function start() {
     wind: (g) => { g.lineWidth = 5; g.strokeStyle = '#fff'; g.lineCap = 'round'; g.beginPath(); g.moveTo(-22, 6); g.bezierCurveTo(-6, 10, 8, 6, 12, -2); g.arc(6, -4, 6, 0.2, 4.5, true); g.stroke(); g.beginPath(); g.moveTo(-20, 16); g.lineTo(6, 16); g.stroke(); },
     bolt: (g) => { g.beginPath(); g.moveTo(6, -24); g.lineTo(-10, 2); g.lineTo(0, 2); g.lineTo(-6, 24); g.lineTo(12, -4); g.lineTo(2, -4); g.closePath(); g.fill(); },
   };
+  // fill: 흡수하면 채워지는 게이지 두 가지 (종류마다 다름)
   const ENERGIES = [
-    { name: '분홍 기운', color: '#ff8fc7', shape: 'heart', lift: 1.4, spin: 1, swirl: 5.5 },
-    { name: '하늘 기운', color: '#7fd6ff', shape: 'bubble', lift: 1.8, spin: -1, swirl: 4.2 },
-    { name: '노랑 기운', color: '#ffd84d', shape: 'star', lift: 1.2, spin: 1, swirl: 8.0 },
-    { name: '초록 기운', color: '#7dffb0', shape: 'leaf', lift: 1.6, spin: -1, swirl: 6.0 },
-    { name: '보라 기운', color: '#c39bff', shape: 'diamond', lift: 2.1, spin: 1, swirl: 5.0 },
-    { name: '번개 기운', color: '#f7ff6b', shape: 'bolt', lift: 1.7, spin: -1, swirl: 9.0, storm: true },
-    { name: '바람 기운', color: '#9ff3e0', shape: 'wind', lift: 1.9, spin: 1, swirl: 7.5, gale: true },
+    { name: '분홍 기운', color: '#ff8fc7', shape: 'heart', fill: ['hp', 'atk'], lift: 1.4, spin: 1, swirl: 5.5 },
+    { name: '하늘 기운', color: '#7fd6ff', shape: 'bubble', fill: ['hp', 'def'], lift: 1.8, spin: -1, swirl: 4.2 },
+    { name: '노랑 기운', color: '#ffd84d', shape: 'star', fill: ['atk', 'def'], lift: 1.2, spin: 1, swirl: 8.0 },
+    { name: '초록 기운', color: '#7dffb0', shape: 'leaf', fill: ['hp', 'def'], lift: 1.6, spin: -1, swirl: 6.0 },
+    { name: '보라 기운', color: '#c39bff', shape: 'diamond', fill: ['atk', 'def'], lift: 2.1, spin: 1, swirl: 5.0 },
+    { name: '번개 기운', color: '#f7ff6b', shape: 'bolt', fill: ['hp', 'atk'], lift: 1.7, spin: -1, swirl: 9.0, storm: true },
+    { name: '바람 기운', color: '#9ff3e0', shape: 'wind', fill: ['hp', 'def'], lift: 1.9, spin: 1, swirl: 7.5, gale: true },
   ];
   const glowTex = shapeTex((g) => {
     const gr = g.createRadialGradient(0, 0, 0, 0, 0, 32);
@@ -1525,7 +1526,7 @@ async function start() {
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: e.color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     glow.position.copy(at); glow.scale.setScalar(1.4); g.add(glow);
     spill = { e, at, g, parts, glow, mat };
-    startSurge(0.95); // 기운이 몸에 빨려 들기 시작할 때부터 게이지가 차오름
+    startSurge(e, 0.95); // 기운이 몸에 빨려 들기 시작할 때부터 게이지가 차오름
     phase = 'spill'; pt = 0; chara.setState('idle');
     sfx.appear && sfx.appear(e.shape); sfx.spread && sfx.spread(e.shape);
     say(['우와, 기운이 쏟아진다!', '와르르— 기운이 넘쳐 나온다!', `${e.name}이 왈칵!`][Math.floor(Math.random() * 3)]);
@@ -1744,7 +1745,7 @@ async function start() {
     const th = buildWorld(level);
     localStorage.setItem(SAVE_KEY, String(level));
     closet.bags.reach(level + 1); drawPurse();
-    handCount = 0; gift = null; energy = 1; down = false; endSurge(); clearBack(); drawStars();
+    handCount = 0; gift = null; energy = 1; down = false; clearBoost(); clearBack(); drawStars();
     filled = []; spawned = 0; doorOpening = false; openAt = -1; reachedFront = false;
     const r = rng(level * 31 + 5);
     // 기운 순서는 공간마다 다름. 번개 기운은 4단계부터 한 번 꼭 들어가고, 모자라면 색이 겹침
@@ -2352,7 +2353,7 @@ async function start() {
   // 맞힘: 공격력만큼 깎고, 0이 되면 true
   // 실제로 깎이는 양 = 도구 공격력 × (몰랑이 공격력 / 10) ÷ 단계 방어력. 방어력은 단계마다 5%씩, 21단계에서 두 배로 멈춤
   const defense = () => Math.min(2, 1 + level * 0.05);
-  const power = () => closet.stats().atk / BASE.atk / defense();
+  const power = () => heroStats().atk / BASE.atk / defense();
   // 공 무게: 방어력과 함께 무거워져 덜 밀리고, 공격력이 높으면 다시 수월해짐. 0.45 아래로는 안 내려가서 언제나 밀림
   const heft = () => THREE.MathUtils.clamp(power(), 0.45, 1.15);
   function damage(o, dmg, quiet) {
@@ -2374,7 +2375,7 @@ async function start() {
     return { sp, g: cv.getContext('2d'), tex, shown: -1 };
   })();
   function tire(n) { energy = Math.max(0, energy - n / closet.stats().hp); if (energy <= 0) down = true; }
-  const hurt = (n) => tire(n * BASE.def / closet.stats().def); // 데미지: 방어력만큼 덜 아픔
+  const hurt = (n) => tire(n * BASE.def / heroStats().def); // 데미지: 방어력만큼 덜 아픔
   function gain(k) { energy = Math.min(1, energy + k); if (energy >= 0.5) down = false; }
   // 뒤로 벌렁 누운 자세 (k: 0 서 있음 ~ 1 누움). 머리 위로 별이 빙글
   function lieFlat(k, w) {
@@ -2394,32 +2395,56 @@ async function start() {
   // 화면 왼쪽 위 게이지: 체력은 지금 남은 만큼, 공격력과 방어력은 가장 좋은 차림에 견준 만큼
   const gaugeEl = Object.fromEntries(['hp', 'atk', 'def'].map((k) => [k, document.querySelector(`#gauges .${k}`)]));
   const gaugeNow = {};
-  // 기운 흡수: 체력이 끝까지 차오르고, 공격력과 방어력 막대도 0부터 제 값까지 차례로 차오르며 반짝임 (두 능력치 값은 그대로)
-  const SURGE_T = 1.2, gaugesEl = document.querySelector('#gauges');
-  let surge = null; // { t, from, mana }
-  function startSurge(delay) { if (surge && surge.t < 0) return; surge = { t: -delay, from: null }; }
-  function endSurge() { surge = null; gaugesEl.classList.remove('surge'); manaEl.classList.remove('surge'); }
-  const surgeAt = (i) => (surge && surge.t >= 0 ? ease(THREE.MathUtils.clamp((surge.t - i * 0.18) / (SURGE_T - 0.36), 0, 1)) : 1);
+  // 기운 흡수: 기운 종류마다 두 가지 게이지가 가득 차오름 (마나는 언제나 함께).
+  // 공격력과 방어력은 차림으로 정해진 값이라, 차오르면 잠깐 가장 좋은 차림만큼 강해졌다가 천천히 제 값으로 돌아옴
+  const SURGE_T = 1.2, BOOST_HOLD = 10, BOOST_FADE = 20, gaugesEl = document.querySelector('#gauges');
+  const STAT_NAME = { hp: '체력', atk: '공격력', def: '방어력' };
+  const boost = { atk: 0, def: 0 }, boostHold = { atk: 0, def: 0 }; // 0~1, 남은 유지 시간(초)
+  function heroStats() {
+    const st = closet.stats();
+    for (const k of ['atk', 'def']) if (boost[k] > 0) st[k] += Math.max(BEST[k] - st[k], st[k] * 0.3) * boost[k]; // 이미 가장 좋은 차림이어도 30%는 강해짐
+    return st;
+  }
+  let surge = null; // { e, t, from }
+  const surgeAt = (i) => ease(THREE.MathUtils.clamp((surge.t - i * 0.18) / (SURGE_T - 0.36), 0, 1));
+  function startSurge(e, delay) { if (surge) fillSurge(1); endSurge(); surge = { e, t: -delay, from: null }; }
+  function endSurge() { surge = null; gaugesEl.classList.remove('surge'); manaEl.classList.remove('surge'); for (const k in gaugeEl) gaugeEl[k].classList.remove('up'); }
+  function clearBoost() { endSurge(); boost.atk = boost.def = boostHold.atk = boostHold.def = 0; }
+  function fillSurge(done) {
+    const from = surge.from ?? { hp: energy, atk: boost.atk, def: boost.def, mana }, at = (i) => done || surgeAt(i);
+    surge.e.fill.forEach((k, i) => {
+      const v = from[k] + (1 - from[k]) * at(i);
+      if (k === 'hp') { energy = Math.max(energy, v); if (energy >= 0.5) down = false; } else { boost[k] = v; boostHold[k] = BOOST_HOLD; }
+    });
+    mana = Math.max(mana, from.mana + (MANA.max - from.mana) * at(2)); showMana();
+  }
   function updateSurge(dt) {
+    // 기운 연출을 보는 동안에는 줄지 않음
+    if (!surge && !['spill', 'energy', 'drop'].includes(phase)) for (const k in boost) { if (boostHold[k] > 0) boostHold[k] -= dt; else boost[k] = Math.max(0, boost[k] - dt / BOOST_FADE); }
     if (!surge) return;
     surge.t += dt;
     if (surge.t < 0) return;
-    if (surge.from === null) { surge.from = energy; surge.mana = mana; down = false; gaugesEl.classList.add('surge'); manaEl.classList.add('surge'); }
-    energy = Math.max(energy, surge.from + (1 - surge.from) * surgeAt(0));
-    mana = Math.max(mana, surge.mana + (MANA.max - surge.mana) * surgeAt(1)); showMana(); // 마나도 함께 가득
+    if (surge.from === null) {
+      surge.from = { hp: energy, atk: boost.atk, def: boost.def, mana };
+      gaugesEl.classList.add('surge'); manaEl.classList.add('surge');
+      for (const k of surge.e.fill) gaugeEl[k].classList.add('up');
+      say(`${surge.e.name}! ${STAT_NAME[surge.e.fill[0]]}과 ${STAT_NAME[surge.e.fill[1]]}이 차오른다!`);
+    }
+    fillSurge(0);
     for (let i = 0; i < 3; i++) { const at = SURGE_T - 0.36 + i * 0.18; if (surge.t >= at && surge.t - dt < at) sfx.fill(i * 2, 'star'); }
-    if (surge.t > SURGE_T + 0.5) { energy = 1; endSurge(); }
+    if (surge.t > SURGE_T + 0.5) { fillSurge(1); endSurge(); }
   }
   function drawGauges() {
-    const st = closet.stats(), v = { hp: energy, atk: st.atk / BEST.atk * surgeAt(1), def: st.def / BEST.def * surgeAt(2) };
+    const st = heroStats(), v = { hp: energy, atk: Math.min(1, st.atk / BEST.atk), def: Math.min(1, st.def / BEST.def) };
+    for (const k in boost) gaugeEl[k].classList.toggle('boost', boost[k] > 0.02);
     for (const k in v) { const n = Math.round(v[k] * 100); if (n === gaugeNow[k]) continue; gaugeNow[k] = n; gaugeEl[k].querySelector('b').style.width = n + '%'; if (k === 'hp') gaugeEl.hp.classList.toggle('low', n <= 25); }
   }
   function updateLife(dt) {
     if (phase === 'play' && !down) gain(0.4 * dt / closet.stats().hp);
     updateSurge(dt); drawGauges();
-    // 머리 위 막대는 늘 보임 (Neo). 문 너머로 사라질 때만 숨김. 기운이 차오를 땐 통통 커졌다 돌아옴
+    // 머리 위 막대는 늘 보임 (Neo). 문 너머로 사라질 때만 숨김. 체력이 차오를 땐 통통 커졌다 돌아옴
     lifeBar.sp.visible = phase !== 'enter';
-    const puff = surge && surge.t > 0 ? 1 + 0.18 * Math.sin(Math.min(surge.t / SURGE_T, 1) * Math.PI) : 1;
+    const puff = surge && surge.t > 0 && surge.e.fill.includes('hp') ? 1 + 0.18 * Math.sin(Math.min(surge.t / SURGE_T, 1) * Math.PI) : 1;
     lifeBar.sp.scale.set(0.8 * puff, 0.2 * puff, 1);
     const v = Math.round(energy * 100);
     if (v !== lifeBar.shown) {
@@ -5479,7 +5504,7 @@ async function start() {
   window.__dbg.magic = () => ({ spells, ready: magicReady, chant, get mana() { return mana; }, set mana(v) { mana = v; showMana(); } });
   window.__dbg.open = (i) => startOpen(env.capsules[i]);
   window.__dbg.pt = () => pt;
-  window.__dbg.stats = () => ({ ...closet.stats(), energy, power: power() });
+  window.__dbg.stats = () => ({ ...heroStats(), energy, power: power() });
   window.__dbg.tire = tire; window.__dbg.gain = gain;
   window.__dbg.back = () => (back ? { t: back.t, y: back.y, landed: back.landed } : null);
   window.__dbg.walk = (x, z) => { pos.x = x; pos.z = z; };

@@ -22,7 +22,7 @@ const BUR_R = 0.24;
 
 export function createPests(X) {
   const { sfx, floorR } = X;
-  let env = null, plan = null, list = [], marks = [], safe = 0, quiet = 0, mercy = false, pace = 1, meteorT = 0, told = {}, count = {}, rand = Math.random;
+  let env = null, plan = null, list = [], marks = [], safe = 0, quiet = 0, mercy = false, pace = 1, naps = 0, meteorT = 0, told = {}, count = {}, rand = Math.random;
   const ringGeo = new THREE.RingGeometry(0.93, 1, 48), discGeo = new THREE.CircleGeometry(1, 48);
   const dist = (p) => Math.hypot(p.x - X.pos.x, p.z - X.pos.z);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -31,7 +31,7 @@ export function createPests(X) {
   // 맞음: 깜짝 놀라 폴짝 뛰며 살짝 밀려남
   function hit(kind, from, line) {
     if (safe > 0 || !X.hittable()) return false;
-    safe = SAFE_T; count[kind] = (count[kind] || 0) + 1; X.hurt(PEST_DMG[kind] * plan.power); X.ouch(from); X.say(line);
+    safe = SAFE_T; count[kind] = (count[kind] || 0) + 1; X.hurt(PEST_DMG[kind] * plan.power * Math.max(0.4, 0.8 ** naps)); X.ouch(from); X.say(line);
     return true;
   }
   // 위험은 한 번에 하나씩: 다른 표시가 떠 있거나 방금 끝났으면 기다림 (동시에 몰아치지 않게)
@@ -49,7 +49,7 @@ export function createPests(X) {
   function stepMark(M, dt) { M.t += dt; const u = Math.min(M.t / M.T, 1); M.disc.scale.setScalar(Math.max(0.01, M.r * u)); M.ring.material.opacity = 0.65 + 0.3 * Math.sin(M.t * 16); return u; }
 
   function spawn(level) {
-    env = X.env(); plan = pestPlan(level + 1); rand = rng(level * 53 + 11); list = []; marks = []; safe = quiet = 0; meteorT = Math.max(12, plan.gap * 0.6); told = {}; count = {};
+    env = X.env(); plan = pestPlan(level + 1); rand = rng(level * 53 + 11); list = []; marks = []; safe = quiet = naps = 0; meteorT = Math.max(12, plan.gap * 0.6); told = {}; count = {};
     // 선인장: 사막에는 원래 있고, 다른 공간에는 몇 개 더 심음
     if (!env.floaters.some((m) => m.userData.kind === 'cactus')) for (let i = 0; i < plan.cactus; i++) {
       const [x, z] = X.findSpot(rand, { rMin: 3, gapCube: 1.5, gapCap: 1.4 });
@@ -189,10 +189,10 @@ export function createPests(X) {
   function update(dt, t) {
     if (!plan || !env || env !== X.env()) return;
     // 쓰러져 쪽잠을 잤으면 한동안 봐줌 (연달아 쓰러지지 않게)
-    if (X.napping()) { if (!mercy) { mercy = true; safe = Math.max(safe, 4); meteorT += 12; for (const o of list) if (o.rest != null) o.rest = Math.max(o.rest, 0) + 14; } } else mercy = false;
+    if (X.napping()) { if (!mercy) { mercy = true; naps++; safe = Math.max(safe, 4); meteorT += 12; for (const o of list) if (o.rest != null) o.rest = Math.max(o.rest, 0) + 14; } } else mercy = false;
     if (X.free()) { safe = Math.max(0, safe - dt); if (!marks.length) quiet = Math.max(0, quiet - dt); }
     if (X.calm()) { for (const M of [...marks]) unmark(M); for (const o of list) { o.M = null; if (o.rock) { o.rock.parent?.remove(o.rock); o.gone = true; } } list = list.filter((o) => !o.gone); return; } // 문이 열리면 모두 얌전해짐
-    pace = X.late() ? 0.4 : 1; // 남은 시간이 적으면 뜸하게 (못 깨는 단계가 없게)
+    pace = (X.late() ? 0.4 : 1) * Math.max(0.15, 0.6 ** naps); // 남은 시간이 적으면 뜸하게 (못 깨는 단계가 없게)
     if (X.free()) meteorT -= dt * pace;
     if (meteorT < 0 && turn()) {
       meteorT = plan.gap * (0.8 + Math.random() * 0.4);

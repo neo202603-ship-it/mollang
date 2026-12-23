@@ -269,6 +269,12 @@ export function createSfx() {
       tone(424, { wave: 'square', dur: 1.0, vol: 0.03, to: 466, attack: 0.04 });
       tone(470, { wave: 'sawtooth', at: 1.0, dur: 0.35, vol: 0.05, to: 260, attack: 0.01 });
     },
+    // 금화: 짤랑
+    coin() {
+      if (!ensure()) return;
+      tone(1318.5, { wave: 'triangle', dur: 0.07, vol: 0.045, attack: 0.003 });
+      tone(1975.5, { wave: 'triangle', at: 0.06, dur: 0.22, vol: 0.045, attack: 0.003 });
+    },
     // 몰랑이 부위별 반응 소리
     part(kind) {
       if (!ensure()) return;

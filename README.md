@@ -110,6 +110,7 @@
 | `web/src/character.js` | 툰 재질(펠트 결, 솜털 가장자리), 외곽선, 스프링 움직임 |
 | `web/src/select.js` | 시작할 때 캐릭터 고르는 화면 |
 | `web/src/closet.js` | 꾸미기 목록, 저장, 입히기, 마법 조각 모음, 가방 화면 |
+| `web/src/bags.js` | 메는 가방 목록과 값, 금화 지갑, 수납 칸 |
 | `web/src/main.js` | 뷰어 화면과 버튼 |
 | `web/src/play.js` | 의문의 공간: 집게 → 낙하 → 일어나기 → 두리번 → 터치로 이동·물건과 놀기, 기운 상자 깨기, 문 위 기운 칸, 자동 탐색 |
 | `web/src/sfx.js` | 에너지 효과음 합성 |
@@ -140,7 +141,7 @@ cp props/props.glb ../web/src/
 
 # 꾸미기
 blender -b -P build_closet.py -- closet
-blender -b closet/closet.blend -P export_glb.py -- closet/closet.glb 'cos_*'
+blender -b closet/closet.blend -P export_glb.py -- closet/closet.glb 'cos_*,bag_*'
 cp closet/closet.glb ../web/src/
 
 # 마법서 조각
@@ -237,6 +238,21 @@ doll.update(elapsedSeconds);
 | 모자 | 15 / 20 / 30 | 1 / 2 / 3 |
 | 얼굴, 키링 | 5 / 10 / 20 | 2 / 3 / 4 |
 | 옷, 색 | 20 / 30 / 40 | 1 / 1 / 2 |
+
+### 금화와 메는 가방
+
+빈 공을 터트리면 금화 1개, 캡슐 든 공은 3개, 상자는 10개예요(꽝 상자도). 금화로 가방 화면의 가게에서 더 큰 가방을 사서 등에 메요. 목록과 규칙은 `web/src/bags.js`, 모양은 `blender/build_closet.py` 의 `bag_*` 예요.
+
+| 가방 | 칸 | 금화 | 가게에 나오는 단계 |
+|---|---|---|---|
+| 천 주머니 | 8 | 처음부터 | 1 |
+| 병아리 배낭 | 14 | 60 | 2 |
+| 빨간 책가방 | 22 | 180 | 4 |
+| 등산 배낭 | 32 | 400 | 7 |
+| 여행 트렁크 | 44 | 700 | 11 |
+| 별빛 보물 가방 | 60 | 1,200 | 16 |
+
+꾸미기와 마법 조각이 한 칸씩 써요. 칸 수는 가진 가방 중 가장 큰 것으로 세서, 작은 가방으로 바꿔 메도 넘치지 않아요. 꽉 차면 새 꾸미기는 가게에 맡겨 두었다가(`held`) 더 큰 가방을 사면 들어와요. 마법 조각은 언제나 들어가고, 자리가 없으면 안 입은 꾸미기 하나를 맡겨요. 금화와 가방은 캐릭터마다 따로 저장돼요(`mollang-bags`). 자동 진행으로 버는 금화는 1단계 약 30개, 5단계 약 140개, 8단계 이후 약 150개예요.
 
 ### 특별한 기운
 

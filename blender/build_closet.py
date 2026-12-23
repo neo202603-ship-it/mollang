@@ -21,7 +21,7 @@ BC, BR, BN, BT = 0.3, (0.2, 0.18, 0.222), 3.3, 0.06
 # 관절의 자리 (아이콘을 찍을 때 부품이 제자리에 모이게)
 JOINT = {'head': ((0, 0, 0.5), 0), 'hips': ((0, 0, 0), 0),
          'arm_L': ((0.16, 0, 0.42), -0.45), 'arm_R': ((-0.16, 0, 0.42), 0.45),
-         'leg_L': ((0.092, 0, 0.2), 0), 'leg_R': ((-0.092, 0, 0.2), 0), 'charm': ((0.4, -0.06, 1.08), 0)}
+         'leg_L': ((0.092, 0, 0.2), 0), 'leg_R': ((-0.092, 0, 0.2), 0), 'pack': ((0, 0, 0), 0), 'charm': ((0.4, -0.06, 1.08), 0)}
 
 _mats = {}
 def mat(color, kind='CosToon'):
@@ -34,9 +34,9 @@ def mat(color, kind='CosToon'):
 
 
 class Item:
-    def __init__(self, name):
+    def __init__(self, name, kind='cos'):
         self.name = name
-        self.root = bpy.data.objects.new(f'cos_{name}', None); scene.collection.objects.link(self.root)
+        self.root = bpy.data.objects.new(f'{kind}_{name}', None); scene.collection.objects.link(self.root)
         self.joints = {}; self.n = 0
     def joint(self, j):
         if j not in self.joints:
@@ -433,8 +433,90 @@ o = i.add('charm', gem(), mat('ff4f8f', 'CosMetal'), (0, 0, CZ))
 for p in o.data.polygons: p.use_smooth = False
 i.add('charm', ball((0.012, 0.004, 0.008), 10, 6), mat('ffffff', 'CosFlat'), (-0.022, -0.035, CZ + 0.03), (0, 0.5, 0))
 
+# ───────────────────────── 메는 가방 (bag_*, 금화로 삼. 목록은 web/src/bags.js)
+# hips: 어깨끈, pack: 등에 붙는 가방 몸통 (망토를 입으면 게임에서 뒤로 조금 물림). 머리 밑(z 0.49)을 넘지 않게
+def box(w, d, h, n=4.0, seg=40): return shell((w, d, h), n, -0.999, 0.999, 0.0, thick=0.0, rows=18, seg=seg)
+def straps(it, color, x=0.105, r=0.017, y=0.17, top=0.43, low=0.2):
+    for s in (1, -1):
+        it.add('hips', tube([(x * s, y, top), (x * s, 0.08, 0.527), ((x + 0.002) * s, -0.04, 0.53), ((x + 0.005) * s, -0.15, 0.452), ((x + 0.01) * s, -0.184, 0.36), ((x + 0.025) * s, -0.174, 0.27), (0.174 * s, -0.1, low + 0.01), (0.194 * s, 0.05, low), ((x + 0.02) * s, y, low + 0.03)], r, 8), mat(color))
+def slab(w, h, d, n=3): return puffy(smooth([(-w, h), (w, h), (w, -h), (-w, -h)], 2), d, n)
+
+# 1. 천 주머니: 한쪽 어깨에 걸치는 조임 주머니
+i = Item('pouch', 'bag')
+i.add('pack', tube([(0, 0.215, 0.17), (0, 0.225, 0.2), (0, 0.23, 0.27), (0, 0.225, 0.33), (0, 0.215, 0.37), (0, 0.212, 0.385)], [0.05, 0.085, 0.098, 0.078, 0.036, 0.03], 24), mat('d9b48a'))
+i.add('pack', ring(0.036, 0.036, 0.012, seg=24, rs=8), mat('e8735a'), (0, 0.213, 0.378))
+i.add('pack', ring(0.034, 0.034, 0.018, 0.022, seg=40, rs=8, wob=0.35, n=8), mat('e6c8a2'), (0, 0.211, 0.402))
+i.add('pack', slab(0.034, 0.032, 0.008), mat('8fc3e8'), (0.03, 0.322, 0.27), (0, 0.2, -0.25))
+i.add('hips', tube([(0.03, 0.2, 0.39), (0.1, 0.12, 0.5), (0.115, 0.0, 0.54), (0.09, -0.11, 0.505), (0.02, -0.19, 0.41), (-0.07, -0.192, 0.32), (-0.15, -0.15, 0.24), (-0.2, 0.0, 0.2), (-0.13, 0.16, 0.2), (-0.03, 0.21, 0.2)], 0.014, 8), mat('e8735a'))
+
+# 2. 병아리 배낭
+i = Item('chick', 'bag')
+i.add('pack', box(0.13, 0.082, 0.135, 2.6), mat('ffd84f'), (0, 0.235, 0.315))
+for s in (1, -1):
+    i.add('pack', ball((0.012, 0.007, 0.015), 12, 8), mat('3a2a2e', 'CosFlat'), (0.045 * s, 0.309, 0.355))
+    i.add('pack', ball((0.017, 0.006, 0.011), 12, 8), mat('ff9d8a', 'CosFlat'), (0.078 * s, 0.297, 0.33))
+    i.add('pack', ball((0.03, 0.045, 0.055), 16, 12), mat('ffc22e'), (0.132 * s, 0.24, 0.3), (0, 0.35 * -s, 0))
+    i.add('pack', ball((0.028, 0.032, 0.014), 14, 10), mat('ff9a3d'), (0.045 * s, 0.27, 0.178))
+i.add('pack', ball((0.024, 0.024, 0.014), 14, 10), mat('ff9a3d'), (0, 0.322, 0.332))
+for x, a in ((-0.014, -0.45), (0.0, 0.0), (0.014, 0.45)): i.add('pack', ball((0.01, 0.01, 0.028), 10, 8), mat('ffc22e'), (x * 1.5, 0.235, 0.462), (0, a, 0))
+straps(i, 'ff9a3d')
+
+# 3. 빨간 책가방
+i = Item('satchel', 'bag')
+i.add('pack', box(0.15, 0.078, 0.14, 5.0), mat('d94a52'), (0, 0.24, 0.31))
+i.add('pack', sheet(lambda u, v: ((u - 0.5) * (0.306 - 0.03 * max(0, v - 0.8) * 5), 0.245 + 0.083 * sin(min(1, v / 0.35) * pi / 2) + 0.004 * v, 0.462 - (0.0 if v < 0.12 else (v - 0.12) * 0.205)), 14, 16, 0.016), mat('f0666c'))
+for s in (1, -1):
+    i.add('pack', slab(0.013, 0.085, 0.007), mat('8a3036'), (0.075 * s, 0.338, 0.345))
+    i.add('pack', slab(0.023, 0.018, 0.012), mat('ffcf4d', 'CosMetal'), (0.075 * s, 0.345, 0.272))
+i.add('pack', slab(0.05, 0.027, 0.01), mat('b93a43'), (0, 0.32, 0.222))
+i.add('pack', tube([(-0.035, 0.24, 0.45), (-0.03, 0.24, 0.483), (0.03, 0.24, 0.483), (0.035, 0.24, 0.45)], 0.009, 8), mat('8a3036'))
+straps(i, '8a3036', 0.108)
+
+# 4. 등산 배낭: 침낭과 옆 주머니
+i = Item('hiker', 'bag')
+i.add('pack', box(0.15, 0.1, 0.15, 3.4), mat('4fa77a'), (0, 0.262, 0.31))
+i.add('pack', box(0.155, 0.106, 0.045, 3.0), mat('3b8761'), (0, 0.264, 0.435))
+i.add('pack', box(0.098, 0.04, 0.065, 3.2), mat('6cc495'), (0, 0.36, 0.268))
+i.add('pack', tube([(-0.075, 0.402, 0.292), (0.075, 0.402, 0.292)], 0.006, 6), mat('ffd36e'))
+for s in (1, -1):
+    i.add('pack', box(0.04, 0.062, 0.07, 3.0, 24), mat('6cc495'), (0.166 * s, 0.262, 0.262))
+    i.add('pack', slab(0.011, 0.055, 0.006), mat('ffb04d'), (0.07 * s, 0.367, 0.395))
+i.add('pack', tube([(-0.17, 0.268, 0.128), (0.17, 0.268, 0.128)], 0.054, 20), mat('ff9a5c'))
+for s in (1, -1):
+    i.add('pack', ring(0.057, 0.057, 0.009, seg=28, rs=8), mat('8a5a3c'), (0.1 * s, 0.268, 0.128), (0, pi / 2, 0))
+    i.add('pack', ring(0.024, 0.024, 0.006, seg=20, rs=6), mat('ffd9b8'), (0.214 * s, 0.268, 0.128), (0, pi / 2, 0))
+i.add('pack', ring(0.024, 0.024, 0.007, seg=24, rs=8), mat('ffcf4d', 'CosMetal'), (0.125, 0.366, 0.35), (pi / 2, 0, 0))
+straps(i, '3b8761', 0.112, 0.02)
+
+# 5. 여행 트렁크: 모서리 쇠장식과 여행 스티커
+i = Item('trunk', 'bag')
+i.add('pack', box(0.215, 0.1, 0.165, 6.5, 48), mat('b9794a'), (0, 0.268, 0.3))
+for x in (-0.115, 0.115): i.add('pack', box(0.02, 0.106, 0.171, 6.5, 32), mat('7d4a2c'), (x, 0.268, 0.3))
+for x in (-0.19, 0.19):
+    for z in (0.16, 0.44): i.add('pack', box(0.034, 0.094, 0.034, 4, 24), mat('ffcf4d', 'CosMetal'), (x, 0.285, z))
+for x in (-0.115, 0.115): i.add('pack', slab(0.026, 0.02, 0.012), mat('ffcf4d', 'CosMetal'), (x, 0.38, 0.36))
+i.add('pack', puffy(heart(0.034), 0.008), mat('ff7fa5'), (0.0, 0.37, 0.355), (0, 0.2, 0))
+i.add('pack', puffy(star(0.04, 0.021), 0.008), mat('ffe28a'), (0.045, 0.37, 0.245), (0, -0.2, 0))
+i.add('pack', puffy(circle(0.034), 0.008), mat('7fc4f0'), (-0.045, 0.37, 0.25))
+i.add('pack', tube([(-0.05, 0.268, 0.455), (-0.043, 0.268, 0.492), (0.043, 0.268, 0.492), (0.05, 0.268, 0.455)], 0.012, 8), mat('7d4a2c'))
+straps(i, '7d4a2c', 0.112, 0.02)
+
+# 6. 별빛 보물 가방: 뚜껑이 열릴 만큼 가득 찬 보물
+i = Item('starry', 'bag')
+i.add('pack', box(0.215, 0.115, 0.15, 3.6, 48), mat('6a55c8'), (0, 0.285, 0.275))
+i.add('pack', box(0.219, 0.119, 0.026, 3.6, 48), mat('ffcf4d', 'CosMetal'), (0, 0.285, 0.385))
+i.add('pack', box(0.13, 0.04, 0.075, 3.2), mat('8b78e6'), (0, 0.39, 0.235))
+i.add('pack', puffy(star(0.066, 0.034), 0.022), mat('ffe28a', 'CosMetal'), (0, 0.432, 0.245))
+for x, y, r, c in ((-0.13, 0.33, 0.044, 'ff7fa5'), (-0.045, 0.345, 0.05, '6fd3ff'), (0.05, 0.34, 0.046, '8fe0a0'), (0.135, 0.33, 0.044, 'ffb04d'), (-0.09, 0.26, 0.045, 'ffe28a'), (0.09, 0.26, 0.045, 'd9a8ff')):
+    i.add('pack', ball(r, 16, 12), mat(c), (x, y, 0.42))
+for s in (1, -1):
+    i.add('pack', box(0.038, 0.075, 0.07, 3.0, 24), mat('8b78e6'), (0.226 * s, 0.285, 0.225))
+    i.add('pack', puffy(star(0.03, 0.015), 0.012), mat('ffe28a', 'CosMetal'), (0.268 * s, 0.285, 0.23), (0, 0, pi / 2))
+    i.add('pack', ball((0.012, 0.006, 0.012), 10, 8), mat('ffffff', 'CosFlat'), (0.165 * s, 0.386, 0.325))
+straps(i, 'ffcf4d', 0.112, 0.021)
+
 # 저장 (모두 제자리에 겹쳐 있으니, 볼 때는 cos_* 를 하나씩 켜서 봄)
 os.makedirs(OUT, exist_ok=True)
-roots = [o for o in scene.objects if o.name.startswith('cos_')]
+roots = [o for o in scene.objects if o.name.startswith(('cos_', 'bag_'))]
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(os.path.abspath(OUT), 'closet.blend'))
 print('items', len(roots))

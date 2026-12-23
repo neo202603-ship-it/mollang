@@ -120,6 +120,9 @@
   #giftbar { right: 16px; padding: 0 12px; display: flex; align-items: center; gap: 4px; }
   #giftbar svg { width: 20px; height: 20px; } #giftbar .box { width: 24px; height: 24px; margin-right: 4px; }
   #giftbar .star { fill: #0e0b1c; stroke: #c9b8ff88; stroke-width: 1.5; } #giftbar .star.on { fill: #ffd84d; stroke: #fff; }
+  #purse { position: fixed; right: 16px; top: 70px; margin: 0; height: 40px; padding: 0 12px 0 8px; display: flex; align-items: center; gap: 6px; background: #2a2347d9; color: #ffe9b0; border: 2px solid #ffcf4d; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; z-index: 2; }
+  #purse.fresh { position: fixed; }
+  #purse svg { width: 24px; height: 24px; } #purse b { font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums; } #purse.up svg { animation: pop .3s cubic-bezier(.3,1.8,.5,1); }
   #giftbar.up { animation: pop .5s cubic-bezier(.3,1.8,.5,1); }
   #giftcard { position: fixed; left: 50%; transform: translateX(-50%); top: calc(72px + env(safe-area-inset-top)); z-index: 2; display: flex; align-items: center; gap: 12px; box-sizing: border-box;
     width: min(340px, calc(100vw - 32px)); padding: 10px 12px; background: #fffaf0; color: #3a2a2e; border: 3px solid var(--r, #c9b8ff); border-radius: 18px; box-shadow: 4px 4px 0 #0e0b1c; }
@@ -141,6 +144,13 @@
   #closet .stats { display: flex; gap: 18px; margin: 0 4px 10px; font-size: 14px; font-weight: 800; } #closet .stats b { font-size: 18px; font-variant-numeric: tabular-nums; } #closet .stats small { font-size: 13px; color: #a8f0b4; }
   #closet .stats .hp b { color: #ff9dc2; } #closet .stats .atk b { color: #ffd59e; }
   #closet .cell .pw { font-size: 11px; font-weight: 700; line-height: 1.2; opacity: .8; white-space: nowrap; letter-spacing: -.3px; }
+  #closet h2, #closet .count { white-space: nowrap; } @media (max-width: 430px) { #closet h2 { font-size: 18px; } #closet header { gap: 8px; } }
+  #closet .count.full { color: #ff9db9; }
+  #closet .coins { display: flex; align-items: center; gap: 4px; font-size: 15px; color: #ffe9b0; font-variant-numeric: tabular-nums; } #closet .coins svg { width: 18px; height: 18px; }
+  #closet.shop .stats { display: none; }
+  #closet .cell.bag .slots { font-size: 13px; font-weight: 900; color: #ffe9b0; } #closet .cell.bag .price { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #2a2347; color: #f4eeff; white-space: nowrap; }
+  #closet .cell.bag.ok .price { background: #ffcf4d; color: #2a2347; } #closet .cell.bag.level img { opacity: .45; } #closet .cell.bag.pick { border-color: #ffcf4d; } #closet .cell.bag[aria-pressed="true"] .slots { color: #8a5a10; }
+  #closet .buy { display: block; margin: 8px 0 0; min-height: 44px; padding: 0 18px; font-size: 16px; font-weight: 900; background: #ffcf4d; box-shadow: 3px 3px 0 #0e0b1c; }
   #closet .tabs { display: flex; gap: 6px; }
   #closet .tabs button { flex: 1; margin: 0; min-height: 44px; padding: 0; font-size: 15px; font-weight: 800; background: #3a3163; color: #f4eeff; border: 2px solid transparent; border-radius: 12px; }
   #closet .tabs button[aria-selected="true"] { background: #ffd59e; color: #2a2347; }
@@ -181,12 +191,15 @@
   <svg class="box" viewBox="0 0 24 24" fill="none" stroke="#ff9db9" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C9 7 7 6 7 4.500S10.500 2.500 12 7c1.500-4.500 5-4 5-2.500S15 7 12 7z"/></svg>
   <svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg><svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.4l-5.9 3.2 1.3-6.6L2.5 9.4l6.6-.8z"/></svg>
 </button>
+<button id="purse" aria-label="금화">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.500" fill="#ffcf4d" stroke="#fff3c4" stroke-width="1.500"/><path d="M12 6.500l1.700 3.500 3.800.5-2.800 2.700.7 3.800-3.400-1.800-3.400 1.800.7-3.800-2.800-2.700 3.800-.5z" fill="#d98a1f"/></svg><b>0</b>
+</button>
 <div id="giftcard" role="status" hidden>
   <div class="pic"></div>
   <div><div class="name"></div><div class="sub"></div><button class="wear">입어 보기</button> <button class="go">가방</button></div>
 </div>
 <div id="closet" role="dialog" aria-label="가방" hidden>
-  <header><h2>가방</h2><span class="count"></span><button class="close" aria-label="가방 닫고 게임으로 돌아가기">✕ 닫기</button></header>
+  <header><h2>가방</h2><span class="count"></span><span class="coins"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.500" fill="#ffcf4d" stroke="#fff3c4" stroke-width="1.500"/></svg><b></b></span><button class="close" aria-label="가방 닫고 게임으로 돌아가기">✕ 닫기</button></header>
   <div class="sheet"><div class="stats"><span class="hp">체력 <b></b> <small></small></span><span class="atk">공격력 <b></b> <small></small></span></div><div class="tabs" role="tablist"></div><div class="info" aria-live="polite"></div><div class="grid"></div></div>
 </div>
 <div class="hud" id="panel" hidden>
@@ -235,6 +248,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223m"></script>
+<script src="play.js?v=20261223p"></script>
 </body>
 </html>

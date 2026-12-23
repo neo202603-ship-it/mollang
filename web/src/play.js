@@ -1732,21 +1732,44 @@ async function start() {
     if (!near) yaw += wrap(angTo(S.c.x, S.c.z) - yaw) * (1 - Math.exp(-dt * 6));
     const k = 1 - Math.exp(-dt * 8), arms = S.mode === 'go' || near ? 1.6 : 0.5;
     ex.armL += (arms - ex.armL) * k; ex.armR += (arms - ex.armR) * k; ex.eyes += (1.35 - ex.eyes) * k; ex.headTilt += (-0.15 - ex.headTilt) * k;
+    if (receive(S)) { ex.armL = ex.armR = 0; ex.eyes = 1; ex.headTilt = 0; phase = 'play'; pt = 0; lastInput = t; } // 이어서 회오리, 번개, 바람 연출
+  }
+  // 차례인 뭉치를 출발시키고, 닿으면 게이지를 채움. 몸에 다 스며들면 true
+  function receive(S) {
     if (S.mode === 'float' && S.t >= CLUSTER_READY) { S.go(new THREE.Vector3(pos.x, pos.y + FACE_Y, pos.z)); sfx.whoosh(0.5); }
-    if (near && !S.touched) { S.touched = true; startSurge(S.e, 0.2); chara.poke(0.5); sfx.touch(S.e.shape); } // 닿는 순간부터 게이지가 차오름
-    if (S.mode === 'done') {
-      S.dispose(); spill = null; ex.armL = ex.armR = 0; ex.eyes = 1; ex.headTilt = 0;
-      phase = 'play'; pt = 0; lastInput = t;
-      fxPending = S.e; // 이어서 회오리, 번개, 바람 연출
-    }
+    if (S.mode === 'absorb' && !S.touched) { S.touched = true; startSurge(S.e, 0.2); chara.poke(0.5); sfx.touch(S.e.shape); } // 닿는 순간부터 게이지가 차오름
+    if (S.mode !== 'done') return false;
+    S.dispose(); spill = null; fxPending = S.e;
+    return true;
   }
   function updateClusters(dt, t) {
     if (!spill && !spillQueue.length) return;
     const face = new THREE.Vector3(pos.x, pos.y + FACE_Y, pos.z), chest = new THREE.Vector3(pos.x, pos.y + 0.55, pos.z);
-    if (spill) spill.step(dt, t, face, chest, phase === 'spill');
+    if (spill) spill.step(dt, t, face, chest, phase === 'spill' || phase === 'energy');
     for (const K of spillQueue) K.step(dt, t, face, chest, false);
   }
   function clearClusters() { for (const K of [spill, ...spillQueue]) K?.dispose(); spill = null; spillQueue.length = 0; }
+  // ── 회오리: 몰랑이를 감아 띄움. 받을 뭉치가 더 있으면 내려오지 않고 떠 있는 채로 이어서 받고, 다 받으면 한 번만 내려옴 (Neo)
+  let aloft = false, swirlEnd = 3.4; // aloft: 이미 떠 있는 채로 이어진 회오리인지, swirlEnd: 회오리가 사라지기 시작하는 때(초)
+  const NEXT_LEAD = 1.6; // 회오리가 사라지기 이만큼 전에 다음 뭉치가 출발 (초)
+  function beginSwirl(chained) {
+    fx = fxPending; fxPending = null; aloft = chained; swirlEnd = chained ? 2.9 : 3.4; // 떠오르는 시간이 빠진 만큼 짧게
+    swirlPts.material = fx.pointMat;
+    burst.material.color.set(fx.color);
+    tornado.material.color.set(fx.color);
+    vU.uColor.value.set(fx.color);
+    const bg = scene.background, light = bg && (bg.r * 0.3 + bg.g * 0.59 + bg.b * 0.11) > 0.55;
+    vU.uLight.value = light ? 1 : 0;
+    for (const m of Object.values(vMats)) { m.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending; m.needsUpdate = true; }
+    phase = 'energy'; pt = 0; fxSound = 0; nature.begin(fx);
+    if (!chained) { chara.setState('idle'); exMark.visible = true; }
+    chara.poke(0.8);
+    say(chained ? fx.cry : `${fx.name}이다!`);
+    sfx.touch(fx.shape);
+    sfx.spread(fx.shape);
+  }
+  // 받은 기운으로 문 위 칸을 채움
+  function fillHole() { filled.push(fx); updateHoles(); sfx.fill(filled.length - 1, fx.shape); }
   // ── 깜짝 장난감들
   let scare = null;
   const surprises = [];
@@ -5445,22 +5468,7 @@ async function start() {
       if (pos.y < 2) pushFromProps(pos, 0.3, pos.y);
       // 상자를 다 깨서 나온 기운으로 효과 시작
       if (fxPending) {
-        fx = fxPending; fxPending = null;
-        swirlPts.material = fx.pointMat;
-        burst.material.color.set(fx.color);
-        tornado.material.color.set(fx.color);
-        vU.uColor.value.set(fx.color);
-        { const bg = scene.background, light = bg && (bg.r * 0.3 + bg.g * 0.59 + bg.b * 0.11) > 0.55;
-          vU.uLight.value = light ? 1 : 0;
-          for (const m of Object.values(vMats)) { m.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending; m.needsUpdate = true; } }
-        phase = 'energy'; pt = 0; nature.begin(fx);
-        chara.setState('idle');
-        chara.poke(0.8);
-        exMark.visible = true;
-        say(`${fx.name}이다!`);
-        sfx.touch(fx.shape);
-        sfx.spread(fx.shape);
-        fxSound = 0;
+        beginSwirl(false);
         if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
       } else if (spill && phase === 'play') { phase = 'spill'; } // 끊긴 기운 연출은 이어서
       else if (spillQueue.length && phase === 'play' && !spill) takeSpill(spillQueue.shift());
@@ -5478,13 +5486,19 @@ async function start() {
     } else if (phase === 'energy') {
       // 0~0.6 퍼짐 → 0.6~3.4 회오리로 감아 띄움 → 3.4~3.9 사라짐
       const spread = Math.min(pt / 0.6, 1);
-      const rise = ease(THREE.MathUtils.clamp((pt - 0.6) / 2.2, 0, 1));
-      const fade = 1 - THREE.MathUtils.clamp((pt - 3.4) / 0.5, 0, 1);
+      const rise = aloft ? 1 : ease(THREE.MathUtils.clamp((pt - 0.6) / 2.2, 0, 1));
+      const fade = 1 - THREE.MathUtils.clamp((pt - swirlEnd) / 0.5, 0, 1);
       if (pt > 0.5) exMark.visible = false;
       if (pt > 0.6 && chara.state.name !== 'fall') { chara.setState('fall'); say(fx.cry); }
-      if (pt > 0.5 && fxSound === 0) { fxSound = 1; sfx.swirl(fx.shape, 2.9 / speed); }
-      if (pt > 3.35 && fxSound === 1) { fxSound = 2; sfx.fade(fx.shape); }
-      pos.y = fx.lift * rise + (rise > 0.99 ? Math.sin(pt * 5) * 0.04 : 0);
+      if (pt > 0.5 && fxSound === 0) { fxSound = 1; sfx.swirl(fx.shape, (swirlEnd - 0.5) / speed); }
+      if (pt > swirlEnd - 0.05 && fxSound === 1) { fxSound = 2; sfx.fade(fx.shape); }
+      const y = fx.lift * rise + (rise > 0.99 ? Math.sin(t * 5) * 0.04 : 0);
+      pos.y = aloft ? pos.y + (y - pos.y) * (1 - Math.exp(-dt * 3)) : y; // 이어질 때는 다음 기운의 높이로 부드럽게
+      // 회오리가 끝나 갈 때 다음 뭉치가 떠 있는 몰랑이에게 출발
+      if (pt > swirlEnd - NEXT_LEAD) {
+        if (!spill && !fxPending && spillQueue.length) spill = spillQueue.shift();
+        if (spill) { if (fade < 0.5) yaw += wrap(angTo(spill.c.x, spill.c.z) - yaw) * (1 - Math.exp(-dt * 6)); receive(spill); }
+      }
       yaw += fx.spin * dt * (0.5 + rise * 7) * fade;
       ex.drape = 1 - rise * 0.6; // 바람에 체인이 살짝 들림
 
@@ -5528,11 +5542,11 @@ async function start() {
         nature.step(fx, dt, pt, Math.min((pt - 0.35) * 3, 1) * fade, pos);
       } else vShake = 0;
       stripeTex.offset.x -= fx.spin * dt * 1.6;
-      if (pt > 3.9) {
+      if (pt > swirlEnd + 0.5) {
         swirlPts.visible = tornado.visible = burst.visible = false;
         vortex.visible = false; vShake = 0; nature.end();
-        phase = 'drop'; pt = 0; vy = 0;
-        say('…어?');
+        if (fxPending) { fillHole(); beginSwirl(true); }
+        else if (!energyComing()) { phase = 'drop'; pt = 0; vy = 0; say('…어?'); }
       }
     } else if (phase === 'pressed') {
       // 누르는 쪽(화면)을 바라보며 꾹 눌림 → 오래 누르면 뒤로 밀려남
@@ -5846,9 +5860,7 @@ async function start() {
         chara.setState('idle');
         phase = 'play'; pt = 0;
         lastInput = t; // 착지 후 3초 쉬었다가 다시 자동
-        filled.push(fx);
-        updateHoles();
-        sfx.fill(filled.length - 1, fx.shape);
+        fillHole();
         reveal(env.door.position, 1.8); // 문 위 칸이 채워지는 걸 보여 줌
         if (filled.length >= stage.need) { tell('문 위 기운 칸이 다 찼어요'); openAt = t + 1.6; }
         else tell(`문 위 기운 칸 ${filled.length}/${stage.need}`);

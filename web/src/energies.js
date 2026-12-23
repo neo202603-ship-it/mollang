@@ -81,10 +81,10 @@ function absorbStep(e, p, w, dt, chest) {
   const q = p.q;
   let speed = 3 + w * 9, side = 0; // side: 옆으로 휘는 세기 (가까워질수록 줄어 꼭 가슴에 닿음)
   _to.copy(chest);
-  if (e.id === 'fire') { side = 1.3; if (w < 0.3) _to.y = 0.1; } // 발밑에서 몸을 감고 타오름
+  if (e.id === 'fire') { side = 1.3; if (w < 0.3) _to.y -= 0.45; } // 발밑에서 몸을 감고 타오름
   else if (e.id === 'sun') { if (!p.up) { _to.y += 1.5; speed = 6 + w * 9; if (q.distanceTo(_to) < 0.35) p.up = true; } else speed = 5; } // 머리 위에 해로 모였다가 내리쬠
   else if (e.id === 'bolt') { speed = (p.jag -= dt) < 0 ? 40 : 1; if (p.jag < 0) { p.jag = 0.09; q.x += rnd(-0.2, 0.2); q.y += rnd(-0.2, 0.2); } } // 뚝뚝 끊기며 순식간에
-  else if (e.id === 'forest') { side = 0.9; if (w < 0.35) _to.y = 0.15; } // 바닥에 깔렸다가 뿌리처럼 타고 오름
+  else if (e.id === 'forest') { side = 0.9; if (w < 0.35) _to.y -= 0.4; } // 바닥에 깔렸다가 뿌리처럼 타고 오름
   else if (e.id === 'water') q.y += Math.sin(w * 14 + p.ph * 0.3) * dt * 1.6; // 물결치며 흘러듦
   else if (e.id === 'wind') side = 2.4; // 크게 맴돌며
   else if (!p.up) { _to.y += 1.1; speed = 2.5 + w * 7; if (q.distanceTo(_to) < 0.5) p.up = true; } else speed = 2.2 + w * 1.5; // 달빛: 위에서 사뿐히 내려앉음

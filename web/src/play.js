@@ -1308,7 +1308,13 @@ async function start() {
     if (it) { pic.append(closet.picture(it.id, renderer, chara)); giftCard.dataset.id = it.id; } else pic.textContent = '🎉';
     name.textContent = it ? it.name : '전부 모았어요!';
     sub.textContent = it ? `${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · 체력 +${it.hp} 공격력 +${it.atk} 방어력 +${it.def} · ${closet.save.owned.length}/${closet.list.length}` : '가방에서 마음껏 골라 입어요';
-    if (it?.held) sub.textContent = '가방이 꽉 차서 가게에 맡겨 두었어요. 더 큰 가방을 사면 들어와요';
+    if (it?.held) {
+      name.textContent = '가방이 꽉 찼어요!'; giftCard.classList.add('full');
+      const n = closet.save.held.length;
+      sub.textContent = `${it.name}, 자리가 없어 가게에 맡겼어요${n > 1 ? ` (모두 ${n}개)` : ''}. 더 큰 가방을 사면 들어와요`;
+      closetBtn.classList.remove('hop'); void closetBtn.offsetWidth; closetBtn.classList.add('hop'); sfx.part('tag');
+    }
+    giftCard.querySelector('.look').hidden = !it?.held;
     giftCard.querySelector('.go').textContent = it?.held ? '가방 가게' : '가방';
     btn.hidden = !it || it.held || closet.wearing(it.id);
     giftCard.dataset.shop = it?.held ? '1' : '';
@@ -1316,6 +1322,12 @@ async function start() {
     giftCard.hidden = false; cardUntil = performance.now() + 7000;
   }
   giftCard.querySelector('.wear').addEventListener('click', () => { closet.wear(giftCard.dataset.id); chara.poke(0.8); sfx.part('tummy'); giftCard.hidden = true; });
+  giftCard.querySelector('.look').addEventListener('click', () => { giftCard.hidden = true; closetScreen.show(clock, 'all'); });
+  // 마법서 조각을 배움. 가방이 꽉 차서 꾸미기 하나가 가게로 갔으면 바로 알림
+  function learnMagic(k) {
+    const moved = closet.learn(k);
+    if (moved) { showGiftCard({ ...moved, held: true }); setTimeout(() => say(`가방이 꽉 차서 ${moved.name}, 가게에 맡겼어!`), 1600); }
+  }
   giftCard.querySelector('.go').addEventListener('click', () => { const id = giftCard.dataset.id; giftCard.hidden = true; closetScreen.show(clock, giftCard.dataset.shop ? 'bag' : closet.list.find((it) => it.id === id)?.slot); });
   // ── 금화: 공이 터지거나 상자가 깨지면 튀어나와 바닥에 깔렸다가, 자석에 끌리듯 화면의 금화 칸으로 빨려 들어감
   // 지갑에는 바로 저장되고, 화면의 숫자는 금화가 칸에 닿을 때마다 올라감
@@ -1391,7 +1403,13 @@ async function start() {
     closetBtn.setAttribute('aria-label', n ? `가방 열기, 새것 ${n}개` : '가방 열기');
     if (n > before) { closetBtn.classList.remove('hop'); void closetBtn.offsetWidth; closetBtn.classList.add('hop'); }
   };
-  closet.onChange(drawFresh); drawFresh();
+  // 가방 버튼 글자: 꽉 차면 "꽉 참!"으로 바뀜
+  const drawFull = () => {
+    const full = closet.used >= closet.bags.capacity();
+    closetBtn.classList.toggle('full', full); closetBtn.querySelector('.nm').textContent = full ? '꽉 참!' : '가방';
+    if (full) closetBtn.setAttribute('aria-label', '가방 열기, 가방이 꽉 찼어요');
+  };
+  closet.onChange(drawFresh); drawFresh(); closet.onChange(drawFull); drawFull();
   const closetScreen = createClosetScreen({ closet, chara, renderer, canvas, name: charaName, magicIcon: (k) => itemIcon(k), onClose: () => { lastInput = clock; keys.clear(); },
     onBuy: () => { sfx.fill(3, 'star'); drawPurse(); } });
   purse.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); endPress(); giftCard.hidden = true; closetScreen.show(clock, 'bag'); });
@@ -4292,7 +4310,7 @@ async function start() {
       // 캡슐이 열리며 속에 든 것이 바닥에 툭
       o.opened = true; env.group.remove(o.g); if (goal && goal.cap === o) goal = null;
       shardsAt(at, ['#ffffff', '#e8f6ff', MAGIC_INK[S.k]], 12, 0.05);
-      if (MAGIC.includes(o.kind)) { closet.learn(o.kind); if (!inv.includes(o.kind)) inv.push(o.kind); renderItems(); sfx.magic(); say(`펑! ${eul(ITEMS[o.kind].name)} 얻었다!`); return; }
+      if (MAGIC.includes(o.kind)) { learnMagic(o.kind); if (!inv.includes(o.kind)) inv.push(o.kind); renderItems(); sfx.magic(); say(`펑! ${eul(ITEMS[o.kind].name)} 얻었다!`); return; }
       const m = itemModel(o.kind); m.scale.setScalar(ITEM_SCALE[o.kind] || 0.85); m.position.copy(at).setY(0.4); m.rotation.set(Math.PI / 2, Math.random() * 6.28, 0, 'YXZ'); env.group.add(m);
       floorItems.push({ k: o.kind, m, ammo: CHARGES[o.kind], vy: 2.5, dropping: true, back: !USELESS.includes(o.kind) });
       say(`펑! ${ITEMS[o.kind].name}${josa(ITEMS[o.kind].name)} 튀어나왔다!`);
@@ -4798,7 +4816,7 @@ async function start() {
         else if (c.kind === 'battery') { renderItems(); opening = null; phase = 'play'; pt = 0; lastInput = t - 1.5; if (inv.includes('laser')) startUse('battery'); else say('레이저 총을 찾으면 끼우자!'); return; }
         else if (c.kind === 'laser' && inv.includes('battery') && !laserInf) { renderItems(); opening = null; phase = 'play'; pt = 0; lastInput = t - 1.5; startUse('battery'); return; }
         else if (SPECIALS.includes(c.kind)) for (let n = 0; n < CHARGES[c.kind]; n++) autoDemo.push(c.kind); // 스페셜은 횟수만큼 다 써 보고 버림
-        else if (MAGIC.includes(c.kind)) { closet.learn(c.kind); autoDemo.push(c.kind); }
+        else if (MAGIC.includes(c.kind)) { learnMagic(c.kind); autoDemo.push(c.kind); }
         else if (c.kind !== 'hammer' && c.kind !== 'homi') autoDemo.push(c.kind);
         renderItems();
         opening = null; phase = 'play'; pt = 0; lastInput = t - 1.5;

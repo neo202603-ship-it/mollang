@@ -1,4 +1,4 @@
-"""마법서 조각(찢어진 책장) 모델: prop_lift(들어 올려 떨어뜨리기), prop_squash(쪼그라트려 터뜨리기).
+"""마법서 조각(찢어진 책장) 모델: prop_lift(들어 올려 떨어뜨리기), prop_squash(쪼그라트려 터뜨리기), prop_gust(머리 위에 모은 바람을 쏟아 퍼뜨리기).
 실행: blender -b -P build_magic.py -- magic
       blender -b magic/magic.blend -P export_glb.py -- magic/magic.glb 'prop_*'
 책장은 살짝 말린 양피지이고 아래와 한쪽 옆이 찢겨 있습니다. 무늬는 같은 곡면을 따라 도톰하게 얹습니다.
@@ -12,7 +12,7 @@ os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 W, H = 0.36, 0.46
-COLORS = {'page': (1.0, 0.93, 0.76), 'pageedge': (0.87, 0.70, 0.46), 'liftink': (0.20, 0.56, 0.95), 'squashink': (0.93, 0.27, 0.62), 'liftback': (0.45, 0.76, 1.0), 'squashback': (1.0, 0.56, 0.78), 'pagegold': (1.0, 0.76, 0.25)}
+COLORS = {'page': (1.0, 0.93, 0.76), 'pageedge': (0.87, 0.70, 0.46), 'liftink': (0.20, 0.56, 0.95), 'squashink': (0.93, 0.27, 0.62), 'liftback': (0.45, 0.76, 1.0), 'squashback': (1.0, 0.56, 0.78), 'gustink': (0.04, 0.66, 0.55), 'gustback': (0.50, 0.92, 0.80), 'pagegold': (1.0, 0.76, 0.25)}
 _m = {}
 def M(k):
     if k not in _m: _m[k] = toon_material(f'Prop_{k}', COLORS[k], fuzz=0.4, grain=0.6)
@@ -93,6 +93,23 @@ ink('squash_burst', r, 'pagegold', star(0.062, 0.030, 8, 0, 0.02), 0.014)
 for i in range(4):
     a = math.pi / 4 + i * math.pi / 2
     ink(f'squash_arrow{i}', r, 'squashink', turn(arrow(0.014, 0.085, 0.042), a, math.sin(a) * 0.148, 0.02 - math.cos(a) * 0.148))
+
+def swirl(name, parent, key, r0, r1, turns, w, dz, n=48, t=0.012):
+    """가운데에서 바깥으로 풀리는 소용돌이 띠 (양 끝은 가늘게)"""
+    bm = bmesh.new(); rings = []
+    for i in range(n + 1):
+        u = i / n; a = u * turns * 2 * math.pi; rr = r0 + (r1 - r0) * u; h = w * (0.35 + 0.65 * math.sin(math.pi * u))
+        q = [((rr + s * h) * math.cos(a), (rr + s * h) * math.sin(a) + dz) for s in (-1, 1)]
+        rings.append([bm.verts.new((x, bend(x, z) + d, z)) for x, z, d in [(*q[0], -t), (*q[1], -t), (*q[1], 0.002), (*q[0], 0.002)]])
+    for a, b in zip(rings, rings[1:]):
+        for k in range(4): bm.faces.new([a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k]])
+    bm.faces.new(rings[0]); bm.faces.new(rings[-1][::-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    add(name, bm, parent, key, False)
+r = page('gust', 14, 1.05)
+swirl('gust_swirl', r, 'gustink', 0.012, 0.100, 1.75, 0.0125, 0.055)
+ink('gust_down', r, 'pagegold', [(-x, -0.050 - z * 0.62) for x, z in arrow(0.014, 0.085, 0.045)])
+for s in (-1, 1): ink(f'gust_out{s}', r, 'gustink', turn(arrow(0.012, 0.105, 0.045), -s * 1.35, s * 0.022, -0.105))
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'magic.blend'))
 print('saved', [o.name for o in scene.objects if o.parent is None])

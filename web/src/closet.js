@@ -64,6 +64,7 @@ for (const it of LIST) { it.hp = POWER[it.slot].hp[it.rare]; it.atk = POWER[it.s
 export const MAGIC_LIST = [
   { id: 'lift', name: '둥실 쿵', line: '물건을 들어 올렸다가 떨어뜨려요. 깨지기도 하고 튀어 오르기도 해요.' },
   { id: 'squash', name: '쪼글 펑', line: '물건을 쪼글쪼글 쪼그라트렸다가 펑 터뜨려요.' },
+  { id: 'gust', name: '휘휘 쏴아', line: '머리 위에 모은 바람을 바닥에 쏟아 퍼뜨려요. 가벼운 것은 날아가고 무거운 것은 충격을 받아요.' },
 ];
 export const BASE = { hp: 100, atk: 10, def: 10 }; // 아무것도 안 입었을 때
 export const BEST = Object.fromEntries(['hp', 'atk', 'def'].map((k) => [k, BASE[k] + Object.values(POWER).reduce((n, p) => n + p[k][2], 0)])); // 가장 좋은 차림
@@ -319,7 +320,7 @@ export async function createCloset(kinds, main) {
 }
 
 // ───────────────────────── 가방 화면: 위에는 인형, 아래에는 꾸미기 도감, 마법 조각 모음, 가방 가게. 여는 동안 게임은 멈춤
-export function createClosetScreen({ closet, chara, renderer, canvas, name, onClose, onBuy, magicIcon, manaCost }) {
+export function createClosetScreen({ closet, chara, renderer, canvas, name, onClose, onBuy, magicIcon }) {
   const el = document.querySelector('#closet');
   const tabs = el.querySelector('.tabs'), gridEl = el.querySelector('.grid'), info = el.querySelector('.info'), count = el.querySelector('.count'), stats = el.querySelector('.stats'), coins = el.querySelector('.coins b');
   el.querySelector('h2').textContent = `${name} 가방`;
@@ -399,7 +400,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       b.className = `cell magic${have ? '' : ' locked'}${save.freshMagic.includes(it.id) ? ' fresh' : ''}`; b.dataset.n = 'N'; b.dataset.id = it.id;
       b.setAttribute('aria-label', have ? `${it.name} 마법서 조각` : '아직 못 찾은 마법서 조각');
       const n = document.createElement('span'); n.className = 'nm'; n.textContent = have ? it.name : '???';
-      const p = document.createElement('span'); p.className = 'pw'; p.textContent = have ? `마나 ${manaCost(it.id)}` : '가챠에서 나와요';
+      const p = document.createElement('span'); p.className = 'pw'; p.textContent = have ? '마나 가득' : '가챠에서 나와요';
       b.append(Object.assign(document.createElement('img'), { src: magicIcon(it.id) || '', alt: '', draggable: false }), n, p);
       b.addEventListener('click', () => {
         const t = document.createElement('b'); t.textContent = have ? it.name : '???';

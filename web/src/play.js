@@ -1156,7 +1156,7 @@ async function start() {
     else if (g.kind === 'orb') say(`${orbEnergy.name}이다!`);
     else if (g.kind === 'cube') say(g.cube.seen ? `${g.cube.label}!` : '저 무늬 상자는…?');
     else if (g.kind === 'capsule') say('가챠 캡슐이다!');
-    else if (g.kind === 'item') { const n = ITEMS[g.it.k].name; say(`${n}${(n.charCodeAt(n.length - 1) - 0xac00) % 28 ? '이' : ''}다!`); };
+    else if (g.kind === 'item') { const n = ITEMS[g.it.k].name; say(`${n}${(n.charCodeAt(n.length - 1) - 0xac00) % 28 ? '이' : ''}다!`); }
     else if (g.kind === 'door') say(env.open >= 1 ? '문이다!' : '문이네…?');
     chara.poke(0.3);
   }

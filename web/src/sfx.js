@@ -336,6 +336,24 @@ export function createSfx() {
       tone(210, { wave: 'sine', dur: 0.12, vol: 0.05 * v, to: 170, attack: 0.012, filter: 700 });
       tone(180, { wave: 'sine', at: 0.11, dur: 0.14, vol: 0.035 * v, to: 150, attack: 0.012, filter: 600 });
     },
+    // 마법: 또로롱 올라가는 종소리
+    magic(v = 1) {
+      if (!ensure()) return;
+      [0, 4, 7, 11, 14].forEach((n, i) => tone(587.33 * 2 ** (n / 12), { wave: 'triangle', at: i * 0.07, dur: 0.35, vol: 0.09 * v, attack: 0.005 }));
+      noise({ dur: 0.7, vol: 0.03 * v, from: 2500, to: 6000, q: 2, attack: 0.1 });
+    },
+    // 쪼글: 꾸깃꾸깃 구겨지며 낮아지는 소리
+    crumple(i = 0) {
+      if (!ensure()) return;
+      for (let k = 0; k < 4; k++) noise({ at: k * 0.045, dur: 0.05, vol: 0.13, from: 2600 - i * 300, to: 1200, q: 1.5, attack: 0.002 });
+      tone(520 + i * 160, { wave: 'sine', dur: 0.22, vol: 0.08, to: 300 + i * 130, attack: 0.005 });
+    },
+    // 와장창: 유리나 사탕이 깨지는 소리
+    smash(v = 1) {
+      if (!ensure()) return;
+      noise({ dur: 0.3, vol: 0.2 * v, type: 'highpass', from: 3000, to: 1800, q: 0.7, attack: 0.002 });
+      for (let i = 0; i < 6; i++) tone(1500 + Math.random() * 2200, { wave: 'triangle', at: 0.02 + i * 0.045, dur: 0.12, vol: 0.05 * v, attack: 0.002 });
+    },
     // 뚝 착지: 말랑한 '뽁'
     thud(strength = 1) {
       if (!ensure()) return;

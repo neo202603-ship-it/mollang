@@ -114,10 +114,10 @@
   .swatch { display: grid; place-items: center; border-radius: 50%; border: 3px solid #3a2a2e; box-sizing: border-box; color: #fff; font-size: 20px; }
   #closet { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
   #closet > *, #closet .close { pointer-events: auto; }
-  #closet header { position: absolute; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; pointer-events: none; }
+  #closet header { position: absolute; left: 16px; right: 16px; top: calc(12px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; pointer-events: none; z-index: 1; }
   #closet h2 { margin: 0; font-size: 22px; font-weight: 900; text-shadow: 0 2px 0 #0e0b1c; }
   #closet .count { font-weight: 800; font-size: 15px; color: #ffd59e; font-variant-numeric: tabular-nums; }
-  #closet .close { margin: 0 0 0 auto; width: 44px; height: 44px; padding: 0; font-size: 22px; font-weight: 900; background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; }
+  #closet .close { margin: 0 0 0 auto; height: 44px; padding: 0 14px; font-size: 16px; font-weight: 900; white-space: nowrap; background: #ffd59e; color: #2a2347; border: 2px solid #0e0b1c; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; }
   #closet .sheet { position: absolute; left: 0; right: 0; bottom: 0; height: 52%; box-sizing: border-box; display: flex; flex-direction: column; padding: 12px 12px 0;
     background: #2a2347; border-top: 2px solid #c9b8ff; border-radius: 22px 22px 0 0; }
   #closet .tabs { display: flex; gap: 6px; }
@@ -132,7 +132,8 @@
   #closet .cell[aria-pressed="true"] { background: #fff3dd; color: #2a2347; border-color: #ffd59e; box-shadow: 0 0 0 2px #fff; }
   #closet .cell.locked { background: #342b5a; } #closet .cell.locked img, #closet .cell.locked .swatch { filter: brightness(0) invert(1); opacity: .28; }
   body.closet-open > :not(canvas):not(#closet):not(script) { visibility: hidden; }
-  @media (orientation: landscape) { #closet .sheet { left: auto; top: 0; height: auto; width: min(52%, 460px); border-radius: 22px 0 0 22px; border-top: 0; border-left: 2px solid #c9b8ff; padding-right: 72px; }
+  @media (orientation: landscape) { #closet .sheet { left: auto; top: 0; height: auto; width: min(52%, 460px); border-radius: 22px 0 0 22px; border-top: 0; border-left: 2px solid #c9b8ff; }
+    #closet header { right: calc(min(52%, 460px) + 16px); } /* 닫기 버튼이 도감에 가려지지 않게 인형 쪽에 */
     #giftcard { left: auto; right: 16px; transform: none; } }
   body.selecting > :not(canvas):not(#select):not(script) { visibility: hidden; }
 </style>
@@ -164,7 +165,7 @@
   <div><div class="name"></div><div class="sub"></div><button class="wear">입어 보기</button> <button class="go">옷장</button></div>
 </div>
 <div id="closet" role="dialog" aria-label="옷장" hidden>
-  <header><h2>옷장</h2><span class="count"></span><button class="close" aria-label="옷장 닫기">✕</button></header>
+  <header><h2>옷장</h2><span class="count"></span><button class="close" aria-label="옷장 닫고 게임으로 돌아가기">✕ 닫기</button></header>
   <div class="sheet"><div class="tabs" role="tablist"></div><div class="info" aria-live="polite"></div><div class="grid"></div></div>
 </div>
 <div class="hud" id="panel" hidden>

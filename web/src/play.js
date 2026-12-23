@@ -1227,37 +1227,71 @@ async function start() {
   }
   giftCard.querySelector('.wear').addEventListener('click', () => { closet.wear(giftCard.dataset.id); chara.poke(0.8); sfx.part('tummy'); giftCard.hidden = true; });
   giftCard.querySelector('.go').addEventListener('click', () => { const id = giftCard.dataset.id; giftCard.hidden = true; closetScreen.show(clock, giftCard.dataset.shop ? 'bag' : closet.list.find((it) => it.id === id)?.slot); });
-  // ── 금화: 공이 터지거나 상자가 깨지면 튀어나와 몰랑이에게 날아감. 지갑에는 바로 들어가고, 날아가는 모습은 보여 주기만 함
+  // ── 금화: 공이 터지거나 상자가 깨지면 튀어나와 바닥에 깔렸다가, 자석에 끌리듯 화면의 금화 칸으로 빨려 들어감
+  // 지갑에는 바로 저장되고, 화면의 숫자는 금화가 칸에 닿을 때마다 올라감
   const purse = document.querySelector('#purse'), purseN = purse.querySelector('b');
-  const coinGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.022, 20).rotateX(Math.PI / 2);
-  const coinMat = new THREE.MeshToonMaterial({ color: '#ffcf4d', emissive: '#7a5200' }), coinEdge = new THREE.MeshBasicMaterial({ color: '#3a2a2e', side: THREE.BackSide });
-  const coinsFlying = [];
+  const coinGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.026, 20).rotateX(Math.PI / 2);
+  const coinLook = (over) => [new THREE.MeshToonMaterial({ color: '#ffcf4d', emissive: '#a87400', depthTest: !over, transparent: over }),
+    new THREE.MeshBasicMaterial({ color: '#3a2a2e', side: THREE.BackSide, depthTest: !over, transparent: over })];
+  const COIN_FLOOR = coinLook(false), COIN_FLY = coinLook(true); // 날아갈 때는 공에 가려지지 않게 맨 위에 그림
+  const coinsOut = []; // 아직 금화 칸에 닿지 않은 것. n: 이 하나가 뜻하는 금화 수
+  const coinTo = new THREE.Vector3();
   let coinDing = 0;
-  const drawPurse = () => { const n = closet.bags.coins; purseN.textContent = n.toLocaleString('ko-KR'); purse.setAttribute('aria-label', `금화 ${n}개, 가방 가게 열기`); purse.classList.toggle('fresh', closet.bags.canGrow); purse.dataset.n = '!'; };
+  const drawPurse = () => {
+    const n = closet.bags.coins - coinsOut.reduce((sum, c) => sum + c.n, 0);
+    purseN.textContent = n.toLocaleString('ko-KR'); purse.setAttribute('aria-label', `금화 ${n}개, 가방 가게 열기`); purse.classList.toggle('fresh', closet.bags.canGrow); purse.dataset.n = '!';
+  };
   function dropCoins(at, n) {
-    closet.bags.earn(n); drawPurse();
-    const show = Math.min(5, Math.ceil(n / 2), 40 - coinsFlying.length);
+    closet.bags.earn(n);
+    const show = Math.min(n, Math.max(1, 90 - coinsOut.length));
     for (let i = 0; i < show; i++) {
-      const m = new THREE.Mesh(coinGeo, coinMat), edge = new THREE.Mesh(coinGeo, coinEdge); edge.scale.setScalar(1.22); m.add(edge);
+      const m = new THREE.Mesh(coinGeo, COIN_FLOOR[0]), edge = new THREE.Mesh(coinGeo, COIN_FLOOR[1]); edge.scale.setScalar(1.22); m.add(edge);
       m.position.copy(at); m.position.y = Math.max(0.15, at.y);
-      const a = Math.random() * Math.PI * 2, sp = 0.5 + Math.random() * 0.9;
-      env.group.add(m); coinsFlying.push({ m, t: -i * 0.05, vx: Math.cos(a) * sp, vy: 2.6 + Math.random(), vz: Math.sin(a) * sp });
+      const a = (i + Math.random()) / show * Math.PI * 2, sp = 0.6 + Math.random() * 1.1;
+      env.group.add(m);
+      coinsOut.push({ m, n: i ? 1 : n - show + 1, vx: Math.cos(a) * sp, vy: 2.4 + Math.random() * 1.6, vz: Math.sin(a) * sp, spin: 7 + Math.random() * 8, rest: -1, wait: 0.8 + i * 0.05 + Math.random() * 0.15, fly: -1, from: null, far: 1 });
     }
+    drawPurse();
   }
   function updateCoins(dt) {
     coinDing -= dt;
-    for (let i = coinsFlying.length - 1; i >= 0; i--) {
-      const c = coinsFlying[i], p = c.m.position;
-      if (c.m.parent !== env.group) { coinsFlying.splice(i, 1); continue; } // 다음 공간으로 넘어감
-      c.t += dt; c.m.rotation.y += dt * 11;
-      if (c.t < 0.55) { c.vy -= 9 * dt; p.x += c.vx * dt; p.z += c.vz * dt; p.y = Math.max(0.1, p.y + c.vy * dt); continue; }
-      const k = 1 - Math.exp(-dt * (4 + (c.t - 0.55) * 22)), y = chara.root.position.y + 0.45;
-      p.x += (pos.x - p.x) * k; p.y += (y - p.y) * k; p.z += (pos.z - p.z) * k;
-      if (Math.hypot(pos.x - p.x, y - p.y, pos.z - p.z) < 0.22 || c.t > 2.5) {
-        env.group.remove(c.m); coinsFlying.splice(i, 1);
-        if (coinDing <= 0) { coinDing = 0.09; sfx.coin(); purse.classList.remove('up'); void purse.offsetWidth; purse.classList.add('up'); }
+    if (!coinsOut.length) return;
+    let got = false;
+    const r = purse.getBoundingClientRect(), v = canvas.getBoundingClientRect();
+    // 금화 칸 자리를 카메라 바로 앞의 한 점으로 옮김
+    coinTo.set(((r.left + 21 - v.left) / v.width) * 2 - 1, 1 - ((r.top + r.height / 2 - v.top) / v.height) * 2, 0.5).unproject(camera).sub(camera.position).setLength(2.5).add(camera.position);
+    for (let i = coinsOut.length - 1; i >= 0; i--) {
+      const c = coinsOut[i], p = c.m.position;
+      if (c.m.parent !== env.group) { coinsOut.splice(i, 1); got = true; continue; } // 다음 공간으로 넘어감
+      if (c.rest < 0) { // 튀어나와 통통 튀다가 납작 눕기
+        c.vy -= 11 * dt; p.x += c.vx * dt; p.y += c.vy * dt; p.z += c.vz * dt; c.m.rotation.x += c.spin * dt; c.m.rotation.y += c.spin * 0.6 * dt;
+        const d = Math.hypot(p.x, p.z), R = FLOOR_R - 0.15; if (d > R) { p.x *= R / d; p.z *= R / d; }
+        if (p.y < 0.03 && c.vy < 0) {
+          p.y = 0.03; c.vx *= 0.5; c.vz *= 0.5;
+          if (c.vy < -1.2) c.vy *= -0.36; else { c.rest = 0; c.m.rotation.set(Math.PI / 2, 0, Math.random() * 6); }
+        }
+        continue;
+      }
+      if (c.fly < 0) { // 바닥에 깔려 있기. 끌려가기 직전에 들썩
+        c.rest += dt;
+        if (c.rest > c.wait - 0.2) { p.y = 0.03 + 0.05 * Math.abs(Math.sin(c.rest * 32)); c.m.rotation.x = Math.PI / 2 + Math.sin(c.rest * 40) * 0.3; }
+        if (c.rest > c.wait) {
+          c.fly = 0; c.from = p.clone(); c.far = p.distanceTo(camera.position);
+          c.m.material = COIN_FLY[0]; c.m.children[0].material = COIN_FLY[1]; c.m.renderOrder = 999; c.m.children[0].renderOrder = 998;
+        }
+        continue;
+      }
+      c.fly += dt / 0.6; // 자석: 천천히 떨어져 나와 점점 빨라짐
+      const u = Math.min(1, c.fly), k = u * u * u;
+      p.lerpVectors(c.from, coinTo, k); p.y += Math.sin(u * Math.PI) * 0.18;
+      c.m.scale.setScalar(p.distanceTo(camera.position) / c.far * (1 - 0.25 * k)); // 카메라에 가까워져도 화면에서는 같은 크기로
+      c.m.rotation.y += dt * 13;
+      if (u >= 1) {
+        env.group.remove(c.m); coinsOut.splice(i, 1); got = true;
+        if (coinDing <= 0) { coinDing = 0.07; sfx.coin(); purse.classList.remove('up'); void purse.offsetWidth; purse.classList.add('up'); }
       }
     }
+    if (got) drawPurse();
   }
   closet.onChange(drawPurse);
   // 옷장 버튼의 동그라미: 아직 안 본 새 꾸미기 수. 새로 생기면 통통 튀고, 옷장에서 보면 사라짐

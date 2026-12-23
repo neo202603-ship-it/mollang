@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { setupFullscreen } from './fullscreen.js';
 import { selectCharacter, closeSelect, firstCharacter, CHARACTERS } from './select.js';
 import { BASE, BEST, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS, MAGIC_MAX } from './closet.js';
 import { COINS } from './bags.js';
@@ -41,6 +42,7 @@ async function start() {
   bgmBox.addEventListener('change', () => setBgm(bgmBox.checked));
   bgmQ.addEventListener('click', () => { bgmQ.blur(); setBgm(!bgm.on); });
   setBgm(localStorage.getItem('mollang-bgm') !== '0');
+  const fullHelp = setupFullscreen();
   const closet = await createCloset(CHARACTERS.map((c) => c.id), firstCharacter());
   const { chara, name: charaName } = await selectCharacter(renderer, canvas, closet);
 
@@ -6538,7 +6540,7 @@ async function start() {
     wipeDlg.showModal();
   });
   wipeDlg.addEventListener('keydown', (e) => e.stopPropagation()); // 게임 조작 키로 새지 않게
-  wipeDlg.addEventListener('close', () => { lastInput = clock; });
+  for (const dlg of [wipeDlg, fullHelp]) dlg.addEventListener('close', () => { lastInput = clock; });
   wipeDlg.querySelector('.no').addEventListener('click', () => wipeDlg.close());
   wipeYes.addEventListener('click', () => {
     wipeYes.disabled = true;
@@ -6553,7 +6555,7 @@ async function start() {
     const t = ms / 1000;
     const real = Math.min(t - last, 0.05);
     last = t;
-    if (wipeDlg.open) return;
+    if (wipeDlg.open || fullHelp.open) return;
     if (closetScreen.open) { closetScreen.frame(real); if (!window.__norender) closetScreen.render(); return; } // 옷장을 여는 동안 게임은 멈춤
     if (!giftCard.hidden && performance.now() > cardUntil) giftCard.hidden = true;
     const dt = real * speed;

@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#1f1a35" />
+<!-- 홈 화면에 추가하면 주소창 없이 열림 (아이폰에서 전체화면으로 하는 유일한 길) -->
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="icon-180.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="몰랑이" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>몰랑이 · 기운을 모아 문을 열어요</title>
 <style>
   html, body { margin: 0; height: 100%; background: #1f1a35; color: #f4eeff;
@@ -27,6 +34,13 @@
   #side button { margin: 0; width: var(--btn); height: var(--btn); padding: 0; display: grid; place-items: center; box-sizing: border-box; font-size: 18px;
     background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; }
   @media (max-width: 560px) { #top { gap: 5px; } .chip { padding: 0 7px; gap: 2px; } }
+  @media (max-height: 460px) { #side { display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, auto); direction: rtl; } /* 낮은 화면: 다섯째 버튼부터는 왼쪽 옆 줄로 (둘러보기와 겹치지 않게) */
+    #side:has(#fullq:not([hidden])) ~ .hud { right: calc(var(--er) + 2 * var(--btn) + 17px); } }
+  @media (max-height: 350px) { #side { grid-template-rows: repeat(3, auto); } }
+  .fullq[hidden] { display: none !important; }
+  .fullq svg { width: 22px; height: 22px; } .fullq .in { display: none; } .fullq[aria-pressed="true"] .in { display: inline; } .fullq[aria-pressed="true"] .out { display: none; }
+  #select .fullq { position: absolute; right: var(--er); top: var(--et); width: 44px; height: 44px; margin: 0; padding: 0; display: grid; place-items: center; pointer-events: auto;
+    background: #2a2347d9; color: #f4eeff; border: 2px solid #c9b8ff; border-radius: 12px; box-shadow: 3px 3px 0 #0e0b1c; }
   #gear svg { width: 24px; height: 24px; transition: transform .35s ease; }
   #side #gear[aria-expanded="true"] { background: #c9b8ff; color: #2a2347; }
   #gear[aria-expanded="true"] svg { transform: rotate(90deg); }
@@ -268,13 +282,20 @@
   #wipe h2 { margin: 0 0 8px; font-size: 19px; font-weight: 900; } #wipe p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.55; } #wipe .warn { color: #c22a57; font-weight: 800; }
   #wipe .row { display: flex; gap: 8px; margin-top: 14px; } #wipe .row button { flex: 1; margin: 0; min-height: 46px; padding: 4px 8px; font-size: 15px; font-weight: 800; }
   #wipe .yes { background: #c22a57; color: #fff; }
-  body.selecting > :not(canvas):not(#select):not(script) { visibility: hidden; }
+  #fullhelp { box-sizing: border-box; width: min(340px, calc(100vw - 32px)); padding: 18px; background: #fffaf0; color: #3a2a2e; border: 3px solid #c9b8ff; border-radius: 18px; box-shadow: 4px 4px 0 #0e0b1c; word-break: keep-all; }
+  #fullhelp::backdrop { background: #0e0b1cb0; }
+  #fullhelp h2 { margin: 0 0 8px; font-size: 19px; font-weight: 900; } #fullhelp :is(p, ol) { margin: 0 0 8px; font-size: 14.5px; line-height: 1.55; } #fullhelp ol { padding-left: 22px; }
+  #fullhelp button { width: 100%; min-height: 46px; font-size: 15px; font-weight: 800; background: #ffd59e; } #fullhelp [hidden] { display: none; }
+  body.selecting > :not(canvas):not(#select):not(#fullhelp):not(script) { visibility: hidden; }
 </style>
 </head>
 <body class="selecting">
 <canvas id="view" aria-label="의문의 공간에 떨어진 몰랑이"></canvas>
 <div id="select">
   <h2>누구랑 갈까요?</h2>
+  <button class="fullq" aria-label="전체화면으로 보기" aria-pressed="false" title="전체화면">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="out" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="in" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+  </button>
   <div class="pair" role="group" aria-label="캐릭터 고르기">
     <button class="pick" data-char="marshmallow" aria-pressed="true"><span>마시멜로</span></button>
     <button class="pick" data-char="mollang" aria-pressed="false"><span>몰랑이</span></button>
@@ -310,6 +331,9 @@
 </button>
 <button id="soundq" aria-label="소리 켜기" aria-pressed="true">🔊</button>
 <button id="speedq" aria-label="게임 속도 바꾸기" aria-pressed="false">x1</button>
+<button id="fullq" class="fullq" aria-label="전체화면으로 보기" aria-pressed="false" title="전체화면">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="out" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><path class="in" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+</button>
 </div>
 <button id="peek" aria-label="누르는 동안 멀리 보기">멀리 보기</button>
 <!-- 하단: 가방과 도구 -->
@@ -375,6 +399,17 @@
   <p class="warn">지운 것은 되돌릴 수 없어요.</p>
   <div class="row"><button class="no" autofocus>그만두기</button><button class="yes">지우고 새로 시작</button></div>
 </dialog>
+<!-- 전체화면 버튼이 통하지 않는 브라우저(아이폰 등)에서 버튼을 누르면 나오는 안내 (fullscreen.js) -->
+<dialog id="fullhelp" aria-labelledby="fullhelp-title">
+  <h2 id="fullhelp-title">전체화면으로 하려면</h2>
+  <div class="iphone">
+    <p>아이폰에서는 홈 화면에 추가하면 주소창 없이 할 수 있어요.</p>
+    <ol><li>Safari에서 <b>공유</b> 버튼을 눌러요</li><li><b>홈 화면에 추가</b>를 골라요</li><li>홈 화면의 <b>몰랑이</b>를 눌러 시작해요</li></ol>
+    <p>홈 화면 게임은 저장이 따로라서 1단계부터 새로 시작해요. 여기서 모은 것은 여기에 그대로 있어요.</p>
+  </div>
+  <div class="other"><p>이 브라우저는 전체화면을 지원하지 않아요. 크롬이나 삼성 인터넷에서 열면 할 수 있어요.</p></div>
+  <button>알겠어요</button>
+</dialog>
 <canvas id="coinfx" aria-hidden="true"></canvas>
 <div id="banner" aria-live="polite"></div>
 <div id="fade"></div>
@@ -396,6 +431,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223zzl"></script>
+<script src="play.js?v=20261223zzm"></script>
 </body>
 </html>

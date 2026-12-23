@@ -278,10 +278,11 @@ export function createSfx() {
       tone(470, { wave: 'sawtooth', at: 1.0, dur: 0.35, vol: 0.05, to: 260, attack: 0.01 });
     },
     // 금화: 짤랑
-    coin() {
+    coin(step = 0) { // 이어서 모을수록 조금씩 높아짐
       if (!ensure()) return;
-      tone(1318.5, { wave: 'triangle', dur: 0.07, vol: 0.045, attack: 0.003 });
-      tone(1975.5, { wave: 'triangle', at: 0.06, dur: 0.22, vol: 0.045, attack: 0.003 });
+      const up = 2 ** (step / 24);
+      tone(1318.5 * up, { wave: 'triangle', dur: 0.07, vol: 0.045, attack: 0.003 });
+      tone(1975.5 * up, { wave: 'triangle', at: 0.06, dur: 0.22, vol: 0.045, attack: 0.003 });
     },
     // 몰랑이 부위별 반응 소리
     part(kind) {

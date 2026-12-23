@@ -13,6 +13,7 @@ import drinkBytes from './drink.glb';
 import { createSfx } from './sfx.js';
 import { createBgm } from './bgm.js';
 import { themeFor, rng, makeProp } from './worlds.js';
+import { ENERGIES, SHAPES, createNature, emit, flowStep } from './energies.js';
 
 // 의문의 공간: 몰랑이가 떨어지고 → 일어나 두리번거리고 → WASD로 걷는다
 
@@ -165,7 +166,7 @@ async function start() {
     { need: 6, minutes: 8, laser: true, area: 1 / 2.1, cap: 150, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 0, storm: true, wind: true,
       intro: '기운 6개를 모아 문을 열자', tip: '새 기운: 번개! 새 도구: 송풍기. 하늘에 반짝이는 공도!' },
     { need: 7, minutes: 9, laser: true, area: 1 / 1.7, cap: 185, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 1, empty: 1, storm: true, wind: true,
-      intro: '기운 7개를 모아 문을 열자', tip: '조심! 꽝 상자가 하나 숨어 있어' },
+      intro: '기운 7개를 모아 문을 열자', tip: '일곱 빛깔 기운이 모두 모이는 곳! 꽝 상자는 조심' },
     { need: 8, minutes: 12, laser: true, area: 1 / 1.4, cap: 218, tools: ['hammer', 'awl', 'springs', 'fan', 'gun', 'homi', 'bow'], magic: ['lift', 'squash', 'gust'], junk: 2, floats: 2, empty: 2, storm: true, wind: true,
       intro: '기운 8개를 모아 문을 열자', tip: '공중 상자 2개, 꽝 상자 2개!' },
   ];
@@ -375,7 +376,11 @@ async function start() {
       glow.scale.setScalar(0.6);
       glow.position.set((i - (nHole - 1) / 2) * hGap, 2.0, 0.12);
       door.add(glow);
-      sockets.push({ hole, glow, pop: 1 });
+      // 채워지면 칸 위에 그 기운의 상징이 뜸
+      const mark = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false }));
+      mark.position.set((i - (nHole - 1) / 2) * hGap, 2.0, 0.16); mark.renderOrder = 6; mark.visible = false;
+      door.add(mark);
+      sockets.push({ hole, glow, mark, pop: 1 });
     }
     group.add(door);
     // 문 위의 시계: 이 단계의 남은 시간. 문이 반투명해져도 시계는 또렷하게 따로 둠
@@ -525,32 +530,14 @@ async function start() {
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
-  const SHAPES = {
-    heart: (g) => { g.beginPath(); g.moveTo(0, 18); g.bezierCurveTo(-30, -2, -16, -26, 0, -10); g.bezierCurveTo(16, -26, 30, -2, 0, 18); g.fill(); },
-    bubble: (g) => { g.lineWidth = 5; g.strokeStyle = '#fff'; g.beginPath(); g.arc(0, 0, 17, 0, 7); g.stroke(); g.beginPath(); g.arc(-6, -7, 4, 0, 7); g.fill(); },
-    star: (g) => { g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 9 : 22, a = (i / 10) * Math.PI * 2 - Math.PI / 2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill(); },
-    leaf: (g) => { g.rotate(0.6); g.beginPath(); g.ellipse(0, 0, 9, 20, 0, 0, 7); g.fill(); },
-    diamond: (g) => { g.beginPath(); g.moveTo(0, -22); g.lineTo(13, 0); g.lineTo(0, 22); g.lineTo(-13, 0); g.fill(); },
-    wind: (g) => { g.lineWidth = 5; g.strokeStyle = '#fff'; g.lineCap = 'round'; g.beginPath(); g.moveTo(-22, 6); g.bezierCurveTo(-6, 10, 8, 6, 12, -2); g.arc(6, -4, 6, 0.2, 4.5, true); g.stroke(); g.beginPath(); g.moveTo(-20, 16); g.lineTo(6, 16); g.stroke(); },
-    bolt: (g) => { g.beginPath(); g.moveTo(6, -24); g.lineTo(-10, 2); g.lineTo(0, 2); g.lineTo(-6, 24); g.lineTo(12, -4); g.lineTo(2, -4); g.closePath(); g.fill(); },
-  };
-  // fill: 흡수하면 채워지는 게이지 두 가지 (종류마다 다름)
-  const ENERGIES = [
-    { name: '분홍 기운', color: '#ff8fc7', shape: 'heart', fill: ['hp', 'atk'], lift: 1.4, spin: 1, swirl: 5.5 },
-    { name: '하늘 기운', color: '#7fd6ff', shape: 'bubble', fill: ['hp', 'def'], lift: 1.8, spin: -1, swirl: 4.2 },
-    { name: '노랑 기운', color: '#ffd84d', shape: 'star', fill: ['atk', 'def'], lift: 1.2, spin: 1, swirl: 8.0 },
-    { name: '초록 기운', color: '#7dffb0', shape: 'leaf', fill: ['hp', 'def'], lift: 1.6, spin: -1, swirl: 6.0 },
-    { name: '보라 기운', color: '#c39bff', shape: 'diamond', fill: ['atk', 'def'], lift: 2.1, spin: 1, swirl: 5.0 },
-    { name: '번개 기운', color: '#f7ff6b', shape: 'bolt', fill: ['hp', 'atk'], lift: 1.7, spin: -1, swirl: 9.0, storm: true },
-    { name: '바람 기운', color: '#9ff3e0', shape: 'wind', fill: ['hp', 'def'], lift: 1.9, spin: 1, swirl: 7.5, gale: true },
-  ];
   const glowTex = shapeTex((g) => {
     const gr = g.createRadialGradient(0, 0, 0, 0, 0, 32);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.shadowBlur = 0; g.fillStyle = gr; g.fillRect(-32, -32, 64, 64);
   });
+  const symbolTex = Object.fromEntries(Object.entries(SHAPES).map(([k, draw]) => [k, shapeTex(draw)]));
   for (const e of ENERGIES) {
-    e.tex = shapeTex(SHAPES[e.shape]);
+    e.tex = symbolTex[e.shape];
     e.pointMat = new THREE.PointsMaterial({ map: e.tex, color: e.color, size: 0.16, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   }
 
@@ -853,6 +840,13 @@ async function start() {
     }
     if (near.length) sfx.crackle(0.5);
   }
+  // 불, 태양, 숲, 물, 달빛의 힘 (번개와 바람은 바로 위)
+  const nature = createNature({
+    scene, glowTex, tex: symbolTex, sfx, floorR: FLOOR_R, balls: () => env.balls, heft: () => heft(),
+    burn: (b) => { b.vy = Math.max(b.vy || 0, 1.2); if (damage(b, ATK.fire)) popBall(b, { noKick: true }); },
+    heal: (k) => { if (phase === 'play' && !down) gain(k); },
+    nextCube: () => cubesLeft().filter((c) => !c.empty && !c.sky).sort((a, b) => a.g.position.distanceTo(pos) - b.g.position.distanceTo(pos))[0] || null,
+  });
   let fx = null; // 진행 중인 기운
   let fxSound = 0;
   window.__dbg.orb = orb;
@@ -1417,8 +1411,9 @@ async function start() {
       const e = filled[i];
       if (e && !sk.e) sk.pop = 0;
       sk.e = e;
-      sk.hole.material.color.set(e ? new THREE.Color(e.color).lerp(new THREE.Color('#ffffff'), 0.35) : '#1a1426');
+      sk.hole.material.color.set(e ? e.color : '#1a1426');
       sk.glow.material.color.set(e ? e.color : '#ffffff');
+      sk.mark.visible = !!e; if (e) { sk.mark.material.map = e.tex; sk.mark.material.needsUpdate = true; }
     });
   }
   // 기운 상자: 5개를 한꺼번에 흩어 둠. 찾아가서 두드려 깨면 기운을 받음
@@ -1569,7 +1564,7 @@ async function start() {
   }
   // ── 공중에 뜬 반짝 공: 속에 레이저 총이 보임. 스프링으로 뛰어올라 망치로 깨면 총이 바닥으로 툭
   function makeSkyBall(r) {
-    const e = ENERGIES.find((x) => x.shape === 'star');
+    const e = ENERGIES.find((x) => x.id === 'sun');
     const g = new THREE.Group();
     const glassMat = chara.makeToon('#ffe066');
     glassMat.transparent = true; glassMat.opacity = 0.9; glassMat.depthWrite = false;
@@ -1646,13 +1641,12 @@ async function start() {
     if (spill || fxPending || phase === 'spill' || phase === 'energy' || phase === 'drop') { if (!spillQueue.includes(c)) spillQueue.push(c); return; }
     const e = c.e, at = c.g.position.clone();
     const g = new THREE.Group(); env.group.add(g);
-    const mat = new THREE.SpriteMaterial({ map: e.tex, color: e.color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const mat = new THREE.SpriteMaterial({ map: e.tex, color: e.color, transparent: true, depthWrite: false, blending: nature.blending, fog: false });
     const parts = [];
     for (let i = 0; i < 70; i++) {
-      const sp = new THREE.Sprite(mat); sp.scale.setScalar(0.12 + Math.random() * 0.14);
+      const sp = new THREE.Sprite(mat); sp.scale.setScalar(0.15 + Math.random() * 0.15);
       sp.position.copy(at);
-      const a = Math.random() * Math.PI * 2, r = 0.6 + Math.random() * 2.2;
-      parts.push({ sp, v: new THREE.Vector3(Math.cos(a) * r, 2.5 + Math.random() * 4, Math.sin(a) * r), delay: Math.random() * 0.35, spin: (Math.random() - 0.5) * 8 });
+      parts.push({ sp, ...emit(e, i, 70) });
       sp.visible = false; g.add(sp);
     }
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: e.color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
@@ -1661,7 +1655,7 @@ async function start() {
     startSurge(e, 0.95); // 기운이 몸에 빨려 들기 시작할 때부터 게이지가 차오름
     phase = 'spill'; pt = 0; chara.setState('idle');
     sfx.appear && sfx.appear(e.shape); sfx.spread && sfx.spread(e.shape);
-    say(['우와, 기운이 쏟아진다!', '와르르— 기운이 넘쳐 나온다!', `${e.name}이 왈칵!`][Math.floor(Math.random() * 3)]);
+    say(e.out);
     // 번개 기운이 나오면 쥐고 있던 레이저 총도 완충 (마지막 충전으로 깼어도 버리기 전에 채워짐)
     if (e.storm && inv.includes('laser')) {
       ammo.laser = CHARGES.laser; laserTick = -1; renderItems(); sfx.zap && sfx.zap(0.5);
@@ -1682,19 +1676,7 @@ async function start() {
       if (p.done) continue;
       p.sp.visible = true;
       const u = pt - p.delay;
-      if (u < 0.75) {
-        // 위로, 사방으로 솟구쳤다가
-        p.v.y -= 7 * dt; p.v.multiplyScalar(Math.exp(-dt * 1.2));
-        p.sp.position.addScaledVector(p.v, dt);
-        if (p.sp.position.y < 0.1) { p.sp.position.y = 0.1; p.v.y = Math.abs(p.v.y) * 0.4; }
-      } else {
-        // 몰랑이 가슴으로 쏙쏙 빨려 듦
-        const to = chest.clone().sub(p.sp.position), d = to.length();
-        const sp = 3 + (u - 0.75) * 9;
-        if (d < 0.18) { p.done = true; p.sp.visible = false; chara.poke(0.05); continue; }
-        p.sp.position.addScaledVector(to.divideScalar(d), Math.min(d, sp * dt));
-      }
-      p.sp.material.rotation += p.spin * dt;
+      if (flowStep(S.e, p, u, dt, S.at, chest)) { p.done = true; p.sp.visible = false; chara.poke(0.05); continue; }
       left++;
     }
     if ((pt > 0.9 && left === 0) || pt > 2.4) {
@@ -1900,6 +1882,7 @@ async function start() {
     if (cans) { inv.push('drink'); ammo.drink = cans; }
     hornUses = 0; floorItems = []; renderItems();
     clearMagic(); mana = 0; manaOn = false; showMana(true); // 마나는 단계마다 0부터
+    nature.clear(); { const bg = scene.background; nature.setLight(!!bg && bg.r * 0.3 + bg.g * 0.59 + bg.b * 0.11 > 0.55); }
     placeCubes(r);
     placeCapsules(r);
     placeMagic(r);
@@ -2531,7 +2514,7 @@ async function start() {
   const pellets = []; // 날아가는 구슬
   // ── HP: 상자와 공마다 체력이 있고, 도구마다 공격력만큼 깎임. 맞은 것 위에만 HP 막대와 깎인 숫자가 뜸
   // 상자 30 (망치 두 번), 공중 상자도 30 (뛰어서 내려치면 두 배), 빈 공 10 (송곳 한 번), 캡슐 든 공 20 (송곳 두 번), 반짝 공 10
-  const ATK = { kick: 16, homi: 6, hammer: 10, hammerJump: 10, lift: 35, liftHard: 14, squash: 45, squashHard: 24, gust: 24, gustHard: 12, awl: 12, gun: 4, gunHard: 2, laser: 20, bolt: 12, hand: 0 };
+  const ATK = { kick: 16, homi: 6, hammer: 10, hammerJump: 10, lift: 35, liftHard: 14, squash: 45, squashHard: 24, gust: 24, gustHard: 12, awl: 12, gun: 4, gunHard: 2, laser: 20, bolt: 12, fire: 12, hand: 0 };
   const hpMax = (o) => (o.hpMax ??= o.mesh ? (o.heavy ? 20 : 10) : o.sky ? 10 : 30);
   const hpOf = (o) => (o.hpNow ??= hpMax(o));
   const hpBars = new Map();
@@ -3992,7 +3975,7 @@ async function start() {
   const flatDisc = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), ringFlat = new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2);
   const magicBits = []; // 반짝이와 퍼지는 고리
   function sparkle(at, color, vx = 0, vy = 0.8, vz = 0, size = 0.16) {
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: ENERGIES[2].tex, color, transparent: true, depthWrite: false, fog: false }));
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: symbolTex.star, color, transparent: true, depthWrite: false, fog: false }));
     m.position.copy(at); m.scale.setScalar(size); env.group.add(m);
     magicBits.push({ m, vx, vy, vz, size, life: 0.7, max: 0.7 });
   }
@@ -5171,7 +5154,7 @@ async function start() {
         { const bg = scene.background, light = bg && (bg.r * 0.3 + bg.g * 0.59 + bg.b * 0.11) > 0.55;
           vU.uLight.value = light ? 1 : 0;
           for (const m of Object.values(vMats)) { m.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending; m.needsUpdate = true; } }
-        phase = 'energy'; pt = 0;
+        phase = 'energy'; pt = 0; nature.begin(fx);
         chara.setState('idle');
         chara.poke(0.8);
         exMark.visible = true;
@@ -5199,7 +5182,7 @@ async function start() {
       const rise = ease(THREE.MathUtils.clamp((pt - 0.6) / 2.2, 0, 1));
       const fade = 1 - THREE.MathUtils.clamp((pt - 3.4) / 0.5, 0, 1);
       if (pt > 0.5) exMark.visible = false;
-      if (pt > 0.6 && chara.state.name !== 'fall') { chara.setState('fall'); say(fx.storm ? '찌리리리릿—!' : fx.gale ? '휘이이잉— 공들이 날아간다!' : '우와아아—'); }
+      if (pt > 0.6 && chara.state.name !== 'fall') { chara.setState('fall'); say(fx.cry); }
       if (pt > 0.5 && fxSound === 0) { fxSound = 1; sfx.swirl(fx.shape, 2.9 / speed); }
       if (pt > 3.35 && fxSound === 1) { fxSound = 2; sfx.fade(fx.shape); }
       pos.y = fx.lift * rise + (rise > 0.99 ? Math.sin(pt * 5) * 0.04 : 0);
@@ -5243,11 +5226,12 @@ async function start() {
         vShake = 0.035 * rise * fade; // 화면도 살짝 떨림
         if (fx.storm && pt > 0.5 && fade > 0.3) stormStep(dt, Math.max(rise, 0.4));
         if (fx.gale && pt > 0.4 && fade > 0.25) galeStep(dt, Math.max(rise, 0.4), fx.color);
+        nature.step(fx, dt, pt, Math.min((pt - 0.35) * 3, 1) * fade, pos);
       } else vShake = 0;
       stripeTex.offset.x -= fx.spin * dt * 1.6;
       if (pt > 3.9) {
         swirlPts.visible = tornado.visible = burst.visible = false;
-        vortex.visible = false; vShake = 0;
+        vortex.visible = false; vShake = 0; nature.end();
         phase = 'drop'; pt = 0; vy = 0;
         say('…어?');
       }
@@ -5588,7 +5572,7 @@ async function start() {
       c.bits.geometry.attributes.position.needsUpdate = true;
     }
     { const bm = env.group.userData.beam; if (bm) { const on = phase === 'descend' || phase === 'release' || phase === 'fall'; bm.material.opacity += ((on ? 0.07 : 0) - bm.material.opacity) * (1 - Math.exp(-dt * 3)); bm.visible = bm.material.opacity > 0.003; } }
-    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt);
+    updateJunk(dt); updateCars(dt); updateSpecials(dt); updateMagic(dt, t); updateSurprises(dt); updateCoins(dt); updateHp(dt); updateClock(dt, t); syncHands(); if (laserFx && laserFx.on && !(phase === 'useItem' && useKind === 'laser')) laserShow(false); updateZaps(dt); updateWinds(dt); updatePellets(dt); updateArrows(dt); updateGusts(dt); nature.update(dt, t);
     for (let i = env.shards.length - 1; i >= 0; i--) {
       const sh = env.shards[i];
       sh.life -= dt; sh.vy -= 9 * dt;
@@ -5601,7 +5585,7 @@ async function start() {
     for (const sk of env.sockets) {
       sk.pop = Math.min(1, sk.pop + dt * 2.5);
       const sc = sk.e ? easeOutBack(sk.pop) : 1;
-      sk.hole.scale.set(sc, sc, 0.5 * sc);
+      sk.hole.scale.set(sc, sc, 0.5 * sc); sk.mark.scale.setScalar(Math.max(0.15 * sc, 1e-4));
       sk.glow.material.opacity = sk.e ? 0.75 + Math.sin(t * 3 + sk.hole.position.x * 5) * 0.2 : 0;
       sk.glow.scale.setScalar(sk.e ? 0.45 + (1 - sk.pop) * 0.6 : 0.4);
     }
@@ -5951,6 +5935,7 @@ async function start() {
   window.__dbg.fillAll = () => { filled = order.slice(0, stage.need); spawned = stage.need; env.cubes.forEach((c) => { c.broken = true; c.g.visible = false; }); updateHoles(); openAt = gameTime + 0.3; };
   window.__dbg.time = (v) => { if (v != null) timeLeft = v; return { timeLeft, ticking, lives, level }; };
   window.__dbg.phase = () => phase;
+  window.__dbg.energy = (id) => { fxPending = ENERGIES.find((e) => e.id === id); }; window.__dbg.order = () => order.map((e) => e.id);
   window.__dbg.held = () => held;
   window.__dbg.floor = () => floorItems.map((f) => f.k);
   window.__dbg.pick = (i) => pickUp(floorItems[i]);
@@ -5993,6 +5978,7 @@ async function start() {
   window.__dbg.filled = () => filled.length + '/' + stage.need + ' q' + spillQueue.length;
   window.__dbg.floor = () => floorItems.map((f) => f.k + (f.back ? '*' : '')).join(',');
   window.__dbg.laserAim = () => camAimS;
+  window.__dbg.spill = (id) => { const c = env.cubes.find((o) => !o.broken && !o.empty && !o.sky); c.e = ENERGIES.find((e) => e.id === id); c.broken = true; c.g.visible = false; gotCube(c); };
   window.__dbg.got = (i) => { const c = env.cubes[i]; c.broken = true; gotCube(c); };
   window.__dbg.pick = () => { const f = floorItems[0]; if (f) { f.dropping = false; pickUp(f); } return !!f; };
   window.__dbg.surp = (k, off = 1.2) => { const c = env.cubes.find((c) => c.empty && c.surprise === k); if (!c) return 'none'; pos.x = c.g.position.x + off; pos.z = c.g.position.z; yaw = -Math.PI / 2; shatter(c); c.broken = true; gotCube(c); return 'ok'; };

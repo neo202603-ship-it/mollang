@@ -7,11 +7,12 @@ const SCALES = {
 };
 // 기운별 음색
 export const VOICES = {
-  heart: { wave: 'triangle', base: 523.25, scale: 'major', sweep: 1200, sparkle: 0.09 },
-  bubble: { wave: 'sine', base: 392.0, scale: 'major', sweep: 700, sparkle: 0.07, bubbly: true },
+  flame: { wave: 'sawtooth', base: 293.66, scale: 'minor', sweep: 1100, sparkle: 0.05 },
+  sun: { wave: 'triangle', base: 523.25, scale: 'major', sweep: 1800, sparkle: 0.08 },
+  drop: { wave: 'sine', base: 392.0, scale: 'major', sweep: 700, sparkle: 0.07, bubbly: true },
   star: { wave: 'square', base: 783.99, scale: 'major', sweep: 2200, sparkle: 0.045 },
   leaf: { wave: 'sine', base: 440.0, scale: 'major', sweep: 900, sparkle: 0.1 },
-  diamond: { wave: 'sawtooth', base: 329.63, scale: 'minor', sweep: 1500, sparkle: 0.08 },
+  moon: { wave: 'triangle', base: 329.63, scale: 'minor', sweep: 800, sparkle: 0.14 },
   bolt: { wave: 'square', base: 246.94, scale: 'minor', sweep: 3200, sparkle: 0.035 },
   wind: { wave: 'sine', base: 349.23, scale: 'major', sweep: 1400, sparkle: 0.06, bubbly: true },
 };
@@ -154,7 +155,7 @@ export function createSfx() {
     // 홀이 채워질 때: 칸마다 한 음씩 올라가는 종소리
     fill(index, shape) {
       if (!ensure()) return;
-      const v = VOICES[shape] || VOICES.heart;
+      const v = VOICES[shape] || VOICES.star;
       const f = 523.25 * Math.pow(2, [0, 2, 4, 7, 9][index % 5] / 12);
       tone(f, { wave: 'sine', dur: 0.9, vol: 0.16, attack: 0.005 });
       tone(f * 2, { wave: 'sine', at: 0.01, dur: 0.6, vol: 0.05, attack: 0.005 });

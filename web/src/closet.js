@@ -233,10 +233,10 @@ export async function createCloset(kinds, main) {
       const slot = it.slot;
       const auto = !(slot in save.wear); // 아직 고른 적 없는 칸이면 바로 입어 봄
       if (auto) save.wear[slot] = it.id;
-      store(); listeners.forEach((f) => f()); // 입은 모습은 선물이 열리는 순간 refresh()로
+      store(); // 입은 모습과 새것 표시는 선물이 열리는 순간 refresh()로
       return { ...it, auto };
     },
-    refresh: () => dolls.forEach(dress),
+    refresh() { dolls.forEach(dress); listeners.forEach((f) => f()); },
     picture,
     /** 키링 장식 흔들기: tilt는 머리 기울기나 걸음에서 오는 힘 */
     update(dt, time) {
@@ -293,7 +293,8 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     tabs.replaceChildren(...SLOTS.map((s) => {
       const b = document.createElement('button'); b.textContent = s.name; b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(s.id === tab));
-      if (s.id !== tab && save.fresh.some((id) => COSMETICS[id].slot === s.id)) b.classList.add('fresh');
+      const n = save.fresh.filter((id) => COSMETICS[id].slot === s.id).length;
+      if (s.id !== tab && n) { b.classList.add('fresh'); b.dataset.n = n; b.setAttribute('aria-label', `${s.name}, 새 꾸미기 ${n}개`); }
       b.addEventListener('click', () => { leaveTab(); tab = s.id; draw(); tell(); gridEl.scrollTop = 0; });
       return b;
     }));
@@ -303,7 +304,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     gridEl.replaceChildren(none, ...list.filter((it) => it.slot === tab).map((it) => {
       const have = closet.has(it.id), b = document.createElement('button');
       b.className = `cell r${it.rare}${have ? '' : ' locked'}${save.fresh.includes(it.id) ? ' fresh' : ''}`;
-      b.dataset.id = it.id;
+      b.dataset.id = it.id; b.dataset.n = 'N';
       b.setAttribute('aria-pressed', String(closet.wearing(it.id)));
       b.setAttribute('aria-label', have ? it.name : `아직 못 찾은 ${RARITY[it.rare]} 꾸미기`);
       const n = document.createElement('span'); n.className = 'nm'; n.textContent = have ? it.name : '???';

@@ -1205,7 +1205,13 @@ async function start() {
   }
   giftCard.querySelector('.wear').addEventListener('click', () => { closet.wear(giftCard.dataset.id); chara.poke(0.8); sfx.part('tummy'); giftCard.hidden = true; });
   giftCard.querySelector('.go').addEventListener('click', () => { const id = giftCard.dataset.id; giftCard.hidden = true; closetScreen.show(clock, closet.list.find((it) => it.id === id)?.slot); });
-  const drawFresh = () => closetBtn.classList.toggle('fresh', closet.save.fresh.length > 0);
+  // 옷장 버튼의 동그라미: 아직 안 본 새 꾸미기 수. 새로 생기면 통통 튀고, 옷장에서 보면 사라짐
+  const drawFresh = () => {
+    const n = closet.save.fresh.length, before = Number(closetBtn.dataset.n || 0);
+    closetBtn.classList.toggle('fresh', n > 0); closetBtn.dataset.n = n;
+    closetBtn.setAttribute('aria-label', n ? `옷장 열기, 새 꾸미기 ${n}개` : '옷장 열기');
+    if (n > before) { closetBtn.classList.remove('hop'); void closetBtn.offsetWidth; closetBtn.classList.add('hop'); }
+  };
   closet.onChange(drawFresh); drawFresh();
   const closetScreen = createClosetScreen({ closet, chara, renderer, canvas, name: charaName, onClose: () => { lastInput = clock; keys.clear(); } });
   closetBtn.addEventListener('click', (e) => { e.currentTarget.blur(); sfx.unlock(); endPress(); giftCard.hidden = true; closetScreen.show(clock); });

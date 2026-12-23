@@ -98,7 +98,11 @@
   #closetq svg { width: 26px; height: 26px; }
   .fresh { position: relative; }
   #closetq.fresh { position: fixed; }
-  .fresh::after { content: ''; position: absolute; top: -5px; right: -5px; width: 13px; height: 13px; border-radius: 50%; background: #ff6f91; border: 2px solid #0e0b1c; }
+  .fresh::after { content: attr(data-n); position: absolute; top: -9px; right: -9px; min-width: 22px; height: 22px; padding: 0 5px; box-sizing: border-box; border-radius: 11px;
+    background: #ff3f6c; color: #fff; border: 2px solid #fff; font: 900 12px/18px system-ui, sans-serif; text-align: center; box-shadow: 0 2px 0 #0e0b1c; pointer-events: none; }
+  #closetq.hop { animation: hop 0.7s ease 3; } #closetq.fresh { border-color: #ff9db9; }
+  @keyframes hop { 0%, 100% { transform: none; } 25% { transform: translateY(-7px) rotate(-7deg); } 50% { transform: none; } 70% { transform: translateY(-4px) rotate(6deg); } }
+  @media (prefers-reduced-motion: reduce) { #closetq.hop { animation: none; } }
   #giftbar { right: 16px; padding: 0 12px; display: flex; align-items: center; gap: 4px; }
   #giftbar svg { width: 20px; height: 20px; } #giftbar .box { width: 24px; height: 24px; margin-right: 4px; }
   #giftbar .star { fill: #0e0b1c; stroke: #c9b8ff88; stroke-width: 1.5; } #giftbar .star.on { fill: #ffd84d; stroke: #fff; }
@@ -212,6 +216,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261223g"></script>
+<script src="play.js?v=20261223h"></script>
 </body>
 </html>

@@ -2034,6 +2034,13 @@ async function start() {
       if (d < 1.2 && d > 1e-3) { const k = (1.2 - d) * 2.5; b.vx += dx / d * k; b.vz += dz / d * k; }
     }
   }
+  function hopOverlap(o, x, z, myR) {
+    for (const b of env.balls) if (b !== o && !b.held && !b.falling && (b.heavy || b.cap) && Math.hypot(x - b.mesh.position.x, z - b.mesh.position.z) < myR + b.r - 0.04) return true;
+    for (const c of env.capsules) if (c !== o && !c.opened && !c.away && !c.inBall && c.g.visible && Math.hypot(x - c.g.position.x, z - c.g.position.z) < myR + 0.28) return true;
+    for (const c of env.cubes) if (!c.broken && !c.float && Math.hypot(x - c.g.position.x, z - c.g.position.z) < myR + 0.38) return true;
+    for (const m of solidProps()) if (Math.hypot(x - m.position.x, z - m.position.z) < propCol(m).r + myR - 0.04) return true;
+    return false;
+  }
   const HOP_R = FLOOR_R - 1.6; // 튀어도 이 안쪽에서 멈춤 (다시 밖으로 떨어지지 않게)
   function hopAway(bk, o, m, base, dt) {
     const h = bk.hop;
@@ -2046,12 +2053,40 @@ async function start() {
       const dx = x - c.g.position.x, dz = z - c.g.position.z, d = Math.hypot(dx, dz), need = (o.r || 0.3) + 0.4;
       if (d < need && d > 1e-3) { x = c.g.position.x + dx / d * need; z = c.g.position.z + dz / d * need; const vn = (h.vx * dx + h.vz * dz) / d; if (vn < 0) { h.vx -= 1.6 * vn * dx / d; h.vz -= 1.6 * vn * dz / d; } }
     }
+    // 다른 물체와 부딪힘 (Neo: 겹쳐 놓이면 안 됨). 가벼운 빈 공은 밀어 내고, 무거운 공·캡슐·장식물·몰랑이에는 튕겨 나옴
+    const myR = o.mesh ? o.r : 0.3, low = h.y < 0.6;
+    const bounceOff = (nx, nz) => { const vn = h.vx * nx + h.vz * nz; if (vn < 0) { h.vx -= 1.7 * vn * nx; h.vz -= 1.7 * vn * nz; } };
+    if (low) {
+      for (const b of env.balls) {
+        if (b === o || b.held || b.falling) continue;
+        const bp = b.mesh.position, dx = x - bp.x, dz = z - bp.z, d = Math.hypot(dx, dz), need = myR + b.r;
+        if (d >= need) continue;
+        const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0, over = need - d;
+        if (!b.heavy && !b.cap && b.r < myR * 1.6) { // 가벼운 공은 툭 밀려남
+          bp.x -= nx * over; bp.z -= nz * over; b.vx = (b.vx || 0) - nx * (1.2 + Math.hypot(h.vx, h.vz)); b.vz = (b.vz || 0) - nz * (1.2 + Math.hypot(h.vx, h.vz));
+          h.vx *= 0.85; h.vz *= 0.85;
+        } else { x += nx * over; z += nz * over; bounceOff(nx, nz); }
+      }
+      for (const c of env.capsules) {
+        if (c === o || c.opened || c.away || c.inBall || !c.g.visible) continue;
+        const dx = x - c.g.position.x, dz = z - c.g.position.z, d = Math.hypot(dx, dz), need = myR + 0.32;
+        if (d < need) { const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0; x = c.g.position.x + nx * need; z = c.g.position.z + nz * need; bounceOff(nx, nz); }
+      }
+      { const dx = x - pos.x, dz = z - pos.z, d = Math.hypot(dx, dz), need = myR + 0.35;
+        if (d < need) { const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0; x = pos.x + nx * need; z = pos.z + nz * need; bounceOff(nx, nz); chara.poke(0.4); } }
+    }
+    { const q = { x, z }, hit = pushFromProps(q, myR, h.y); if (hit) { x = q.x; z = q.z; bounceOff(hit.nx, hit.nz); } }
+    { const r2 = Math.hypot(x, z); if (r2 > HOP_R) { x *= HOP_R / r2; z *= HOP_R / r2; } }
     if (h.y <= 0) {
       h.y = 0;
       if (h.vy < -1.2 && h.n < 3) { h.vy = -h.vy * 0.45; h.n++; sfx.bonk(0.4, 0.05); nudgeAround(x, z); }
       else { h.vy = 0; const k = Math.exp(-dt * 5); h.vx *= k; h.vz *= k; }
     }
     m.position.set(x, base + h.y, z);
+    if (h.y === 0 && h.n > 0 && Math.hypot(h.vx, h.vz) < 0.12 && hopOverlap(o, x, z, myR)) { // 아직 겹치면 빈 쪽으로 조금 더 굴러감
+      const a = Math.random() * Math.PI * 2; h.vx = Math.sin(a) * 0.8; h.vz = Math.cos(a) * 0.8; h.tries = (h.tries || 0) + 1;
+      if (h.tries > 12) { const sp = findSpot(Math.random, { rMin: 1, gapCube: myR + 0.5, gapCap: myR + 0.4, ballPad: myR }); if (sp) { const k = Math.min(1, HOP_R / Math.hypot(sp[0], sp[1])); x = sp[0] * k; z = sp[1] * k; clearBalls(x, z, myR); } h.vx = h.vz = 0; h.tries = -1e9; }
+    }
     if (h.y === 0 && h.n > 0 && Math.hypot(h.vx, h.vz) < 0.12) { // 다 굴렀으면 평소처럼 돌려 놓음
       if (o.mesh) { o.held = false; o.y = 0; o.vx = o.vz = o.vy = 0; o.home = { x, z }; o.tx = o.tz = 0; o.tvx = h.vx * 6 + 1.2; o.tvz = h.vz * 6 + 0.8; } else o.away = false;
       bk.hop = null;

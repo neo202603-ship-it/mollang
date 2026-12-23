@@ -22,7 +22,7 @@ const BUR_R = 0.24;
 
 export function createPests(X) {
   const { sfx, floorR } = X;
-  let env = null, plan = null, list = [], marks = [], safe = 0, quiet = 0, mercy = false, meteorT = 0, told = {}, count = {}, rand = Math.random;
+  let env = null, plan = null, list = [], marks = [], safe = 0, quiet = 0, mercy = false, pace = 1, meteorT = 0, told = {}, count = {}, rand = Math.random;
   const ringGeo = new THREE.RingGeometry(0.93, 1, 48), discGeo = new THREE.CircleGeometry(1, 48);
   const dist = (p) => Math.hypot(p.x - X.pos.x, p.z - X.pos.z);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -101,7 +101,7 @@ export function createPests(X) {
     if (!env.floaters.includes(m)) { if (o.M) unmark(o.M); return false; } // 마법에 부서짐
     if (u.mag) { if (o.M) { unmark(o.M); o.M = null; } o.rest = Math.max(o.rest, 6); return true; }
     const d = dist(m.position), dx = (X.pos.x - m.position.x) / (d || 1), dz = (X.pos.z - m.position.z) / (d || 1);
-    o.rest -= dt; o.away = Math.max(0, o.away - dt);
+    o.rest -= dt * pace; o.away = Math.max(0, o.away - dt);
     const hunting = o.rest <= 0 && !o.away, wantY = o.away ? 3.6 : hunting && d < 2.4 ? 1.25 : o.home;
     u.base += (wantY - u.base) * (1 - Math.exp(-dt * 1.6));
     if (hunting) { // 바라보며 다가옴
@@ -163,7 +163,7 @@ export function createPests(X) {
   function storm(o, dt, t) {
     const p = o.m.position;
     if (o.blown) { o.blown.t += dt; p.x += o.blown.x * dt * 6; p.z += o.blown.z * dt * 6; p.y += dt * 1.5; o.m.rotation.z += dt * 5; if (o.blown.t < 1.6) return true; env.group.remove(o.m); return false; }
-    o.rest -= dt; const mad = o.rest <= 0;
+    o.rest -= dt * pace; const mad = o.rest <= 0;
     let k = 0;
     if (o.M) {
       k = stepMark(o.M, dt); p.x += Math.sin(t * 60) * 0.012;
@@ -192,7 +192,8 @@ export function createPests(X) {
     if (X.napping()) { if (!mercy) { mercy = true; safe = Math.max(safe, 4); meteorT += 12; for (const o of list) if (o.rest != null) o.rest = Math.max(o.rest, 0) + 14; } } else mercy = false;
     if (X.free()) { safe = Math.max(0, safe - dt); if (!marks.length) quiet = Math.max(0, quiet - dt); }
     if (X.calm()) { for (const M of [...marks]) unmark(M); for (const o of list) { o.M = null; if (o.rock) { o.rock.parent?.remove(o.rock); o.gone = true; } } list = list.filter((o) => !o.gone); return; } // 문이 열리면 모두 얌전해짐
-    if (X.free()) meteorT -= dt;
+    pace = X.late() ? 0.4 : 1; // 남은 시간이 적으면 뜸하게 (못 깨는 단계가 없게)
+    if (X.free()) meteorT -= dt * pace;
     if (meteorT < 0 && turn()) {
       meteorT = plan.gap * (0.8 + Math.random() * 0.4);
       // 셋에 둘은 주인공 근처, 나머지는 아무 데나

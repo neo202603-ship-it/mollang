@@ -858,7 +858,7 @@ async function start() {
     free: () => phase === 'play' && !down && env.open < 1,
     hittable: () => !down && (['play', 'breakCube', 'jumpBreak', 'openCapsule'].includes(phase) || phase === 'useItem' && sitT === null),
     calm: () => ['doorScene', 'enter', 'timeUp'].includes(phase) || filled.length >= stage.need,
-    napping: () => down,
+    napping: () => down, late: () => timeLeft < 240,
     umbrella: () => equipped === 'umbrella',
     ouch: (from) => { // 폴짝 놀라며 두어 걸음 밀려남
       const dx = pos.x - from.x, dz = pos.z - from.z, d = Math.hypot(dx, dz) || 1;

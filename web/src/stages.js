@@ -1,7 +1,7 @@
 // 단계표: 1~20단계의 상자, 공, 도구, 마법, 방해꾼, 기후. 숫자는 Neo와 정한 표 "몰랑이 1~20단계 밸런스와 환경" 과 같음
 // 공간의 모양과 색은 worlds.js 의 THEMES (같은 순서). 21단계부터는 11~20단계를 가장 단단하게, 색을 바꿔 되풀이
 //  need: 모을 기운(진짜 상자), floats: 그중 공중 상자, empty: 바닥 꽝 상자, water: 물벼락이 든 공중 꽝 상자, balls: 공
-//  def: 단단함 (상자와 공의 체력, 공 무게에 곱함), junk: 쓸모없는 물건, laser: 반짝 공(레이저 총), storm/wind: 번개/바람 기운이 꼭 나옴
+//  def: 단단함 (상자와 공의 체력, 공 무게에 곱함), junk: 쓸모없는 물건, laser: 반짝 공(레이저 총), heater: 온풍기 캡슐(눈이나 얼음 장식물이 있는 공간), storm/wind: 번개/바람 기운이 꼭 나옴
 //  magicLv: 마법 레벨 (만렙은 closet.js 의 MAGIC_MAX), coins: 문이 열리면 받는 금화
 //  pests: gap 유성 사이 시간(초, 0이면 없음), bur 밤송이, jelly 덤비는 해파리, cactus 심는 선인장, storm 먹구름, power 데미지 배수
 //  climate: walk 걷기 배수, roll 공이 멈추는 정도(보통 0.5, 작을수록 미끄러움), gust 바람의 세기 (GUST), mana 마나가 차는 배수,
@@ -23,18 +23,18 @@ const ROWS = [
   /*  4 */ { need: 4, floats: 1, empty: 0, balls: 50, def: 0.9, add: ['homi'], pests: {}, climate: { gust: 0.6, tell: '바람이 불면 공이 굴러가요. 풍향계를 봐요' }, tip: '새 기운: 번개! 물벼락 꽝 상자는 조심' },
   /*  5 */ { need: 5, floats: 1, empty: 1, balls: 60, def: 0.92, add: ['homi', 'fan'], pests: { gap: 40, bur: 2 }, tip: '유성과 밤송이를 조심해! 새 도구: 송풍기' },
   /*  6 */ { need: 4, floats: 0, empty: 1, balls: 70, def: 0.96, junk: 2, add: ['fan', 'gun'], pests: { gap: 40 }, climate: { heal: 0.003, tell: '달콤한 공기 덕분에 체력이 조금씩 차요' }, tip: '잠깐 쉬어 가는 곳. 새 도구: 구슬공기총' },
-  /*  7 */ { need: 5, floats: 1, empty: 1, balls: 80, def: 1.02, add: ['homi', 'gun', 'bow'], pests: { gap: 32, bur: 2 }, climate: { chill: 0.003, tell: '추워서 체력이 조금씩 줄어요 (30%까지만)' }, tip: '으슬으슬 추운 곳. 새 도구: 활' },
+  /*  7 */ { need: 5, floats: 1, empty: 1, balls: 80, def: 1.02, heater: true, add: ['homi', 'gun', 'bow'], pests: { gap: 32, bur: 2 }, climate: { chill: 0.003, tell: '추워서 체력이 조금씩 줄어요 (30%까지만)' }, tip: '으슬으슬 추운 곳. 새 도구: 활' },
   /*  8 */ { need: 5, floats: 1, empty: 1, balls: 90, def: 1.08, laser: true, add: ['homi', 'fan', 'bow'], pests: { gap: 30, bur: 1, storm: 1 }, climate: { gust: 0.8, mana: 1.2, tell: '꽃바람이 불면 공이 굴러가요. 마나도 빨리 차요' }, tip: '하늘에 반짝이는 공이! 먹구름은 조심' },
   /*  9 */ { need: 6, floats: 1, empty: 1, balls: 100, def: 1.14, laser: true, add: ['homi', 'gun', 'fan'], pests: { gap: 30, bur: 1, jelly: 1, storm: 1 }, climate: { rain: true, roll: 0.3, tell: '바닥이 젖어서 공이 멀리 미끄러져요' }, tip: '바닥이 미끌미끌, 해파리도 나타났어' },
   /* 10 */ { need: 6, floats: 3, empty: 2, balls: 110, def: 1.2, laser: true, add: ['homi', 'bow', 'gun'], pests: { gap: 24, bur: 1, storm: 2 }, climate: { mana: 1.3, tell: '번개가 치는 곳이라 마나가 조금 빨리 차요' }, tip: '먹구름이 둘! 공중 상자도 3개' },
   /* 11 */ { need: 5, floats: 1, empty: 1, balls: 120, def: 1.24, laser: true, junk: 2, add: ['fan', 'homi', 'gun'], pests: { gap: 30, bur: 3 }, climate: { gust: 0.8, tell: '낙엽 바람이 불어요. 풍향계를 봐요' }, tip: '밤송이가 데굴데굴 굴러다녀' },
   /* 12 */ { need: 6, floats: 1, empty: 1, balls: 130, def: 1.33, laser: true, add: ['homi', 'gun', 'bow'], pests: { gap: 22, bur: 1, jelly: 2 }, climate: { mana: 1.5, tell: '수정의 힘으로 마나가 훨씬 빨리 차요' }, tip: '어두운 동굴에 해파리가 둘' },
   /* 13 */ { need: 6, floats: 1, empty: 2, balls: 140, def: 1.42, laser: true, add: ['homi', 'fan', 'gun'], pests: { gap: 24, bur: 2, jelly: 1, cactus: 2, storm: 1 }, climate: { rain: true, chill: 0.004, tell: '너무 더워서 체력이 조금씩 줄어요 (30%까지만)' }, tip: '덥고 가시 많은 곳. 선인장을 조심해' },
-  /* 14 */ { need: 6, floats: 2, empty: 2, balls: 150, def: 1.51, laser: true, add: ['homi', 'gun'], pests: { gap: 20, bur: 2, storm: 1 }, climate: { walk: 0.95, roll: 0.15, tell: '빙판이라 공이 잘 멈추지 않아요' }, tip: '꽁꽁 언 빙판! 공이 쌩쌩 미끄러져' },
+  /* 14 */ { need: 6, floats: 2, empty: 2, balls: 150, def: 1.51, laser: true, heater: true, add: ['homi', 'gun'], pests: { gap: 20, bur: 2, storm: 1 }, climate: { walk: 0.95, roll: 0.15, tell: '빙판이라 공이 잘 멈추지 않아요' }, tip: '꽁꽁 언 빙판! 공이 쌩쌩 미끄러져' },
   /* 15 */ { need: 7, floats: 3, empty: 3, balls: 160, def: 1.6, laser: true, add: ['homi', 'gun'], pests: { gap: 12, bur: 2 }, climate: { chill: 0.006, tell: '뜨거워서 체력이 줄어요 (30%까지만). 유성도 자주 떨어져요' }, tip: '유성이 쏟아져! 빨간 동그라미를 피해' },
   /* 16 */ { need: 5, floats: 0, empty: 1, balls: 170, def: 1.65, junk: 2, add: ['homi', 'fan', 'gun', 'bow'], pests: { gap: 26, bur: 2, jelly: 1 }, climate: { heal: 0.008, tell: '따뜻한 온천 김에 체력이 쑥쑥 차요' }, tip: '따뜻한 온천에서 쉬어 가자' },
   /* 17 */ { need: 7, floats: 2, empty: 2, balls: 180, def: 1.74, laser: true, add: ['homi', 'fan', 'bow'], pests: { gap: 20, bur: 3, jelly: 1, storm: 2 }, climate: { rain: true, gust: 2, tell: '태풍이 와요! 풍향계를 잘 봐요' }, tip: '태풍이 온다! 바람을 조심해' },
-  /* 18 */ { need: 7, floats: 2, empty: 2, balls: 185, def: 1.83, laser: true, add: ['homi', 'gun', 'bow'], pests: { gap: 18, bur: 2, jelly: 2, storm: 2 }, climate: { mana: 1.5, chill: 0.002, tell: '오로라 덕분에 마나가 빨리 차지만, 추워서 체력이 조금씩 줄어요' }, tip: '오로라 아래 꽁꽁 추운 밤' },
+  /* 18 */ { need: 7, floats: 2, empty: 2, balls: 185, def: 1.83, laser: true, heater: true, add: ['homi', 'gun', 'bow'], pests: { gap: 18, bur: 2, jelly: 2, storm: 2 }, climate: { mana: 1.5, chill: 0.002, tell: '오로라 덕분에 마나가 빨리 차지만, 추워서 체력이 조금씩 줄어요' }, tip: '오로라 아래 꽁꽁 추운 밤' },
   /* 19 */ { need: 6, floats: 2, empty: 2, balls: 190, def: 1.92, laser: true, add: ['homi', 'fan', 'bow'], pests: { gap: 11, bur: 3, jelly: 1 }, climate: { walk: 0.95, roll: 0.2, tell: '달에서는 공이 잘 멈추지 않아요. 유성을 조심해요' }, tip: '달나라! 유성이 쏟아져' },
   /* 20 */ { need: 7, floats: 3, empty: 3, balls: 195, def: 2.0, laser: true, add: ['homi', 'fan', 'gun'], pests: { gap: 14, bur: 3, jelly: 2, cactus: 2, storm: 2 }, climate: { seasons: [{ id: 'spring', gust: 1, tell: '봄! 꽃바람이 불어요' }, { id: 'summer', chill: 0.003, tell: '여름! 더워서 체력이 조금씩 줄어요' }, { id: 'autumn', gust: 1, tell: '가을! 낙엽 바람이 불어요' }, { id: 'winter', roll: 0.15, tell: '겨울! 바닥이 얼어 공이 미끄러져요' }] }, tip: '네 계절이 번갈아 오는 마지막 고비!' },
 ];

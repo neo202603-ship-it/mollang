@@ -4,7 +4,7 @@ import { setupFullscreen } from './fullscreen.js';
 import { selectCharacter, closeSelect, firstCharacter, loadCharacter, remember, CHARACTERS } from './select.js';
 import { BASE, BEST, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS, MAGIC_MAX, magicTier, HAT } from './closet.js';
 import { COINS } from './bags.js';
-import { clearXp, HAND_XP, levelStats } from './hero-level.js';
+import { clearXp, HAND_XP, levelStats, recLevel, shortfall } from './hero-level.js';
 import { createGoods, GOODS, GOODS_BY_ID, GOODS_LEVEL, GUARD_DEF } from './goods.js';
 import goodsBytes from './goods.glb';
 import jellyBytes from './jellyfish.glb';
@@ -865,7 +865,7 @@ async function start() {
   let pestKx = 0, pestKz = 0, pestEyes = 0;
   const pests = createPests({
     sfx, floorR: FLOOR_R, env: () => env, get pos() { return pos; }, hopY: () => hopY,
-    say: (l) => say(l), tell: (l) => tell(l), hurt: (n) => hurt(n), damage: (o, d) => damage(o, d),
+    say: (l) => say(l), tell: (l) => tell(l), hurt: (n) => hurt(n * lack().pain), damage: (o, d) => damage(o, d),
     free: () => phase === 'play' && !down && env.open < 1,
     hittable: () => !down && (['play', 'breakCube', 'jumpBreak', 'openCapsule'].includes(phase) || phase === 'useItem' && sitT === null),
     calm: () => ['doorScene', 'enter', 'timeUp'].includes(phase) || filled.length >= stage.need,
@@ -1328,7 +1328,7 @@ async function start() {
     lifeWhy = why; dropHeld(); goal = null; sitT = null; if (why !== 'fall') standUp(); kbX = kbZ = 0; awlSpree = 0; scare = null; ex.press = 0;
     if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
     forgetVitals(); phase = 'timeUp'; pt = 0; ticking = false; exMark.visible = qMark.visible = false; chara.setState('idle');
-    setLives(lives - 1);
+    setLives(lives - 1); tries.lost++; localStorage.setItem(TRIES_KEY, JSON.stringify(tries));
     if (!lives) localStorage.setItem(SAVE_KEY, '0');
     livesEl.classList.remove('lose'); void livesEl.offsetWidth; livesEl.classList.add('lose');
     sfx.timeUp(); chara.poke(1); if (why === 'fall') say('더는 못 버티겠어…'); else { tell('시간이 다 됐어요'); say('앗, 벌써…?'); }
@@ -2055,6 +2055,10 @@ async function start() {
   // 1단계를 새로 시작할 때와 라이프를 잃고 다시 할 때만 처음 값(체력 50%, 방어력 가득, 마나 0). 저장된 단계가 지금 단계와 다르면 처음 값
   const VITALS_KEY = 'mollang-vitals';
   function saveVitals() { localStorage.setItem(VITALS_KEY, JSON.stringify({ level, energy, guard, mana, cool, down, atk: [boost.atk, boostHold.atk], def: [boost.def, boostHold.def] })); }
+  // 이 단계에서 잃은 라이프 수: 잃을 때마다 레벨이 모자라 생긴 어려움이 줄어듦. 다른 단계로 가면 0부터
+  const TRIES_KEY = 'mollang-tries';
+  let tries = { level: -1, lost: 0 };
+  try { const v = JSON.parse(localStorage.getItem(TRIES_KEY)); if (v && Number.isInteger(v.level) && v.lost >= 0) tries = { level: v.level, lost: Math.min(v.lost, LIVES) }; } catch (e) { /* 저장이 없거나 깨짐 */ }
   function forgetVitals() { localStorage.removeItem(VITALS_KEY); }
   function loadVitals() {
     let v = null; try { v = JSON.parse(localStorage.getItem(VITALS_KEY)); } catch { /* 망가진 저장은 버림 */ }
@@ -2066,6 +2070,7 @@ async function start() {
   }
   // carry: 앞 단계를 깨고 문으로 들어옴 → 지금 상태 그대로
   function startLevel(carry = false) {
+    if (tries.level !== level) { tries = { level, lost: 0 }; localStorage.setItem(TRIES_KEY, JSON.stringify(tries)); }
     if (carry && surge) fillSurge(1); // 차오르던 게이지는 끝까지 채우고 넘어감
     endSurge();
     stage = stageFor(level);
@@ -2103,7 +2108,8 @@ async function start() {
     pests.spawn(level, stage.pests); startClimate(); pestKx = pestKz = pestEyes = 0;
     updateHoles();
     levelEl.textContent = `${level + 1}단계 · ${th.name} · 기운 ${stage.need}개`; renderItems();
-    showBanner(`${level + 1}단계 · ${th.name}\n${LIMIT_MIN}분 안에 ${stage.intro}\n${shopOpens ? '가게에 마법 카드와 특수 아이템이 들어왔어!' : env.capsules.some((c) => MAGIC.includes(c.kind)) ? '반짝이는 캡슐에 마법서 조각이 들어 있어!' : stage.tip}`);
+    const { short } = lack(), rec = `권장 레벨 ${recLevel(level + 1)}` + (tries.lost ? ' · 조금 쉬워졌어' : short ? ` · 지금 레벨 ${closet.hero.now().level}` : '');
+    showBanner(`${level + 1}단계 · ${th.name}\n${rec}\n${LIMIT_MIN}분 안에 ${stage.intro}\n${shopOpens ? '가게에 마법 카드와 특수 아이템이 들어왔어!' : env.capsules.some((c) => MAGIC.includes(c.kind)) ? '반짝이는 캡슐에 마법서 조각이 들어 있어!' : stage.tip}`);
   }
   let ex = chara.extra;
   const ease = (x) => x * x * (3 - 2 * x);
@@ -2942,7 +2948,9 @@ async function start() {
   }
   // 맞힘: 공격력만큼 깎고, 0이 되면 true
   // 실제로 깎이는 양 = 도구 공격력 × (몰랑이 공격력 / 10) ÷ 단계 방어력. 방어력은 단계표(stages.js)의 def, 0.84배에서 20단계 2배까지
-  const defense = () => stage.def;
+  // 캐릭터 레벨이 권장 레벨보다 낮으면 그만큼 더 단단함 (hero-level.js shortfall)
+  const lack = () => shortfall(level + 1, closet.hero.now().level, tries.lost);
+  const defense = () => stage.def * lack().tough;
   const power = () => heroStats().atk / BASE.atk / defense();
   // 공 무게: 방어력과 함께 무거워져 덜 밀리고, 공격력이 높으면 다시 수월해짐. 0.45 아래로는 안 내려가서 언제나 밀림
   const heft = () => THREE.MathUtils.clamp(power(), 0.45, 1.15);
@@ -6844,6 +6852,7 @@ async function start() {
   window.__dbg.setSpeed = setSpeed;
   window.__dbg.fillAll = () => { filled = order.slice(0, stage.need); spawned = stage.need; env.cubes.forEach((c) => { c.broken = true; c.g.visible = false; }); updateHoles(); openAt = gameTime + 0.3; };
   window.__dbg.time = (v) => { if (v != null) timeLeft = v; return { timeLeft, ticking, lives, level }; };
+  window.__dbg.lives = (n) => setLives(n);
   window.__dbg.xp = (n) => { if (n) gainXp(n); return { ...closet.hero.now(), shown: shownHero, fx: !!lvFx }; }; window.__dbg.phase = () => phase; window.__dbg.say = say; window.__dbg.tell = tell; window.__dbg.items = ITEMS;
   window.__dbg.energy = (id) => { fxPending = ENERGIES.find((e) => e.id === id); }; window.__dbg.order = () => order.map((e) => e.id);
   window.__dbg.held = () => held;

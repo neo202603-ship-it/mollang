@@ -19,6 +19,16 @@ export function levelOf(xp) {
   return { level, have, need: needXp(level) };
 }
 
+// 권장 레벨 (Neo): 단계 숫자와 같고 20에서 멈춤. 모자란 만큼 상자와 공이 단단해지고 방해꾼이 아파짐
+export const recLevel = (stage) => Math.min(stage, HERO_MAX); // stage: 1부터
+// 레벨 1이 10단계에서 라이프를 1개, 20단계에서 2개쯤 잃고 깨도록 맞춘 값. 그 단계에서 라이프를 잃을 때마다 한 칸씩 쉬워지고, 어려움이 다 없어진 뒤에는 보통보다 물러져서(EASE) 결코 못 깨는 일은 없음
+const SHORT_PER_LIFE = 9.5, SHORT_TOUGH = 7, SHORT_PAIN = 0.5, EASE = 0.6;
+/** 레벨이 모자라 더해지는 어려움 → { short, tough: 단단함 배수, pain: 방해꾼 데미지 배수 }. lost: 이 단계에서 잃은 라이프 수 */
+export function shortfall(stage, level, lost) {
+  const short = Math.max(0, recLevel(stage) - level), left = short / SHORT_PER_LIFE - lost, k = Math.max(0, left);
+  return { short, tough: left < 0 ? Math.max(EASE, 1 + left) : 1 + SHORT_TOUGH * k, pain: 1 + SHORT_PAIN * k };
+}
+
 const SAVE_KEY = 'mollang-hero-level'; // { 캐릭터: { xp } }
 function read() {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); return s && typeof s === 'object' ? s : {}; } catch (e) { return {}; }

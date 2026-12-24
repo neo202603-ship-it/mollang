@@ -16,12 +16,14 @@ export const CHARACTERS = [
 ];
 const SAVE_KEY = 'mollang-character-2'; // 주인공이 마시멜로로 바뀌면서 예전 기억은 쓰지 않음
 
-async function load({ bytes }) {
+const uniforms = { width: { value: 2.5 }, resolution: { value: new THREE.Vector2(1280, 720) }, fuzz: { value: 1 } }; // 모든 인형이 함께 씀: 놀다가 캐릭터를 바꿔도 먼저 만든 물건의 외곽선이 그대로 맞음
+
+export async function loadCharacter({ bytes }) {
   const gltf = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '');
-  return createPlushCharacter(gltf.scene, { outlineWidth: 2.5, showStrap: false });
+  return createPlushCharacter(gltf.scene, { uniforms, showStrap: false });
 }
 
-function remember(id) { try { localStorage.setItem(SAVE_KEY, id); } catch (e) { /* 저장이 막힌 브라우저 */ } }
+export function remember(id) { try { localStorage.setItem(SAVE_KEY, id); } catch (e) { /* 저장이 막힌 브라우저 */ } }
 function remembered() { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } }
 
 /** 처음에 골라져 있을 캐릭터: 마지막에 고른 캐릭터, 없으면 주인공 */
@@ -31,7 +33,7 @@ export async function selectCharacter(renderer, canvas, closet) {
   // 주소에 ?char=marshmallow 처럼 적으면 고르는 화면 없이 바로 시작
   const direct = CHARACTERS.find((c) => c.id === new URLSearchParams(location.search).get('char'));
   if (direct) {
-    const chara = await load(direct);
+    const chara = await loadCharacter(direct);
     closet.attach(chara, direct.id); closet.use(direct.id);
     return { ...direct, chara };
   }
@@ -49,7 +51,7 @@ export async function selectCharacter(renderer, canvas, closet) {
   scene.add(sun, new THREE.AmbientLight('#efe6fb', 1.15));
   const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
 
-  const dolls = await Promise.all(CHARACTERS.map(load));
+  const dolls = await Promise.all(CHARACTERS.map(loadCharacter));
   const outfits = dolls.map((chara, i) => closet.attach(chara, CHARACTERS[i].id)); // 저마다 자기 옷장에서 입은 모습으로
   const GAP = 0.86; // 캐릭터 사이 거리
   const stands = dolls.map((chara, i) => {

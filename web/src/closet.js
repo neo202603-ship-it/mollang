@@ -289,6 +289,7 @@ export async function createCloset(kinds, main) {
     const { cam } = kit(), { root, joints: { head } } = chara, scene = new THREE.Scene();
     const eyes = ['eye_L', 'eye_R', 'eye_hi_L', 'eye_hi_R'].map((n) => root.getObjectByName(n)).filter(Boolean), open = eyes.map((e) => e.scale.y);
     const parent = root.parent, shown = root.visible, up = cam.up.clone(), at = (x, y, z) => head.localToWorld(new THREE.Vector3(x, y, z));
+    const worn = chara.gear().filter((o) => o.visible); worn.forEach((o) => { o.visible = false; }); // 헬멧 같은 도구는 빼고 꾸미기만
     eyes.forEach((e) => { e.scale.y = 1; });
     scene.add(root); root.visible = true; root.updateMatrixWorld(true);
     const sun = new THREE.DirectionalLight('#fff3fb', 2.1), sky = new THREE.AmbientLight('#efe6fb', 1.25);
@@ -298,7 +299,7 @@ export async function createCloset(kinds, main) {
     cam.up.copy(at(0, 1, 0)).sub(at(0, 0, 0)).normalize(); cam.position.copy(at(0, 0.36, 2.6)); cam.lookAt(at(0, 0.32, 0));
     const url = snap(scene, cam, renderer, chara);
     cam.layers.set(0); cam.up.copy(up); head.traverse((o) => o.layers.disable(1));
-    eyes.forEach((e, i) => { e.scale.y = open[i]; }); root.visible = shown;
+    eyes.forEach((e, i) => { e.scale.y = open[i]; }); root.visible = shown; worn.forEach((o) => { o.visible = true; });
     if (parent) parent.add(root); else root.removeFromParent();
     root.updateMatrixWorld(true);
     return url;
@@ -404,8 +405,9 @@ export async function createCloset(kinds, main) {
 }
 
 // ───────────────────────── 가방 화면: 위에는 인형, 아래에는 꾸미기 도감, 마법 조각 모음, 가방 가게. 여는 동안 게임은 멈춤
-export function createClosetScreen({ closet, chara, renderer, canvas, name, onClose, onBuy, magicIcon }) {
+export function createClosetScreen({ closet, chara: first, renderer, canvas, name, onClose, onBuy, magicIcon }) {
   const el = document.querySelector('#closet');
+  let chara = first;
   const tabs = el.querySelector('.tabs'), gridEl = el.querySelector('.grid'), info = el.querySelector('.info'), count = el.querySelector('.count'), stats = el.querySelector('.stats'), coins = el.querySelector('.coins b');
   el.querySelector('h2').textContent = `${name} 가방`;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#3b3166');
@@ -689,6 +691,8 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
   }
   return {
     show, hide,
+    /** 놀다가 캐릭터를 바꾸면 이 화면의 인형도 바꿈 */
+    use(next, nextName) { chara = next; el.querySelector('h2').textContent = `${nextName} 가방`; },
     get open() { return open; },
     frame(dt) {
       time += dt;

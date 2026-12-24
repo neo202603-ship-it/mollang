@@ -6986,6 +6986,7 @@ async function start() {
   wipeDlg.querySelector('.no').addEventListener('click', () => wipeDlg.close());
   wipeYes.addEventListener('click', () => {
     wipeYes.disabled = true;
+    localStorage.removeItem(TRIES_KEY);
     closet.wipe(); level = 0; localStorage.setItem(SAVE_KEY, '0'); forgetVitals(); setLives(LIVES);
     localStorage.setItem('mollang-panel', '0'); // 새 게임을 설정 창이 가리지 않게
     location.reload();

@@ -5,16 +5,17 @@ export const HAND_XP = 2;
 export const clearXp = (stage) => 30 + 5 * Math.min(stage, 20); // stage: 1부터
 /** 레벨 n에서 다음 레벨까지 필요한 경험치 */
 export const needXp = (n) => 40 + 15 * (n - 1);
-// 레벨로 오르는 능력치 (작게): 체력은 레벨마다 1, 방어력은 5, 15, 25…에서 1, 공격력은 10, 20, 30…에서 1. GROW_MAX 레벨부터는 능력치는 그대로
-export const GROW_MAX = 50;
+export const HERO_MAX = 20; // 캐릭터 만렙 (Neo). 마법의 만렙이기도 함 (closet.js 의 MAGIC_GROW)
+// 레벨로 오르는 능력치 (작게): 체력은 레벨마다 1, 방어력은 5, 15레벨에서 1, 공격력은 10, 20레벨에서 1
 export function levelStats(level) {
-  const n = Math.min(level, GROW_MAX);
+  const n = Math.min(level, HERO_MAX);
   return { hp: n - 1, atk: Math.floor(n / 10), def: Math.floor((n + 5) / 10) };
 }
-/** 모은 경험치 → { level, have, need } (have: 이번 레벨에서 모은 만큼) */
+/** 모은 경험치 → { level, have, need } (have: 이번 레벨에서 모은 만큼, max: 만렙이라 더 오르지 않음). 만렙 뒤에도 경험치는 저장에 쌓임 */
 export function levelOf(xp) {
   let level = 1, have = xp;
-  while (have >= needXp(level)) have -= needXp(level++);
+  while (level < HERO_MAX && have >= needXp(level)) have -= needXp(level++);
+  if (level >= HERO_MAX) return { level, have: 1, need: 1, max: true };
   return { level, have, need: needXp(level) };
 }
 

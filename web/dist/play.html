@@ -150,6 +150,7 @@
     max-height: calc(100vh - var(--low) - var(--under) - 139px); max-height: calc(100dvh - var(--low) - var(--under) - 139px); }
   #spells .item { pointer-events: auto; }
   #spells .lv { width: var(--tool); box-sizing: border-box; padding: 3px 0; border-radius: 9px; background: #2a2347d9; border: 2px solid #ffd84d; color: #ffe9a3; font-size: 11.5px; font-weight: 900; line-height: 1; text-align: center; }
+  #spells .lv { font-size: 9px; letter-spacing: -.5px; white-space: nowrap; } #spells .lv u { text-decoration: none; color: #6d5f94; } #spells .lv i { letter-spacing: 0; }
   #spells .lv i { display: block; margin-top: 3px; color: #e2b8ff; font-size: 9.5px; font-style: normal; white-space: nowrap; }
   #spells .lv.up { animation: lvup 1.4s cubic-bezier(.3,1.8,.5,1); }
   @keyframes lvup { 0%, 100% { transform: none; } 25%, 60% { transform: scale(1.35); background: #ffd84d; color: #2a2347; } }
@@ -394,10 +395,10 @@
     <span style="color:#7f84ff">●</span> 바람 (체력, 방어력): 빈 공이 휘몰아쳐 날아가요<br />
     <span style="color:#c07aff">●</span> 달빛 (공격력, 방어력): 빈 공이 두둥실 떠올라요<br />
     왼쪽 동그란 마법 버튼: 한 번 누르면 주인공 둘레에 바로 마법이 걸려요. 꾹 누르면 닿는 범위가 보여요. 마나가 가득 차야 쓸 수 있고(차는 동안은 흐리고, 쓸 수 있게 되면 반짝이며 켜져요), 쓰면 다시 처음부터 차요. 마나는 마법서 조각을 하나라도 얻은 뒤부터 시간이 지나면 차고(1분에 가득), 마나 음료를 마시면 바로 가득 차요. 한 번 쓴 마법은 90초 동안 쉬어요<br />
-    마법서 조각은 4, 7, 10단계부터 하나씩 나오고, 마법 레벨은 두 단계마다 하나씩 올라요(19단계에서 만렙). 마법은 주인공 둘레에 걸리고, 레벨과 체력이 높을수록 넓게(만렙에 체력 100%면 공간 전체), 레벨과 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요. 꼬마 마법사 모자를 쓰면 마법 위력이 1.5배, 범위와 마나 차는 속도가 1.3배가 돼요<br />
+    마법서 조각은 4, 7, 10단계부터 하나씩 나오고, 마법은 캐릭터 레벨을 따라 세져요. 레벨 5, 10, 15, 20이 되면 마법마다 새 효과가 하나씩 생기고, 버튼 위의 별이 늘어요. 마법은 주인공 둘레에 걸리고, 레벨과 체력이 높을수록 넓게(만렙에 체력 100%면 공간 전체), 레벨과 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요. 꼬마 마법사 모자를 쓰면 마법 위력이 1.5배, 범위와 마나 차는 속도가 1.3배가 돼요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
-    캐릭터 레벨: 공을 터트리고 상자를 깨고 단계를 깨면 경험치가 쌓여요. 직접 하는 동안에는 두 배예요. 레벨이 오르면 체력이 1씩, 다섯 레벨마다 방어력이나 공격력이 1씩 올라요. 라이프를 잃거나 1단계부터 다시 해도 레벨은 그대로예요<br />
+    캐릭터 레벨: 공을 터트리고 상자를 깨고 단계를 깨면 경험치가 쌓여요. 직접 하는 동안에는 두 배예요. 레벨이 오르면 체력이 1씩, 다섯 레벨마다 방어력이나 공격력이 1씩 올라요. 만렙은 20이에요. 라이프를 잃거나 1단계부터 다시 해도 레벨은 그대로예요<br />
     기운 상자를 직접 깨면 선물 별이 늘고, 공간을 깰 때 더 귀한 꾸미기가 나와요<br />
     오른쪽 아래 <b>동그란 버튼</b>: 누른 채 끌면 둘러보기
   </div>
@@ -451,6 +452,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261224m"></script>
+<script src="play.js?v=20261224n"></script>
 </body>
 </html>

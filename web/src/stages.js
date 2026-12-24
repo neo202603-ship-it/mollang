@@ -2,11 +2,10 @@
 // 공간의 모양과 색은 worlds.js 의 THEMES (같은 순서). 21단계부터는 11~20단계를 가장 단단하게, 색을 바꿔 되풀이
 //  need: 모을 기운(진짜 상자), floats: 그중 공중 상자, empty: 바닥 꽝 상자, water: 물벼락이 든 공중 꽝 상자, balls: 공
 //  def: 단단함 (상자와 공의 체력, 공 무게에 곱함), junk: 쓸모없는 물건, laser: 반짝 공(레이저 총), storm/wind: 번개/바람 기운이 꼭 나옴
-//  magicLv: 마법 레벨 (만렙은 closet.js 의 MAGIC_MAX), coins: 문이 열리면 받는 금화
+//  coins: 문이 열리면 받는 금화
 //  pests: gap 유성 사이 시간(초, 0이면 없음), bur 밤송이, jelly 덤비는 해파리, cactus 심는 선인장, storm 먹구름, power 데미지 배수
 //  climate: walk 걷기 배수, roll 공이 멈추는 정도(보통 0.5, 작을수록 미끄러움), gust 바람의 세기 (GUST), mana 마나가 차는 배수,
 //           rain 비 (RAIN), heal/chill 1초에 오르내리는 체력(chill은 CHILL_STOP 에서 멈춤), tell 처음 알리는 말, seasons 는 SEASON_T 초마다 돌아가며 하나씩
-import { MAGIC_MAX } from './closet.js';
 
 // 바람: every 초마다 len 초 동안. 불기 warn 초 전에 풍향계가 돌아 방향을 알려 줌. levels 는 부는 차례대로의 세기(1 살랑, 2 보통, 3 센), 끝까지 가면 뒤의 네 번을 되풀이
 // 바람에 밀린 공은 바닥 끝에서 멈추고, 센 바람에만 spill(세기) 개까지 떨어짐 (Neo: 초반에 공이 다 쏟아지면 깨는 맛이 없음)
@@ -54,7 +53,6 @@ export function stageFor(level) {
     tools: ['hammer', ...(lv >= 2 ? ['awl'] : []), ...(lv === 2 || lv >= 4 ? ['springs'] : []), ...row.add],
     magic: [lv >= 4 && 'lift', lv >= 7 && 'squash', lv >= 10 && 'gust'].filter(Boolean),
     wind: lv >= 3, storm: lv >= 4,
-    magicLv: Math.min(MAGIC_MAX, Math.ceil(lv / 2)),
     coins: 10 + 2 * top,
     pests: { gap: 0, bur: 0, jelly: 0, cactus: 0, storm: 0, tame: false, ...row.pests, power: 0.8 + 0.5 * (top - 1) / (LAST_STAGE - 1) },
     intro: `기운 ${row.need}개를 모아 문을 열자`,

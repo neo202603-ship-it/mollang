@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import closetBytes from './closet.glb';
 import { createBags } from './bags.js';
-import { createHeroLevel } from './hero-level.js';
+import { createHeroLevel, HERO_MAX } from './hero-level.js';
 import { GOODS_BY_ID, GOODS_LEVEL, GOODS_MAX } from './goods.js';
 
 // 몰랑이 꾸미기: 수집 목록과 저장, 인형에 입히기, 옷장(도감) 화면
@@ -64,11 +64,22 @@ const POWER = {
 for (const it of LIST) { it.hp = POWER[it.slot].hp[it.rare]; it.atk = POWER[it.slot].atk[it.rare]; it.def = POWER[it.slot].def[it.rare]; }
 // 마법서 조각: 조각마다 마법이 다름. 가챠에서 한 번 얻으면 가방에 계속 남음
 export const MAGIC_LIST = [
-  { id: 'lift', name: '둥실 쿵', line: '물건을 들어 올렸다가 떨어뜨려요. 깨지기도 하고 튀어 오르기도 해요.' },
-  { id: 'squash', name: '쪼글 펑', line: '물건을 쪼글쪼글 쪼그라트렸다가 펑 터뜨려요.' },
-  { id: 'gust', name: '휘휘 쏴아', line: '머리 위에 모은 바람을 바닥에 쏟아 퍼뜨려요. 가벼운 것은 날아가고 무거운 것은 충격을 받아요.' },
+  { id: 'lift', name: '둥실 쿵', line: '물건을 들어 올렸다가 떨어뜨려요. 깨지기도 하고 튀어 오르기도 해요.',
+    grow: [['별똥 쿵', '별 꼬리를 달고 떨어지고, 쿵 파동이 둘레의 공을 밀어내요'], ['두 번 쿵', '안 깨진 상자와 가챠 공이 튀어 올라 한 번 더 쿵 떨어져요'], ['땅울림', '빛기둥이 솟고, 범위 바로 바깥의 상자에도 금이 가요'], ['무지개 쿵', '가장 넓고 세요. 온통 무지개빛이에요']] },
+  { id: 'squash', name: '쪼글 펑', line: '물건을 쪼글쪼글 쪼그라트렸다가 펑 터뜨려요.',
+    grow: [['별 폭죽', '터질 때 별이 사방으로 튀고 둘레의 공을 세게 밀어내요'], ['연쇄 펑', '범위 바깥의 가까운 빈 공까지 줄줄이 터져요'], ['소용돌이 펑', '쪼그라드는 동안 둘레의 공을 빨아들였다가 터져요'], ['무지개 펑', '가장 넓고 세요. 온통 무지개빛이에요']] },
+  { id: 'gust', name: '휘휘 쏴아', line: '머리 위에 모은 바람을 바닥에 쏟아 퍼뜨려요. 가벼운 것은 날아가고 무거운 것은 충격을 받아요.',
+    grow: [['겹바람', '바람이 두 겹으로 퍼지고 공이 더 멀리 날아가요'], ['회오리 셋', '작은 회오리 세 개가 돌아다니며 한 번 더 때려요'], ['번개 회오리', '회오리가 무거운 것에 닿으면 번개가 쳐요'], ['무지개 태풍', '회오리가 다섯 개로 늘고 온통 무지개빛이에요']] },
 ];
-export const MAGIC_MAX = 10; // 마법 만렙 (Neo: 우선 10). 두 단계마다 한 레벨씩 올라 19단계에 만렙 (stages.js)
+// 마법은 캐릭터 레벨을 따라 자람 (Neo). 세기와 범위는 레벨마다, 새 효과는 MAGIC_STEPS 레벨마다 하나씩 (위의 grow, 동작은 play.js 에서 F.tier)
+export const MAGIC_MAX = HERO_MAX, MAGIC_STEPS = [5, 10, 15, 20];
+/** 레벨 → 새 효과를 몇 개 얻었는지 (0~4) */
+export const magicTier = (lv) => MAGIC_STEPS.filter((n) => lv >= n).length;
+/** 가방에 보여 줄 글: 지금 효과와 다음에 얻을 효과 */
+export function magicAbout(it, lv) {
+  const t = magicTier(lv), now = it.grow[t - 1], next = it.grow[t];
+  return `${it.line}${now ? ` 지금은 "${now[0]}": ${now[1]}.` : ''}${next ? ` 레벨 ${MAGIC_STEPS[t]}이 되면 "${next[0]}".` : ''}`;
+}
 export const BASE = { hp: 100, atk: 10, def: 10 }; // 아무것도 안 입었을 때
 // 입고 있으면 생기는 특별한 힘 (가방 설명에 나옴)
 export const HAT = { pow: 1.5, reach: 1.3, mana: 1.3 }; // 마법사 모자를 쓰면: 마법이 물체에 주는 데미지, 닿는 지름, 마나가 차는 속도 (Neo)
@@ -428,7 +439,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     if (tab === 'bag') { tellBag(id); return; }
     if (tab === 'all') { tellAll(id); return; }
     info.replaceChildren();
-    if (!id) { info.textContent = tab === 'magic' ? `${closet.magicLv ? `지금 마법 레벨 ${closet.magicLv}${closet.magicLv >= MAGIC_MAX ? ' (만렙)' : ''}. ` : ''}가챠에서 나온 마법서 조각이 모여요. 조각마다 마법이 달라요. 마법 레벨은 두 단계마다 하나씩 올라요(${MAGIC_MAX * 2 - 1}단계에서 만렙). 레벨과 체력이 높을수록 넓게, 레벨과 공격력이 높을수록 세게 걸리고, 쓰면 남은 체력이 절반으로 줄어요.` : '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
+    if (!id) { info.textContent = tab === 'magic' ? `가챠에서 나온 마법서 조각이 모여요. 조각마다 마법이 달라요. 마법은 캐릭터 레벨이 오를수록 세지고, 레벨 ${MAGIC_STEPS.join(', ')}에 새 효과가 생겨요.` : '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
     const it = COSMETICS[id], b = document.createElement('b');
     b.textContent = locked ? '???' : it.name;
     info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''} · 체력 +${it.hp}, 공격력 +${it.atk}, 방어력 +${it.def}${PERK[it.id] && !locked ? `. ${PERK[it.id]}` : ''}`);
@@ -512,7 +523,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       return;
     }
     const spell = MAGIC_LIST.find((m) => m.id === id);
-    if (spell) { b.textContent = spell.name; info.append(` 마법${closet.magicLv ? ` 레벨 ${closet.magicLv}` : ''} · ${spell.line}`); return; }
+    if (spell) { b.textContent = spell.name; info.append(` 마법 · ${magicAbout(spell, closet.hero.now().level)}`); return; }
     const it = COSMETICS[id], held = save.held.includes(id), on = closet.wearing(id);
     b.textContent = it.name;
     info.append(` ${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · 체력 +${it.hp}, 공격력 +${it.atk}, 방어력 +${it.def}${PERK[id] ? `. ${PERK[id]}` : ''}${held ? ' · 자리가 없어 가게에 있어요' : ''}`);
@@ -583,7 +594,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
       b.append(Object.assign(document.createElement('img'), { src: magicIcon(it.id) || '', alt: '', draggable: false }), n, p);
       b.addEventListener('click', () => {
         const t = document.createElement('b'); t.textContent = have ? it.name : '???';
-        info.replaceChildren(t, have ? ` ${it.line}` : ' 아직 못 찾은 조각이에요. 반짝이는 가챠 캡슐을 열어 보세요.'); chara.poke(0.4);
+        info.replaceChildren(t, have ? ` ${magicAbout(it, closet.hero.now().level)}` : ' 아직 못 찾은 조각이에요. 반짝이는 가챠 캡슐을 열어 보세요.'); chara.poke(0.4);
       });
       return b;
     }));
@@ -594,7 +605,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     coins.textContent = bags.coins.toLocaleString('ko-KR');
     el.classList.toggle('shop', tab === 'bag'); el.classList.toggle('whole', tab === 'all');
     const st = closet.stats(), lv = closet.hero.now();
-    stats.querySelector('.lvl b').textContent = lv.level; stats.querySelector('.lvl small').textContent = `경험치 ${lv.have} / ${lv.need}`;
+    stats.querySelector('.lvl b').textContent = lv.level; stats.querySelector('.lvl small').textContent = lv.max ? '만렙' : `경험치 ${lv.have} / ${lv.need}`;
     stats.querySelector('.lvl u').style.width = `${lv.have / lv.need * 100}%`;
     for (const k of ['hp', 'atk', 'def']) {
       stats.querySelector(`.${k} b`).textContent = st[k];

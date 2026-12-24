@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { setupFullscreen } from './fullscreen.js';
-import { selectCharacter, closeSelect, firstCharacter, CHARACTERS } from './select.js';
+import { selectCharacter, closeSelect, firstCharacter, loadCharacter, remember, CHARACTERS } from './select.js';
 import { BASE, BEST, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS, MAGIC_MAX, HAT } from './closet.js';
 import { COINS } from './bags.js';
 import { clearXp, HAND_XP, levelStats } from './hero-level.js';
@@ -44,7 +44,7 @@ async function start() {
   setBgm(localStorage.getItem('mollang-bgm') !== '0');
   const fullHelp = setupFullscreen();
   const closet = await createCloset(CHARACTERS.map((c) => c.id), firstCharacter());
-  const { chara, name: charaName } = await selectCharacter(renderer, canvas, closet);
+  let { chara, name: charaName, id: charaId } = await selectCharacter(renderer, canvas, closet);
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2('#1f1a35', 0.085);
@@ -2054,7 +2054,7 @@ async function start() {
     levelEl.textContent = `${level + 1}단계 · ${th.name} · 기운 ${stage.need}개`; renderItems();
     showBanner(`${level + 1}단계 · ${th.name}\n${LIMIT_MIN}분 안에 ${stage.intro}\n${shopOpens ? '가게에 마법 카드와 특수 아이템이 들어왔어!' : env.capsules.some((c) => MAGIC.includes(c.kind)) ? '반짝이는 캡슐에 마법서 조각이 들어 있어!' : stage.tip}`);
   }
-  const ex = chara.extra;
+  let ex = chara.extra;
   const ease = (x) => x * x * (3 - 2 * x);
   const easeOutBack = (x) => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2);
 
@@ -3084,7 +3084,7 @@ async function start() {
   // 레벨 옆의 주인공 얼굴: 꾸미기를 바꾸면 얼굴 그림도 새로 찍음
   const faceEl = lvEl.querySelector('.face'); let faceWear = null;
   function drawFace() {
-    const wear = JSON.stringify(closet.save.wear); if (wear === faceWear) return;
+    const wear = charaId + JSON.stringify(closet.save.wear); if (wear === faceWear) return;
     faceWear = wear; faceEl.src = closet.face(renderer, chara);
   }
   closet.onChange(drawFace); drawFace();
@@ -3478,14 +3478,15 @@ async function start() {
     });
   }
   const itemsEl = document.querySelector('#items'), spellsEl = document.querySelector('#spells');
-  const handR = chara.root.getObjectByName('hand_R');
-  const holderR = new THREE.Group();
-  if (handR && handR.parent) { handR.parent.add(holderR); holderR.position.copy(handR.position); holderR.position.y -= 0.02; }
+  // 도구를 쥐는 자리를 지금 인형의 손에 붙임
+  function gripHand(holder, name) {
+    const hand = chara.root.getObjectByName(name);
+    if (hand && hand.parent) { hand.parent.add(holder); holder.position.copy(hand.position); holder.position.y -= 0.02; }
+  }
+  const holderR = new THREE.Group(); gripHand(holderR, 'hand_R');
   holderR.rotation.x = Math.PI / 2; // 도구 위쪽이 앞을 향하게
   // 왼손: 지금 쓰지 않는 두 번째 도구를 계속 쥐고 다님
-  const handL = chara.root.getObjectByName('hand_L');
-  const holderL = new THREE.Group();
-  if (handL && handL.parent) { handL.parent.add(holderL); holderL.position.copy(handL.position); holderL.position.y -= 0.02; }
+  const holderL = new THREE.Group(); gripHand(holderL, 'hand_L');
   holderL.rotation.x = Math.PI / 2;
   chara.gear = () => [holderR, holderL, umbUp, springModel, ...Object.values(worn)].filter(Boolean); // 옷장에서는 도구를 내려놓은 모습으로
   let restR = null, restL = null; // { k, m }: 쥐고만 있는 도구 (오른손은 든 도구가 없을 때만)
@@ -6697,7 +6698,62 @@ async function start() {
   window.__dbg.press = (on, part) => (on ? startPress(part) : endPress());
 
   document.querySelector('#chara-name').textContent = charaName;
-  document.querySelector('#rechoose').addEventListener('click', () => location.reload());
+  let gameTime = 0;
+  // ── 놀다가 캐릭터 바꾸기 (Neo): 왼쪽 위 얼굴이나 설정의 "캐릭터 바꾸기"를 누르면 고르는 창이 뜸. 창이 열린 동안 게임은 멈춤.
+  // 공간, 깬 상자, 남은 시간, 라이프, 체력 비율, 주운 도구는 그대로 두고 인형만 갈아 끼움. 레벨, 꾸미기, 금화, 가방, 마법 조각은 저마다 자기 것
+  const pickDlg = document.querySelector('#charpick'), pickGrid = pickDlg.querySelector('.grid'), faceBtn = document.querySelector('#facebtn');
+  const rigs = { [charaId]: Promise.resolve(chara) }; // 한 번 불러온 인형은 남겨 둠
+  let nextRig = null; // 고른 인형 { c, chara }. 다른 연출 중이면 끝나기를 기다렸다가 바꿈
+  const SWAP_PHASES = ['play', 'descend', 'release', 'fall', 'land', 'getup', 'look'];
+  const canSwap = () => SWAP_PHASES.includes(phase) && !closetScreen.open && !surge && !heroOut && !goal?.held;
+  const rigOf = (c) => (rigs[c.id] ||= loadCharacter(c).then((doll) => { closet.attach(doll, c.id); doll.update(gameTime); return doll; }));
+  const faceLabel = () => faceBtn.setAttribute('aria-label', `캐릭터 바꾸기. 지금은 ${charaName}`);
+  function openPick() {
+    endPress(); keys.clear(); if (pickDlg.open) return;
+    const now = nextRig?.c.id || charaId;
+    pickGrid.replaceChildren(...CHARACTERS.map((c) => {
+      const b = document.createElement('button'), img = Object.assign(document.createElement('img'), { alt: '', draggable: false }), nm = document.createElement('b'), lv = document.createElement('small');
+      nm.textContent = c.name; lv.textContent = `레벨 ${closet.hero.now(c.id).level}`; b.dataset.char = c.id; b.setAttribute('aria-pressed', String(c.id === now)); b.disabled = true;
+      b.append(img, nm, lv);
+      rigOf(c).then((doll) => {
+        img.src = closet.face(renderer, doll); b.disabled = false;
+        b.addEventListener('click', () => { pickDlg.close(); choose(c, doll); });
+      }, () => { delete rigs[c.id]; lv.textContent = '못 불러왔어요'; });
+      return b;
+    }));
+    pickDlg.showModal();
+  }
+  function choose(c, doll) {
+    sfx.unlock(); nextRig = c.id === charaId ? null : { c, chara: doll };
+    if (nextRig && !canSwap()) tell(`곧 ${c.name} 차례예요`);
+  }
+  function swapChara() {
+    const { c, chara: next } = nextRig, old = chara, was = ex; nextRig = null;
+    // 자리와 자세를 그대로 이어받음
+    const twin = (o) => { const k = Object.keys(old.joints).find((j) => old.joints[j] === o); return o === old.root ? next.root : k ? next.joints[k] : next.root.getObjectByName(o.name); };
+    const gear = old.gear().filter((o) => o !== holderR && o !== holderL && o.parent).map((o) => [o, twin(o.parent)]);
+    const parent = old.root.parent; old.root.removeFromParent(); parent.add(next.root);
+    next.root.position.copy(old.root.position); next.root.quaternion.copy(old.root.quaternion); next.root.scale.copy(old.root.scale); next.root.visible = old.root.visible;
+    next.shadow.position.copy(old.shadow.position); next.shadow.quaternion.copy(old.shadow.quaternion); next.shadow.scale.copy(old.shadow.scale);
+    Object.assign(next.extra, was); next.state.stepped = old.state.stepped; next.gear = old.gear; old.gear = () => [];
+    chara = window.__chara = window.__dbg.chara = next; ex = window.__dbg.ex = next.extra; charaId = c.id; charaName = c.name;
+    next.settle(old.state.name); next.update(gameTime);
+    gripHand(holderR, 'hand_R'); gripHand(holderL, 'hand_L'); for (const [o, to] of gear) (to || next.root).add(o);
+    // 저마다 따로 가진 것: 날아가던 금화는 이미 앞 캐릭터 지갑에 들어 있으니 모습만 치움
+    for (const m of coinsOut) env.group.remove(m.m); coinsOut.length = coinPops.length = 0; tally = 0; gainUntil = 0;
+    giftCard.hidden = true; endLevelUp(); goods.clear(); wish = null; aimK = null; goal = null;
+    remember(c.id); closetScreen.use(next, c.name); closet.use(c.id); closet.bags.reach(level + 1);
+    const others = inv.filter((k) => !MAGIC.includes(k)); inv = [...MAGIC.filter((k) => closet.knows(k)), ...others]; if (MAGIC.includes(equipped)) equipped = null;
+    if (!hasSpell()) mana = 0; showMana(true); renderItems(); drawPurse();
+    shownHero = closet.hero.now().level; drawXp(); drawFace(); faceLabel(); document.querySelector('#chara-name').textContent = charaName;
+    impactRing(pos.x, pos.z, '#ffd83d', 1.2); sfx.magic(0.8); chara.poke(1.2);
+    for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; sparkle(new THREE.Vector3(pos.x + Math.cos(a) * 0.35, pos.y + 0.2 + Math.random() * 1.1, pos.z + Math.sin(a) * 0.35), i % 2 ? '#ffd83d' : '#ffffff', Math.cos(a) * 0.9, 0.8, Math.sin(a) * 0.9, 0.2); }
+    say(`짠! ${charaName} 등장!`); lastInput = clock;
+  }
+  faceBtn.addEventListener('click', () => { faceBtn.blur(); openPick(); }); faceLabel();
+  document.querySelector('#rechoose').addEventListener('click', (e) => { e.currentTarget.blur(); openPick(); });
+  pickDlg.addEventListener('click', (e) => { if (e.target === pickDlg) pickDlg.close(); }); // 창 바깥을 누르면 닫힘
+  pickDlg.querySelector('.no').addEventListener('click', () => pickDlg.close());
   // 모두 지우고 새로 시작: 한 번 더 물어보고, 이 캐릭터가 모은 것과 단계, 라이프를 비운 뒤 캐릭터 고르기부터 다시. 창이 열린 동안 게임은 멈춤
   const wipeDlg = document.querySelector('#wipe'), wipeYes = wipeDlg.querySelector('.yes');
   document.querySelector('#fresh').addEventListener('click', (e) => {
@@ -6707,8 +6763,8 @@ async function start() {
     wipeDlg.querySelector('.what').textContent = `레벨 ${closet.hero.now().level}, 꾸미기 ${save.owned.length + save.held.length}개, 금화 ${bags.coins.toLocaleString('ko-KR')}개, 가방 ${bags.count}개, 마법 조각 ${save.magic.length}개, 카드와 아이템 ${GOODS.reduce((n, it) => n + bags.stock(it.id), 0)}개`;
     wipeDlg.showModal();
   });
-  wipeDlg.addEventListener('keydown', (e) => e.stopPropagation()); // 게임 조작 키로 새지 않게
-  for (const dlg of [wipeDlg, fullHelp]) dlg.addEventListener('close', () => { lastInput = clock; });
+  for (const dlg of [wipeDlg, pickDlg]) dlg.addEventListener('keydown', (e) => e.stopPropagation()); // 게임 조작 키로 새지 않게
+  for (const dlg of [wipeDlg, fullHelp, pickDlg]) dlg.addEventListener('close', () => { lastInput = clock; });
   wipeDlg.querySelector('.no').addEventListener('click', () => wipeDlg.close());
   wipeYes.addEventListener('click', () => {
     wipeYes.disabled = true;
@@ -6718,12 +6774,13 @@ async function start() {
   });
   closeSelect();
   drop();
-  let last = 0, gameTime = 0;
+  let last = 0;
   const frame = (ms) => {
     const t = ms / 1000;
     const real = Math.min(t - last, 0.05);
     last = t;
-    if (wipeDlg.open || fullHelp.open) return;
+    if (wipeDlg.open || fullHelp.open || pickDlg.open) return;
+    if (nextRig && canSwap()) swapChara();
     if (closetScreen.open) { closetScreen.frame(real); if (!window.__norender) closetScreen.render(); return; } // 옷장을 여는 동안 게임은 멈춤
     if (!giftCard.hidden && performance.now() > cardUntil) giftCard.hidden = true;
     const dt = real * speed;

@@ -136,7 +136,7 @@ const FLAT = /^Plush_(eye|white|blush|stitch|mouth)/;
 export function createPlushCharacter(model, options = {}) {
   const gradientMap = makeGradientMap(options.toonLevels || [0.66, 0.86, 1.0]);
   const metalMap = makeGradientMap([0.5, 0.85, 1.2]);
-  const uniforms = {
+  const uniforms = options.uniforms || { // 여러 인형이 함께 쓰면 외곽선 두께와 화면 크기가 한꺼번에 맞음
     width: { value: options.outlineWidth ?? 2.5 },
     resolution: { value: new THREE.Vector2(1280, 720) },
     fuzz: { value: options.fuzz ?? 1 },

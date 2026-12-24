@@ -42,9 +42,8 @@ export function createBags(kinds, main, usedOf) {
   return {
     list: BAGS,
     use(k) { kind = k; },
-    /** 이 캐릭터의 금화와 가방을 처음 상태로 (되돌릴 수 없음) */
-    wipe() { saves[kind] = clean(null, 0); store(); },
-    get count() { return saves[kind].owned.length; },
+    /** 모든 캐릭터의 금화, 가방, 카드와 아이템을 처음 상태로 (되돌릴 수 없음) */
+    wipe() { for (const k in saves) saves[k] = clean(null, 0); store(); },
     get coins() { return saves[kind].coins; },
     /** 처음 가 본 단계면 true */
     reach(level) { const first = level > saves[kind].top; if (level > saves[kind].top) { saves[kind].top = level; store(); } return first; },

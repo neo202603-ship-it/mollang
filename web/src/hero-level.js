@@ -52,7 +52,7 @@ export function createHeroLevel(kinds, main, topOf) {
     now: (k = kind) => levelOf(saves[k].xp),
     earn(n) { saves[kind].xp += n; store(); },
     stats: () => levelStats(levelOf(saves[kind].xp).level),
-    /** 이 캐릭터의 레벨을 처음으로 (되돌릴 수 없음) */
-    wipe() { saves[kind] = { xp: 0 }; store(); },
+    /** 모든 캐릭터의 레벨을 처음으로 (되돌릴 수 없음) */
+    wipe() { for (const k in saves) saves[k] = { xp: 0 }; store(); },
   };
 }

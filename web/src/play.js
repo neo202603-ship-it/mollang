@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { setupFullscreen } from './fullscreen.js';
-import { selectCharacter, closeSelect, firstCharacter, loadCharacter, remember, CHARACTERS } from './select.js';
+import { selectCharacter, closeSelect, firstCharacter, loadCharacter, remember, forgetCharacter, CHARACTERS } from './select.js';
 import { BASE, BEST, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS, MAGIC_MAX, magicTier, HAT } from './closet.js';
 import { COINS } from './bags.js';
 import { clearXp, HAND_XP, levelStats, recLevel, shortfall } from './hero-level.js';
@@ -6972,22 +6972,24 @@ async function start() {
   document.querySelector('#rechoose').addEventListener('click', (e) => { e.currentTarget.blur(); openPick(); });
   pickDlg.addEventListener('click', (e) => { if (e.target === pickDlg) pickDlg.close(); }); // 창 바깥을 누르면 닫힘
   pickDlg.querySelector('.no').addEventListener('click', () => pickDlg.close());
-  // 모두 지우고 새로 시작: 한 번 더 물어보고, 이 캐릭터가 모은 것과 단계, 라이프를 비운 뒤 캐릭터 고르기부터 다시. 창이 열린 동안 게임은 멈춤
+  // 모두 지우고 새로 시작: 한 번 더 물어보고, 모든 캐릭터가 모은 것과 단계, 라이프를 비운 뒤 캐릭터 고르기부터 다시. 창이 열린 동안 게임은 멈춤
   const wipeDlg = document.querySelector('#wipe'), wipeYes = wipeDlg.querySelector('.yes');
   document.querySelector('#fresh').addEventListener('click', (e) => {
     e.currentTarget.blur(); endPress(); keys.clear();
-    const { save, bags } = closet;
-    wipeDlg.querySelector('.who').textContent = charaName;
-    wipeDlg.querySelector('.what').textContent = `레벨 ${closet.hero.now().level}, 꾸미기 ${save.owned.length + save.held.length}개, 금화 ${bags.coins.toLocaleString('ko-KR')}개, 가방 ${bags.count}개, 마법 조각 ${save.magic.length}개, 카드와 아이템 ${GOODS.reduce((n, it) => n + bags.stock(it.id), 0)}개`;
+    wipeDlg.querySelector('.who').textContent = CHARACTERS.map((c) => c.name).join(', ');
     wipeDlg.showModal();
   });
   for (const dlg of [wipeDlg, pickDlg]) dlg.addEventListener('keydown', (e) => e.stopPropagation()); // 게임 조작 키로 새지 않게
   for (const dlg of [wipeDlg, fullHelp, pickDlg]) dlg.addEventListener('close', () => { lastInput = clock; });
   wipeDlg.querySelector('.no').addEventListener('click', () => wipeDlg.close());
+  // 다른 창(탭, 홈 화면 앱)에서 지웠으면 이 창도 새로 엶: 그대로 두면 이 창이 들고 있던 것이 다시 저장됨
+  const WIPE_KEY = 'mollang-wiped';
+  window.addEventListener('storage', (e) => { if (e.key === WIPE_KEY) location.reload(); });
   wipeYes.addEventListener('click', () => {
     wipeYes.disabled = true;
-    localStorage.removeItem(TRIES_KEY);
-    closet.wipe(); level = 0; localStorage.setItem(SAVE_KEY, '0'); forgetVitals(); setLives(LIVES);
+    for (const k of [TRIES_KEY, HAND_KEY]) localStorage.removeItem(k);
+    forgetCharacter(); closet.wipe(); level = 0; localStorage.setItem(SAVE_KEY, '0'); forgetVitals(); setLives(LIVES);
+    localStorage.setItem(WIPE_KEY, String(Date.now())); // 다른 창에 알림
     localStorage.setItem('mollang-panel', '0'); // 새 게임을 설정 창이 가리지 않게
     location.reload();
   });

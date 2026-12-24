@@ -24,6 +24,8 @@ export async function loadCharacter({ bytes }) {
 }
 
 export function remember(id) { try { localStorage.setItem(SAVE_KEY, id); } catch (e) { /* 저장이 막힌 브라우저 */ } }
+/** 마지막에 고른 캐릭터를 잊음: 주인공이 다시 골라져 있음 */
+export function forgetCharacter() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 저장이 막힌 브라우저 */ } }
 function remembered() { try { return localStorage.getItem(SAVE_KEY); } catch (e) { return null; } }
 
 /** 처음에 골라져 있을 캐릭터: 마지막에 고른 캐릭터, 없으면 주인공 */

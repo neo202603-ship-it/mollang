@@ -70,6 +70,9 @@ export const MAGIC_LIST = [
 ];
 export const MAGIC_MAX = 10; // 마법 만렙 (Neo: 우선 10). 두 단계마다 한 레벨씩 올라 19단계에 만렙 (stages.js)
 export const BASE = { hp: 100, atk: 10, def: 10 }; // 아무것도 안 입었을 때
+// 입고 있으면 생기는 특별한 힘 (가방 설명에 나옴)
+export const HAT = { pow: 1.5, reach: 1.3, mana: 1.3 }; // 마법사 모자를 쓰면: 마법이 물체에 주는 데미지, 닿는 지름, 마나가 차는 속도 (Neo)
+const PERK = { raincoat: '비가 와도 방어력이 줄지 않아요', wizard: `쓰고 있으면 마법 위력 ${HAT.pow}배, 범위와 마나 속도 ${HAT.reach}배` };
 export const BEST = Object.fromEntries(['hp', 'atk', 'def'].map((k) => [k, BASE[k] + Object.values(POWER).reduce((n, p) => n + p[k][2], 0)])); // 가장 좋은 차림
 export const COSMETICS = Object.fromEntries(LIST.map((it) => [it.id, it]));
 
@@ -428,7 +431,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     if (!id) { info.textContent = tab === 'magic' ? `${closet.magicLv ? `지금 마법 레벨 ${closet.magicLv}${closet.magicLv >= MAGIC_MAX ? ' (만렙)' : ''}. ` : ''}가챠에서 나온 마법서 조각이 모여요. 조각마다 마법이 달라요. 마법 레벨은 두 단계마다 하나씩 올라요(${MAGIC_MAX * 2 - 1}단계에서 만렙). 레벨과 체력이 높을수록 넓게, 레벨과 공격력이 높을수록 세게 걸리고, 쓰면 남은 체력이 절반으로 줄어요.` : '공간을 깰 때마다 하나씩 모여요. 상자를 직접 깨면 더 귀한 것이 나와요.'; return; }
     const it = COSMETICS[id], b = document.createElement('b');
     b.textContent = locked ? '???' : it.name;
-    info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''} · 체력 +${it.hp}, 공격력 +${it.atk}, 방어력 +${it.def}${it.id === 'raincoat' && !locked ? '. 비가 와도 방어력이 줄지 않아요' : ''}`);
+    info.append(b, ` ${RARITY[it.rare]}${locked ? ' · 아직 못 찾았어요' : closet.wearing(id) ? ' · 입고 있어요' : ''} · 체력 +${it.hp}, 공격력 +${it.atk}, 방어력 +${it.def}${PERK[it.id] && !locked ? `. ${PERK[it.id]}` : ''}`);
   }
   // ── 가방 가게: 톡 하면 메어 보고, 아래 버튼으로 삼
   const coinText = (n) => `금화 ${n.toLocaleString('ko-KR')}개`;
@@ -512,7 +515,7 @@ export function createClosetScreen({ closet, chara, renderer, canvas, name, onCl
     if (spell) { b.textContent = spell.name; info.append(` 마법${closet.magicLv ? ` 레벨 ${closet.magicLv}` : ''} · ${spell.line}`); return; }
     const it = COSMETICS[id], held = save.held.includes(id), on = closet.wearing(id);
     b.textContent = it.name;
-    info.append(` ${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · 체력 +${it.hp}, 공격력 +${it.atk}, 방어력 +${it.def}${held ? ' · 자리가 없어 가게에 있어요' : ''}`);
+    info.append(` ${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · 체력 +${it.hp}, 공격력 +${it.atk}, 방어력 +${it.def}${PERK[id] ? `. ${PERK[id]}` : ''}${held ? ' · 자리가 없어 가게에 있어요' : ''}`);
     if (held) act('가방 가게', shop);
     else act(on ? '벗기' : '입기', () => { if (on) closet.takeOff(it.slot); else { closet.wear(id); waveUntil = time + 1.5; } chara.poke(0.7); draw(); tellAll(id); });
   }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { setupFullscreen } from './fullscreen.js';
 import { selectCharacter, closeSelect, firstCharacter, CHARACTERS } from './select.js';
-import { BASE, BEST, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS, MAGIC_MAX } from './closet.js';
+import { BASE, BEST, createCloset, createClosetScreen, MAGIC_LIST, RARITY, SLOTS, MAGIC_MAX, HAT } from './closet.js';
 import { COINS } from './bags.js';
 import { clearXp, HAND_XP, levelStats } from './hero-level.js';
 import { createGoods, GOODS, GOODS_BY_ID, GOODS_LEVEL, GUARD_DEF } from './goods.js';
@@ -3613,7 +3613,7 @@ async function start() {
   function renderItems() {
     if (!itemsEl) return;
     // 단계·도구 목록·든 것이 그대로면 숫자 배지만 고침 (버튼을 다시 만들지 않아 깜박이거나 밀리지 않게)
-    const key = level + '|' + inv.join(',') + '|' + equipped + '|' + inv.map((k) => (ammo[k] == null ? 'n' : 'a')).join('') + '|' + goods.armed + GOODS.map((it) => closet.bags.stock(it.id)).join('');
+    const key = level + '|' + hatOn() + '|' + inv.join(',') + '|' + equipped + '|' + inv.map((k) => (ammo[k] == null ? 'n' : 'a')).join('') + '|' + goods.armed + GOODS.map((it) => closet.bags.stock(it.id)).join('');
     if (key === itemsKey) {
       for (const b of [...itemsEl.children, ...spellsEl.children]) { if (!b.dataset.k) continue; if (!MAGIC.includes(b.dataset.k)) b.classList.toggle('empty', ammo[b.dataset.k] === 0); const n = b.querySelector('.cnt'), t = cntText(b.dataset.k); if (n && t != null && n.textContent !== t) n.textContent = t; }
       return;
@@ -3654,7 +3654,8 @@ async function start() {
     }
     if (spellsEl.children.length) {
       const lv = magicLv(), tag = Object.assign(document.createElement('div'), { className: 'lv' + (shownLv && lv > shownLv ? ' up' : ''), textContent: lv >= MAGIC_MAX ? '만렙' : `마법 ${lv}` });
-      tag.setAttribute('aria-label', `마법 레벨 ${lv}`); spellsEl.append(tag); shownLv = lv;
+      if (hatOn()) tag.append(Object.assign(document.createElement('i'), { textContent: '모자 강화' }));
+      tag.setAttribute('aria-label', `마법 레벨 ${lv}${hatOn() ? ', 마법사 모자로 강화됨' : ''}`); spellsEl.append(tag); shownLv = lv;
     }
     closet.magicLv = magicLv();
     itemsEl.scrollLeft = slid;
@@ -4467,7 +4468,7 @@ async function start() {
   let manaPour = 0; // 마나 음료를 마신 뒤 0.8초 동안 막대가 차오름
   let mana = 0, manaOn = false, manaShown = -1, chant = null;
   const hasSpell = () => MAGIC.some((k) => inv.includes(k)); // 마법서 조각이 하나라도 있어야 마나가 참. 없으면 0에 머묾 (Neo)
-  const hasMana = () => mana >= MANA.max, manaRate = () => (climate.mana ?? 1) * MANA.perSec; // 기후에 따라 조금 빨리 차는 공간이 있음
+  const hasMana = () => mana >= MANA.max, manaRate = () => (climate.mana ?? 1) * (hatOn() ? HAT.mana : 1) * MANA.perSec; // 기후에 따라 조금 빨리 차는 공간이 있음
   // 쓴 마법은 COOL초 동안 쉼 (Neo). 다른 마법은 마나만 차면 쓸 수 있음. cool: 마법마다 남은 초
   const COOL = 90, cool = {};
   const coolLeft = (k) => Math.ceil(cool[k] || 0), magicOk = (k) => hasMana() && !coolLeft(k);
@@ -4619,10 +4620,11 @@ async function start() {
   //  마법 레벨: 두 단계마다 하나씩 올라 19단계에 만렙 (stages.js 의 magicLv, Neo: 마법이 너무 강해서 4단계부터 하나씩)
   //  닿는 지름은 체력 %에 그대로 비례 (체력 반이면 지름도 반). 레벨은 넓이로 레벨/만렙, 위력과 치명타 확률은 40%에서 시작해 만렙에서 100%
   const magicLv = () => stage.magicLv;
+  const hatOn = () => closet.wearing('wizard'); // 마법사 모자: 위력, 범위, 마나 속도가 커짐 (closet.js 의 HAT). 치명타와 쉬는 시간은 그대로
   function magicForce() {
     const a = THREE.MathUtils.clamp((heroStats().atk - BASE.atk) / (BEST.atk - BASE.atk), 0, 1), lv = magicLv();
     const pow = MAGIC_MAX > 1 ? 0.4 + 0.6 * (lv - 1) / (MAGIC_MAX - 1) : 1;
-    return { reach: Math.max(0.1, Math.sqrt(lv / MAGIC_MAX) * energy), pow, crit: (0.15 + 0.45 * a) * pow, mult: 2 + a };
+    return { reach: Math.min(1, Math.max(0.1, Math.sqrt(lv / MAGIC_MAX) * energy) * (hatOn() ? HAT.reach : 1)), pow, crit: (0.15 + 0.45 * a) * pow, mult: 2 + a, hat: hatOn() ? HAT.pow : 1 };
   }
   // 닿는 자리: 언제나 주인공을 가운데로 한 원 (Neo). 끝의 작은 항은 주인공이 구석에 있어도 100%면 반대쪽 끝까지 닿게 함
   const zone = (reach, x, z) => ({ x, z, r: FLOOR_R * reach + Math.hypot(x, z) * reach ** 3 });
@@ -4635,7 +4637,7 @@ async function start() {
   function magicHit(o, dmg, F) {
     const crit = Math.random() < F.crit;
     if (crit) critPop((o.mesh || o.g).position);
-    return damage(o, dmg * F.pow * (crit ? F.mult : 1));
+    return damage(o, dmg * F.pow * F.hat * (crit ? F.mult : 1));
   }
   const critTex = (() => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d');
@@ -4674,6 +4676,7 @@ async function start() {
     chant = { k, T, F, t: 0, acc: 0, ring, area };
     sfx.magic(0.5); say({ lift: '수리수리… 둥실둥실…', squash: '수리수리… 쪼글쪼글…', gust: '휘이이… 바람아 모여라…' }[k]);
     if (k === 'gust') sfx.whoosh(0.9);
+    if (F.hat > 1) tell('마법사 모자 덕분에 마법이 더 세고 넓어져요');
   }
   // 닿는 범위 표시: 바닥을 옅게 칠한 원 + 테두리 + 공 위로도 보이는 빛 울타리. 마법이 나간 뒤에도 잠깐 남음
   const marks = [], MARK_N = 72;
@@ -4727,6 +4730,7 @@ async function start() {
     c.ring.position.set(pos.x, 0.028, pos.z); c.ring.scale.setScalar(1.75 * easeOutBack(Math.min(1, c.t / 0.4))); c.ring.rotation.y -= dt * (1.5 + u * 6); c.ring.material.opacity = Math.min(0.95, c.t * 4);
     shapeMark(c.area, c.F.reach * ease(Math.min(1, c.t / 0.6))); markGlow(c.area, Math.min(1, c.t * 3) * (0.85 + 0.15 * Math.sin(c.t * 14)));
     while (c.acc > 1) { c.acc--; const a = Math.random() * 6.28, rr = 0.75 + Math.random() * 0.3; sparkle(new THREE.Vector3(pos.x + Math.cos(a) * rr, pos.y + 0.1 + Math.random() * 0.3, pos.z + Math.sin(a) * rr), Math.random() < 0.3 ? '#ffd84d' : col, -Math.cos(a) * rr * 1.2, 0.9, -Math.sin(a) * rr * 1.2, 0.1 + u * 0.1); }
+    if (c.F.hat > 1 && Math.random() < dt * 22) { const a = Math.random() * 6.28, rr = 0.12 + Math.random() * 0.16; sparkle(new THREE.Vector3(pos.x + Math.cos(a) * rr, pos.y + 1.55 + Math.random() * 0.3, pos.z + Math.sin(a) * rr), Math.random() < 0.5 ? '#ffd84d' : '#c07aff', Math.cos(a) * 0.5, 0.9, Math.sin(a) * 0.5, 0.2); } // 마법사 모자에서 별빛이 솟음
     if (c.t < T_) return;
     const { k, T, F } = c, ok = canCast(T); endChant(!ok);
     if (ok) { impactRing(pos.x, pos.z, col, 1.5); if (k === 'gust') pourAir(F); else { const L = alsoCaught(T, F); letGo(k, T, F, 0); L.forEach((x, i) => letGo(k, x, F, i + 1, x.d)); } } else say('어라? 마법 걸 물건이 없어졌네');

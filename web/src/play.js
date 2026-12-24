@@ -1346,7 +1346,8 @@ async function start() {
   let byHand = false; // 마지막으로 움직이게 한 것이 사람인지 (자동 진행이 켜지면 false)
   let handCount = 0, gift = null, cardUntil = 0;
   const giftBar = document.querySelector('#giftbar'), closetBtn = document.querySelector('#closetq'), giftCard = document.querySelector('#giftcard');
-  const giftStars = () => 1 + (handCount >= Math.ceil(stage.need / 2) ? 1 : 0) + (handCount >= Math.ceil(stage.need * 0.8) ? 1 : 0);
+  // 0개에서 시작: 처음 직접 깨면 1개, 절반이면 2개, 80%면 3개. 0개여도 기본 선물은 나옴
+  const giftStars = () => (handCount > 0 ? 1 : 0) + (handCount >= Math.ceil(stage.need / 2) ? 1 : 0) + (handCount >= Math.ceil(stage.need * 0.8) ? 1 : 0);
   function drawStars() {
     const n = giftStars();
     [...giftBar.querySelectorAll('.star')].forEach((s, i) => s.classList.toggle('on', i < n));

@@ -371,13 +371,13 @@ export async function createCloset(kinds, main) {
     takeOff(slot) { save.wear[slot] = null; changed(); },
     seen(ids) { const n = save.fresh.length; save.fresh = save.fresh.filter((id) => !ids.includes(id)); if (save.fresh.length !== n) changed(); },
     /**
-     * 공간을 깬 선물 하나. stars(1~3)는 직접 깬 정도: 별이 많을수록 귀한 것이 잘 나오고, 별 3개면 보통은 안 나옴.
+     * 공간을 깬 선물 하나. stars(0~3)는 직접 깬 정도: 별이 많을수록 귀한 것이 잘 나오고(0개와 1개는 같음), 별 3개면 보통은 안 나옴.
      * 이미 가진 것은 나오지 않음. 다 모았으면 null. 가방이 꽉 찼으면 가게에 맡겨 둠(held)
      */
     award(stars, rand = Math.random) {
       const left = [0, 1, 2].map((r) => LIST.filter((it) => it.rare === r && !save.owned.includes(it.id) && !save.held.includes(it.id)));
       if (!left.some((l) => l.length)) return null;
-      const odds = [[0.8, 0.18, 0.02], [0.4, 0.48, 0.12], [0, 0.7, 0.3]][stars - 1];
+      const odds = [[0.8, 0.18, 0.02], [0.4, 0.48, 0.12], [0, 0.7, 0.3]][Math.max(stars, 1) - 1];
       let x = rand(), r = 0;
       while (r < 2 && x >= odds[r]) x -= odds[r++];
       // 그 등급을 다 모았으면 가까운 등급에서 (별이 많으면 위쪽부터)

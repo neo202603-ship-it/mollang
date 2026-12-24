@@ -43,7 +43,7 @@ const ROWS = [
 export const placeOf = (level) => (level < LAST_STAGE ? level : 10 + ((level - LAST_STAGE) % 10));
 export const lapOf = (level) => (level < LAST_STAGE ? 0 : 1 + Math.floor((level - LAST_STAGE) / 10));
 
-// 비 (Neo): 비가 내리면 5초마다 방어력이 1씩 줄고, 우비(꾸미기)를 입으면 줄지 않음. 비를 맞는 동안에는 방어력이 저절로 차지도 않음
+// 비 (Neo): 비가 내리면 5초마다 방어력이 1씩 줄고, 우비(꾸미기)를 입거나 꼬마 우산을 펴 들면 줄지 않음. 비를 맞는 동안에는 방어력이 저절로 차지도 않음
 export const RAIN = { every: 5, def: 1, coat: 'raincoat' };
 /** level 은 0부터 */
 export function stageFor(level) {

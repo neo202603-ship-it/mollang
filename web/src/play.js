@@ -867,7 +867,7 @@ async function start() {
     hittable: () => !down && (['play', 'breakCube', 'jumpBreak', 'openCapsule'].includes(phase) || phase === 'useItem' && sitT === null),
     calm: () => ['doorScene', 'enter', 'timeUp'].includes(phase) || filled.length >= stage.need,
     napping: () => down, late: () => timeLeft < LIMIT * 0.4,
-    umbrella: () => equipped === 'umbrella',
+    umbrella: () => equipped === 'umbrella' || !!umbUp,
     ouch: (from) => { // 폴짝 놀라며 두어 걸음 밀려남
       const dx = pos.x - from.x, dz = pos.z - from.z, d = Math.hypot(dx, dz) || 1;
       pestKx = dx / d * 1.8; pestKz = dz / d * 1.8; pestEyes = 0.7; chara.poke(1.4); if (phase === 'play') hopV = Math.max(hopV, 2); sfx.bonk(0.9, 0.2);
@@ -2089,10 +2089,11 @@ async function start() {
     if (!airTold && climate.tell && (stage.climate.seasons || airT > (climate.rain ? 8 : 5)) && performance.now() > bannerUntil) { airTold = true; tell(climate.tell); }
   }
   // 비: 우비를 안 입었으면 RAIN.every 초마다 방어력이 RAIN.def 씩 줄어듦. 기운을 받는 연출 동안에는 쉼
-  const rain = { t: 0, coat: null }, wet = () => !!climate.rain && !closet.wearing(RAIN.coat);
+  const rain = { t: 0, coat: null }, wet = () => !!climate.rain && !closet.wearing(RAIN.coat) && !umbUp;
+  let umbUp = null; // 비 오는 공간에서 머리 위로 펴 든 꼬마 우산 모델 (updateUmbrella)
   function updateRain(dt) {
     const coat = !wet();
-    if (coat !== rain.coat && airT > 2 && performance.now() > bannerUntil) { rain.coat = coat; tell(coat ? '우비를 입어서 비를 맞아도 괜찮아요' : '비를 맞으면 방어력이 줄어요. 우비로 막아요'); }
+    if (coat !== rain.coat && airT > 2 && performance.now() > bannerUntil) { rain.coat = coat; tell(!coat ? '비에 방어력이 줄어요. 우비나 우산을 써요' : umbUp ? '우산을 펴서 비를 맞지 않아요' : '우비를 입어서 비를 맞아도 괜찮아요'); }
     if (coat) { rain.t = 0; return; }
     if (['spill', 'energy', 'drop', 'doorScene'].includes(phase)) return;
     rain.t += dt; if (rain.t < RAIN.every) return;
@@ -2100,6 +2101,24 @@ async function start() {
     guard = Math.max(0, guard - RAIN.def / heroStats().def); if (guard < 0.005) guard = 0;
     gaugeHit('def'); gaugeEl.def.classList.remove('wet'); void gaugeEl.def.offsetWidth; gaugeEl.def.classList.add('wet');
     if (!guard) { sfx.crackle(0.3); guardSay = true; }
+  }
+  // 꼬마 우산 (Neo): 비 오는 공간에서는 두 손 가운데 하나로 들고 있는 동안 저절로 펴져서 비를 막음. 다른 손의 도구는 그대로 씀. 내려놓거나 넘어지면 못 막음
+  let umbT = 0, umbArm = null;
+  function updateUmbrella(dt) {
+    const right = held ? held.userData.k === 'umbrella' : restR?.k === 'umbrella', m = right ? held || restR.m : restL?.k === 'umbrella' ? restL.m : null;
+    const up = m && stage.climate.rain && !down && sitT === null && phase !== 'rest' ? m : null;
+    if (m && stage.climate.rain) m.visible = !!up; // 넘어져 누워 있는 동안에는 접어 둠
+    if (umbArm && (!up || phase !== 'play' || umbArm !== (right ? 'R' : 'L'))) { ex['fwd' + umbArm] = ex['arm' + umbArm] = 0; umbArm = null; }
+    if (up) {
+      const s = right ? -1 : 1, head = chara.joints.head;
+      if (!umbUp) { umbT = 0; sfx.umbrella(); chara.poke(0.4); say('펑! 우산을 펴니 뽀송뽀송해!'); }
+      if (m.parent !== head) { m.userData.headS ??= ITEM_SCALE.umbrella * holderR.getWorldScale(new THREE.Vector3()).x / head.getWorldScale(new THREE.Vector3()).x; head.add(m); }
+      m.scale.setScalar(m.userData.headS * 1.7); m.position.set(0.5 * s, -0.2, 0.05); m.rotation.set(0, 0, 0.33 * s); // 우산 지붕이 머리 위를 덮게
+      umbT = Math.min(1, umbT + dt / 0.25); const o = easeOutBack(umbT), cn = m.getObjectByName('umb_canopy');
+      if (cn) cn.scale.set(0.25 + 0.75 * o, 0.25 + 0.75 * o, 1.6 - 0.6 * o);
+      if (phase === 'play') { umbArm = right ? 'R' : 'L'; ex['fwd' + umbArm] = 1.5; ex['arm' + umbArm] = 1.0; }
+    }
+    umbUp = up;
   }
   function updateWind(dt) {
     wind.t += dt; wind.hold = Math.max(0, wind.hold - dt);
@@ -2738,6 +2757,7 @@ async function start() {
     return best;
   }
   function keepScore(k) {
+    if (k === 'umbrella' && stage.climate.rain && !closet.wearing(RAIN.coat)) return 5; // 비 오는 공간에서는 쓸모가 있음
     if (USELESS.includes(k)) return 0;
     if (k === 'hammer') return env.cubes.some((c) => !c.broken) && filled.length < stage.need ? 9 : 1;
     if (k === 'awl') return hiddenCaps().length ? 7 : 2;
@@ -3467,7 +3487,7 @@ async function start() {
   const holderL = new THREE.Group();
   if (handL && handL.parent) { handL.parent.add(holderL); holderL.position.copy(handL.position); holderL.position.y -= 0.02; }
   holderL.rotation.x = Math.PI / 2;
-  chara.gear = () => [holderR, holderL, springModel, ...Object.values(worn)].filter(Boolean); // 옷장에서는 도구를 내려놓은 모습으로
+  chara.gear = () => [holderR, holderL, umbUp, springModel, ...Object.values(worn)].filter(Boolean); // 옷장에서는 도구를 내려놓은 모습으로
   let restR = null, restL = null; // { k, m }: 쥐고만 있는 도구 (오른손은 든 도구가 없을 때만)
   function handModel(k) {
     const m = itemModel(k);
@@ -3676,12 +3696,14 @@ async function start() {
     if (k === 'drink') { if (energy > 0.97) say('지금은 힘이 넘쳐! 지치면 마시자'); else startUse('drink'); return; }
     if (k === 'manadrink') { if (!hasSpell()) say('마법 조각을 먼저 찾아야 해! 아껴 두자'); else if (hasMana()) say('마나가 벌써 가득해! 아껴 두자'); else { noteEl.classList.remove('on'); startUse(k); } return; }
     if (k === 'battery') { if (inv.includes('laser')) startUse('battery'); else say('레이저 총을 찾으면 끼우자!'); return; }
+    if (k === 'umbrella' && stage.climate.rain) { equip(k); tell('우산: 들고 있는 동안 비를 막아 줘요'); chara.poke(0.4); return; }
     if (equipped !== k) { equip(k); tell(k === 'springs' ? '스프링 신발: 한 번 더 누르면 점프해요' : `${ITEMS[k].name}: 한 번 더 누르면 써요`); chara.poke(0.4); return; }
     startUse(k);
   }
   function startUse(k) {
     if (phase !== 'play') return;
     if (MAGIC.includes(k)) { const T = pickMagicTarget(k); if (T) castNear(k, T); else if (autoMode) magicAt = clock + 5; else { say('마법을 걸 만한 게 가까이 없네…'); lastInput = clock; } return; }
+    if (k === 'umbrella' && stage.climate.rain) { equip(k); lastInput = clock - 1.5; return; } // 비 오는 공간에서는 버리지 않고 들고 다님
     equip(k);
     useKind = k; phase = 'useItem'; pt = 0; goal = null;
     chara.setState('idle');
@@ -5197,6 +5219,7 @@ async function start() {
   function placeCapsules(r) {
     // 쓸모 있는 4개는 늘 들어 있고, 쓸모없는 것 2개가 섞임 (망치·스프링은 공간마다 꼭 있음)
     const junk = USELESS.slice().sort(() => r() - 0.5).slice(0, 2);
+    if (stage.climate.rain && junk[0] !== 'umbrella') junk[0] = 'umbrella'; // 비 오는 공간에는 우산이 꼭 하나
     const kinds = [...stage.tools, 'drink', ...junk.slice(0, stage.junk)].sort(() => r() - 0.5);
     for (let i = 0; i < kinds.length; i++) {
       const cols = [env.theme.colors[i % env.theme.colors.length], env.theme.colors[(i + 1) % env.theme.colors.length]];
@@ -6498,6 +6521,7 @@ async function start() {
       look = new THREE.Vector3(mx, pos.y + (stretchT === null ? 0.4 : 0.55), mz);
       want = look.clone().add(CAM_OFFSET.clone().setLength(NAP_DIST * (camera.aspect < 1 ? 1.15 : 1)));
     }
+    updateUmbrella(dt);
     ex.holdR = held || restR ? 1 : 0; ex.holdL = restL ? 1 : 0;
     // 망치 자루 각도: 들고 다닐 땐 앞으로, 내려칠 땐 팔 끝에서 곧게
     holderR.rotation.x += ((gripSwing ? Math.PI * 0.82 : Math.PI / 2) - holderR.rotation.x) * (1 - Math.exp(-dt * 16));

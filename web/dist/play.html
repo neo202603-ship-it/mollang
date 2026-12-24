@@ -150,6 +150,8 @@
     max-height: calc(100vh - var(--low) - var(--under) - 139px); max-height: calc(100dvh - var(--low) - var(--under) - 139px); }
   #spells .item { pointer-events: auto; }
   #spells .lv { width: var(--tool); box-sizing: border-box; padding: 3px 0; border-radius: 9px; background: #2a2347d9; border: 2px solid #ffd84d; color: #ffe9a3; font-size: 11.5px; font-weight: 900; line-height: 1; text-align: center; }
+  #spells .lv { font-size: 9px; letter-spacing: -.5px; white-space: nowrap; } #spells .lv u { text-decoration: none; color: #6d5f94; } #spells .lv i { letter-spacing: 0; }
+  #spells .lv i { display: block; margin-top: 3px; color: #e2b8ff; font-size: 9.5px; font-style: normal; white-space: nowrap; }
   #spells .lv.up { animation: lvup 1.4s cubic-bezier(.3,1.8,.5,1); }
   @keyframes lvup { 0%, 100% { transform: none; } 25%, 60% { transform: scale(1.35); background: #ffd84d; color: #2a2347; } }
   @media (prefers-reduced-motion: reduce) { #spells .lv.up { animation: none; } }
@@ -178,6 +180,11 @@
   #gauges .lvl { --c: #c79bff; color: #ffe9a3; transform-origin: 0 50%; } #gauges .lvl.got i { animation: gaugehit .4s; }
   /* 주인공 얼굴 옆에 레벨과 경험치 막대를 위아래로 */
   #gauges .face { flex: none; width: 38px; height: 38px; box-sizing: border-box; border: 2px solid #ffd59e; border-radius: 50%; background: #6a5cae; object-fit: cover; }
+  /* 얼굴을 누르면 캐릭터 바꾸기. 손가락으로 누르기 쉽게 눌리는 자리는 보이는 것보다 넓게 */
+  #facebtn { position: relative; flex: none; margin: 0; padding: 0; background: none; border: 0; border-radius: 50%; display: block; pointer-events: auto; touch-action: manipulation; }
+  #facebtn::before { content: ''; position: absolute; inset: -9px -7px -8px -10px; } #facebtn .face { display: block; }
+  #facebtn svg { position: absolute; right: -4px; bottom: -3px; width: 16px; height: 16px; padding: 2px; box-sizing: border-box; border-radius: 50%; background: #ffd59e; color: #2a2347; border: 1px solid #0e0b1c; }
+  #facebtn:active .face { transform: scale(.92); }
   #gauges .lvl p { flex: 1; margin: 0; display: grid; gap: 6px; } #gauges .lvl span { width: auto; font-size: 13px; } #gauges .lvl i { width: 100%; }
   #gauges .lvl.up { animation: herolv 1.6s cubic-bezier(.3,1.8,.5,1); } @keyframes herolv { 0%, 100% { transform: none; } 20%, 65% { transform: scale(1.1); color: #fff; text-shadow: 0 0 8px #ffd83d; } }
   @media (prefers-reduced-motion: reduce) { #gauges .lvl.got i, #gauges .lvl.up { animation: none; } }
@@ -293,6 +300,15 @@
   @media (max-height: 460px) { #giftcard { top: calc(var(--under) + 4px); } }
   #panel #fresh { background: #7a2348; color: #fff; border-color: #ff9db9; }
   #wipe { box-sizing: border-box; width: min(340px, calc(100vw - 32px)); padding: 18px; background: #fffaf0; color: #3a2a2e; border: 3px solid #ff5f8a; border-radius: 18px; box-shadow: 4px 4px 0 #0e0b1c; word-break: keep-all; }
+  #charpick { box-sizing: border-box; width: min(340px, calc(100vw - 24px)); padding: 16px; background: #2a2347; color: #f4eeff; border: 3px solid #c9b8ff; border-radius: 18px; box-shadow: 4px 4px 0 #0e0b1c; word-break: keep-all; }
+  #charpick::backdrop { background: #0e0b1cb0; }
+  #charpick h2 { margin: 0 0 4px; font-size: 19px; font-weight: 900; } #charpick p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; color: #d9ccff; }
+  #charpick .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #charpick .grid button { margin: 0; padding: 10px 4px; min-height: 124px; display: grid; justify-items: center; align-content: center; gap: 3px; background: #4a4176; color: #f4eeff; border: 2.5px solid #8a7fc4; border-radius: 14px; touch-action: manipulation; }
+  #charpick .grid button[aria-pressed="true"] { background: #ffd59e; color: #2a2347; border-color: #fff; } #charpick .grid button:disabled { opacity: .6; }
+  #charpick img { width: 72px; height: 72px; } #charpick img:not([src]) { visibility: hidden; } #charpick .grid b { font-size: 16px; font-weight: 900; } #charpick small { font-size: 13px; font-weight: 700; }
+  #charpick .no { width: 100%; margin: 12px 0 0; min-height: 46px; font-size: 15px; font-weight: 800; }
+  @media (max-height: 460px) { #charpick { width: min(560px, calc(100vw - 24px)); padding: 12px 14px; } #charpick .grid { grid-template-columns: repeat(4, 1fr); } }
   #wipe::backdrop { background: #0e0b1cb0; }
   #wipe h2 { margin: 0 0 8px; font-size: 19px; font-weight: 900; } #wipe p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.55; } #wipe .warn { color: #c22a57; font-weight: 800; }
   #wipe .row { display: flex; gap: 8px; margin-top: 14px; } #wipe .row button { flex: 1; margin: 0; min-height: 46px; padding: 4px 8px; font-size: 15px; font-weight: 800; }
@@ -333,7 +349,7 @@
 </button>
 </div>
 <!-- 왼쪽: 주인공의 힘 (게이지와 마법) -->
-<div id="gauges" role="img" aria-label="레벨, 체력, 공격력, 방어력, 마나"><div class="lvl"><img class="face" alt="" draggable="false" /><p><span>레벨 1</span><i><b></b></i></p></div><div class="hp"><span>체력</span><i><b></b></i></div><div class="atk"><span>공격력</span><i><b></b></i></div><div class="def"><span>방어력</span><i><b></b></i></div><div class="mp"><span>마나</span><i><b></b></i></div></div>
+<div id="gauges" role="group" aria-label="레벨, 체력, 공격력, 방어력, 마나"><div class="lvl"><button id="facebtn" aria-label="캐릭터 바꾸기"><img class="face" alt="" draggable="false" /><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h15l-4-4M20 15H5l4 4"/></svg></button><p><span>레벨 1</span><i><b></b></i></p></div><div class="hp"><span>체력</span><i><b></b></i></div><div class="atk"><span>공격력</span><i><b></b></i></div><div class="def"><span>방어력</span><i><b></b></i></div><div class="mp"><span>마나</span><i><b></b></i></div></div>
 <div id="spells" aria-label="모은 마법"></div>
 <div id="spellnote" role="status"></div>
 <!-- 오른쪽: 설정과 화면 조작 -->
@@ -394,10 +410,11 @@
     <span style="color:#7f84ff">●</span> 바람 (체력, 방어력): 빈 공이 휘몰아쳐 날아가요<br />
     <span style="color:#c07aff">●</span> 달빛 (공격력, 방어력): 빈 공이 두둥실 떠올라요<br />
     왼쪽 동그란 마법 버튼: 한 번 누르면 주인공 둘레에 바로 마법이 걸려요. 꾹 누르면 닿는 범위가 보여요. 마나가 가득 차야 쓸 수 있고(차는 동안은 흐리고, 쓸 수 있게 되면 반짝이며 켜져요), 쓰면 다시 처음부터 차요. 마나는 마법서 조각을 하나라도 얻은 뒤부터 시간이 지나면 차고(1분에 가득), 마나 음료를 마시면 바로 가득 차요. 한 번 쓴 마법은 90초 동안 쉬어요<br />
-    마법서 조각은 4, 7, 10단계부터 하나씩 나오고, 마법 레벨은 두 단계마다 하나씩 올라요(19단계에서 만렙). 마법은 주인공 둘레에 걸리고, 레벨과 체력이 높을수록 넓게(만렙에 체력 100%면 공간 전체), 레벨과 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요<br />
+    마법서 조각은 4, 7, 10단계부터 하나씩 나오고, 마법은 캐릭터 레벨을 따라 세져요. 레벨 5, 10, 15, 20이 되면 마법마다 새 효과가 하나씩 생기고, 버튼 위의 별이 늘어요. 마법은 주인공 둘레에 걸리고, 레벨과 체력이 높을수록 넓게(만렙에 체력 100%면 공간 전체), 레벨과 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요. 꼬마 마법사 모자를 쓰면 마법 위력이 1.5배, 범위와 마나 차는 속도가 1.3배가 돼요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
-    캐릭터 레벨: 공을 터트리고 상자를 깨고 단계를 깨면 경험치가 쌓여요. 직접 하는 동안에는 두 배예요. 레벨이 오르면 체력이 1씩, 다섯 레벨마다 방어력이나 공격력이 1씩 올라요. 라이프를 잃거나 1단계부터 다시 해도 레벨은 그대로예요<br />
+    왼쪽 위 얼굴을 톡: 하던 단계 그대로 캐릭터를 바꿔요<br />
+    캐릭터 레벨: 공을 터트리고 상자를 깨고 단계를 깨면 경험치가 쌓여요. 직접 하는 동안에는 두 배예요. 레벨이 오르면 체력이 1씩, 다섯 레벨마다 방어력이나 공격력이 1씩 올라요. 만렙은 20이에요. 라이프를 잃거나 1단계부터 다시 해도 레벨은 그대로예요<br />
     기운 상자를 직접 깨면 선물 별이 늘고, 공간을 깰 때 더 귀한 꾸미기가 나와요<br />
     오른쪽 아래 <b>동그란 버튼</b>: 누른 채 끌면 둘러보기
   </div>
@@ -412,6 +429,12 @@
   <button id="fresh">모두 지우고 새로 시작</button>
   <div style="margin-top:8px"><a href="index.html">← 캐릭터 뷰어</a></div>
 </div>
+<dialog id="charpick" aria-labelledby="charpick-title">
+  <h2 id="charpick-title">누구랑 갈까요?</h2>
+  <p>하던 단계는 그대로 이어져요. 레벨, 꾸미기, 금화, 마법은 캐릭터마다 따로예요.</p>
+  <div class="grid"></div>
+  <button class="no">그대로 하기</button>
+</dialog>
 <dialog id="wipe" aria-labelledby="wipe-title">
   <h2 id="wipe-title">정말 새로 시작할까요?</h2>
   <p><b class="who">몰랑이</b>의 <span class="what"></span>가 모두 사라지고, 1단계에서 라이프 3개로 시작해요.</p>
@@ -451,6 +474,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261224m"></script>
+<script src="play.js?v=20261224p"></script>
 </body>
 </html>

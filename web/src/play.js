@@ -19,7 +19,7 @@ import { createSfx } from './sfx.js';
 import { createBgm } from './bgm.js';
 import { themeFor, rng, makeProp } from './worlds.js';
 import { makeVane, makeLand, makeDecor, dustTexture, SEASONS } from './scenery.js';
-import { stageFor, GUST, CHILL_STOP, SEASON_T } from './stages.js';
+import { stageFor, GUST, RAIN, CHILL_STOP, SEASON_T } from './stages.js';
 import { createPests } from './pests.js';
 import { ENERGIES, SHAPES, createCluster, createNature, orbitClusters } from './energies.js';
 
@@ -1370,7 +1370,7 @@ async function start() {
     pic.replaceChildren(); giftCard.className = it ? `r${it.rare}` : '';
     if (it) { pic.append(closet.picture(it.id, renderer, chara)); giftCard.dataset.id = it.id; } else pic.textContent = '🎉';
     name.textContent = it ? it.name : '전부 모았어요!';
-    sub.textContent = it ? `${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · 체력 +${it.hp} 공격력 +${it.atk} 방어력 +${it.def} · ${closet.save.owned.length}/${closet.list.length}` : '가방에서 마음껏 골라 입어요';
+    sub.textContent = it ? `${RARITY[it.rare]} ${SLOTS.find((s) => s.id === it.slot).name} · 체력 +${it.hp} 공격력 +${it.atk} 방어력 +${it.def}${it.id === RAIN.coat ? ' · 비를 막아 줘요' : ''} · ${closet.save.owned.length}/${closet.list.length}` : '가방에서 마음껏 골라 입어요';
     if (it?.held) {
       name.textContent = '가방이 꽉 찼어요!'; giftCard.classList.add('full');
       const n = closet.save.held.length;
@@ -2074,7 +2074,7 @@ async function start() {
   const WAY = ['오른쪽', '앞쪽', '왼쪽', '문 쪽']; // 화면에서 보이는 방향 (카메라는 늘 문을 바라봄)
   const calmWind = () => { wind.k = wind.lv = wind.spill = 0; wind.told = false; };
   const dress = (d) => { const m = env.dustMat; m.map?.dispose(); m.map = dustTexture(d.kind); m.color.set(d.color); m.size = d.size; m.opacity = d.opacity ?? 0.85; m.needsUpdate = true; env.dust = d; };
-  function startClimate() { climate = stage.climate; airT = 0; season = -1; airTold = false; Object.assign(wind, { t: 0, n: 0, hold: 0 }); calmWind(); if (climate.seasons) turnSeason(0); }
+  function startClimate() { climate = stage.climate; airT = 0; rain.t = 0; rain.coat = null; season = -1; airTold = false; Object.assign(wind, { t: 0, n: 0, hold: 0 }); calmWind(); if (climate.seasons) turnSeason(0); }
   function turnSeason(i) { season = i; climate = stage.climate.seasons[i]; airTold = false; wind.t = 0; calmWind(); const S = SEASONS[climate.id]; dress(S.dust); sun.color.set(S.sun); env.group.userData.tileMat.color.set(S.floor); }
   function updateClimate(dt) {
     if (!ticking || filled.length >= stage.need) { calmWind(); wind.hold = 0; return; }
@@ -2084,8 +2084,22 @@ async function start() {
       if (climate.heal) gain(climate.heal * dt);
       if (climate.chill && energy > CHILL_STOP) energy = Math.max(CHILL_STOP, energy - climate.chill * dt);
     }
+    if (climate.rain) updateRain(dt);
     if (climate.gust) updateWind(dt); else wind.hold = 0;
-    if (!airTold && climate.tell && (stage.climate.seasons || airT > 5) && performance.now() > bannerUntil) { airTold = true; tell(climate.tell); }
+    if (!airTold && climate.tell && (stage.climate.seasons || airT > (climate.rain ? 8 : 5)) && performance.now() > bannerUntil) { airTold = true; tell(climate.tell); }
+  }
+  // 비: 우비를 안 입었으면 RAIN.every 초마다 방어력이 RAIN.def 씩 줄어듦. 기운을 받는 연출 동안에는 쉼
+  const rain = { t: 0, coat: null }, wet = () => !!climate.rain && !closet.wearing(RAIN.coat);
+  function updateRain(dt) {
+    const coat = !wet();
+    if (coat !== rain.coat && airT > 2 && performance.now() > bannerUntil) { rain.coat = coat; tell(coat ? '우비를 입어서 비를 맞아도 괜찮아요' : '비를 맞으면 방어력이 줄어요. 우비로 막아요'); }
+    if (coat) { rain.t = 0; return; }
+    if (['spill', 'energy', 'drop', 'doorScene'].includes(phase)) return;
+    rain.t += dt; if (rain.t < RAIN.every) return;
+    rain.t -= RAIN.every; if (guard <= 0) return;
+    guard = Math.max(0, guard - RAIN.def / heroStats().def); if (guard < 0.005) guard = 0;
+    gaugeHit('def'); gaugeEl.def.classList.remove('wet'); void gaugeEl.def.offsetWidth; gaugeEl.def.classList.add('wet');
+    if (!guard) { sfx.crackle(0.3); guardSay = true; }
   }
   function updateWind(dt) {
     wind.t += dt; wind.hold = Math.max(0, wind.hold - dt);
@@ -3114,7 +3128,7 @@ async function start() {
   drawXp();
   function updateLife(dt) {
     if (phase === 'play' && !down) gain(0.4 * dt / closet.stats().hp);
-    if (guardWait > 0) guardWait -= dt; else if (phase === 'play') guard = Math.min(1, guard + dt / GUARD_T);
+    if (guardWait > 0) guardWait -= dt; else if (phase === 'play' && !wet()) guard = Math.min(1, guard + dt / GUARD_T); // 비를 맞는 동안에는 차지 않음
     if (guardSay && phase === 'play' && !down) { guardSay = false; if (guard < 0.1) tell('방어력이 바닥났어요. 이제 맞으면 체력이 빠져요'); }
     dragRoom = Math.min(DRAG_MAX, dragRoom + DRAG_MAX * dt);
     updateSurge(dt); updateHearts(dt); drawGauges();

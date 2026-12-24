@@ -187,6 +187,7 @@
   @keyframes sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
   @media (prefers-reduced-motion: reduce) { #gauges.surge, #gauges.surge .up b, #gauges .hit, #gauges .hit i { animation: none; } }
   @media (max-height: 460px) { #gauges { padding: 4px 8px 4px 6px; gap: 3px; } #gauges .face { width: 32px; height: 32px; } #gauges .lvl p { gap: 4px; } }
+  #gauges .def { position: relative; } #gauges .def::after { content: '-1'; position: absolute; right: 2px; top: -3px; opacity: 0; font-size: 14px; color: #9fdcff; text-shadow: 0 0 3px #0e0b1c, 0 0 3px #0e0b1c, 0 0 3px #0e0b1c; } #gauges .wet::after { animation: wetdrop 1.3s ease-out; } @keyframes wetdrop { 0% { opacity: 0; transform: translateY(-6px); } 20%, 65% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(9px); } } /* 비를 맞아 방어력이 1 줄어듦 */
   #gauges .armored i { height: 14px; box-shadow: 0 0 0 1.5px #ffcf4d; }
   #items .item.good { background: #5a3a16e6; border-color: #ffcf4d; } #items .item.good.on { background: #ffd59e; border-color: #fff; }
   #closetq { margin: 0; width: var(--tool); height: var(--tool); box-sizing: border-box; padding: 0; display: grid; place-items: center; align-content: center; gap: 2px; font-size: 10.5px; font-weight: 700; line-height: 1.1;
@@ -380,7 +381,7 @@
     마나 음료 칸을 톡: 마시면 마나가 바로 가득 차요 (4단계부터 파란 가챠 캡슐에 하나씩)<br />
     방어력은 보호막이에요: 맞으면 방어력이 먼저 깎이고, 0이 되면 체력이 빠져요. 잠깐 안 맞으면 다시 차요<br />
     처음에는 체력 50%로 시작하고, 단계를 깨면 체력, 방어력, 공격력, 마나가 그대로 다음 단계로 이어져요. 라이프를 잃으면 다시 50%부터예요<br />
-    기후: 공간마다 날씨가 달라요. 바람이 불기 전에는 문 옆 풍향계가 방향과 세기를 알려 주고, 바람이 불면 공이 굴러가고, 비나 얼음에는 공이 미끄러지고, 춥거나 더우면 체력이 조금씩(30%까지만) 줄어요. 사탕 나라와 온천에서는 체력이 차요<br />
+    기후: 공간마다 날씨가 달라요. 바람이 불기 전에는 문 옆 풍향계가 방향과 세기를 알려 주고, 바람이 불면 공이 굴러가고, 비나 얼음에는 공이 미끄러지고, 비를 맞으면 5초마다 방어력이 1씩 줄고(우비를 입으면 괜찮아요), 춥거나 더우면 체력이 조금씩(30%까지만) 줄어요. 사탕 나라와 온천에서는 체력이 차요<br />
     문이 열리면 단계가 높을수록 금화를 더 받아요<br />
     바닥 밖으로 떨어지면 체력이 30% 줄고 방어력도 줄어요. 체력이 30%보다 적을 때 떨어지면 라이프가 하나 사라져요<br />
     무지개 7색 자연 기운: 흡수하면 종류마다 다른 게이지 두 개가 차오르고 자연의 힘이 일어나요<br />
@@ -449,6 +450,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261224j"></script>
+<script src="play.js?v=20261224k"></script>
 </body>
 </html>

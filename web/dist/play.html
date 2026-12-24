@@ -104,6 +104,8 @@
   @keyframes banner { 0% { opacity: 0; transform: translateY(10px); } 15%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; } }
   #fade { position: fixed; inset: 0; background: #fffdf6; opacity: 0; pointer-events: none; transition: opacity .8s ease; }
   #fade.on { opacity: 1; transition-duration: .9s; }
+  #ouch { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, #ff2f4fb0 100%); }
+  #ouch.on { animation: ouch 1s ease-out; } @keyframes ouch { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .hole.filled, #banner.show { animation: none; opacity: 1; } }
   .auto-note { font-size: 12px; margin-top: 6px; opacity: .75; }
   body.auto .auto-note { opacity: 1; color: #ffd59e; font-weight: 700; }
@@ -169,6 +171,7 @@
   #gauges div { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; line-height: 1; color: #f4eeff; } #gauges span { width: 42px; white-space: nowrap; }
   #gauges i { display: block; width: 78px; height: 9px; border-radius: 6px; background: #0e0b1c; overflow: hidden; } #gauges b { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--c); transition: width .25s; }
   #gauges .hp { --c: #ff8fb8; } #gauges .atk { --c: #ffc65c; } #gauges .def { --c: #8fe08a; } #gauges .mp { --c: #59b7ff; } #gauges .low { --c: #ff4f5e; }
+  #gauges .hp i { background: linear-gradient(90deg, #fff3c4 var(--lag, 0%), #0e0b1c var(--lag, 0%)); }
   #gauges .hit { animation: manalow .4s; } #gauges .hit i { animation: gaugehit .4s; } @keyframes gaugehit { 30% { box-shadow: 0 0 0 2px #fff; } }
   /* 캐릭터 레벨: 경험치 막대. 얻으면 반짝, 레벨이 오르면 줄 전체가 커졌다 돌아옴 */
   #gauges .lvl { --c: #c79bff; color: #ffe9a3; transform-origin: 0 50%; } #gauges .lvl.got i { animation: gaugehit .4s; }
@@ -378,7 +381,7 @@
     처음에는 체력 50%로 시작하고, 단계를 깨면 체력, 방어력, 공격력, 마나가 그대로 다음 단계로 이어져요. 라이프를 잃으면 다시 50%부터예요<br />
     기후: 공간마다 날씨가 달라요. 바람이 불기 전에는 문 옆 풍향계가 방향과 세기를 알려 주고, 바람이 불면 공이 굴러가고, 비나 얼음에는 공이 미끄러지고, 춥거나 더우면 체력이 조금씩(30%까지만) 줄어요. 사탕 나라와 온천에서는 체력이 차요<br />
     문이 열리면 단계가 높을수록 금화를 더 받아요<br />
-    바닥 밖으로 떨어지면 체력과 방어력이 함께 줄어요<br />
+    바닥 밖으로 떨어지면 체력이 30% 줄고 방어력도 줄어요. 체력이 30%보다 적을 때 떨어지면 라이프가 하나 사라져요<br />
     무지개 7색 자연 기운: 흡수하면 종류마다 다른 게이지 두 개가 차오르고 자연의 힘이 일어나요<br />
     <span style="color:#ff6a5f">●</span> 불 (체력, 공격력): 가까운 빈 공이 타서 터져요<br />
     <span style="color:#ff9a3c">●</span> 태양 (공격력, 방어력): 머리 위로 해가 떠올라요<br />
@@ -426,6 +429,7 @@
 <canvas id="coinfx" aria-hidden="true"></canvas>
 <div id="banner" aria-live="polite"></div>
 <div id="fade"></div>
+<div id="ouch"></div>
 <!-- 주인공의 말은 #speech(머리 위), 게임 안내는 #status(아래) -->
 <div id="speech" aria-live="polite"><span></span></div>
 <div id="status" role="status" aria-live="polite"></div>

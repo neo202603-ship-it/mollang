@@ -1292,22 +1292,25 @@ async function start() {
     }
     drawClock(t);
   }
-  function startTimeUp() {
-    dropHeld(); goal = null; sitT = null; standUp(); kbX = kbZ = 0; awlSpree = 0; scare = null; ex.press = 0;
+  // why: 'time' 시간이 다 됨, 'fall' 체력이 모자란 채로 밖으로 떨어짐
+  let lifeWhy = 'time';
+  function loseLife(why) {
+    lifeWhy = why; dropHeld(); goal = null; sitT = null; if (why !== 'fall') standUp(); kbX = kbZ = 0; awlSpree = 0; scare = null; ex.press = 0;
     if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
     forgetVitals(); phase = 'timeUp'; pt = 0; ticking = false; exMark.visible = qMark.visible = false; chara.setState('idle');
     setLives(lives - 1);
     if (!lives) localStorage.setItem(SAVE_KEY, '0');
     livesEl.classList.remove('lose'); void livesEl.offsetWidth; livesEl.classList.add('lose');
-    sfx.timeUp(); chara.poke(1); tell('시간이 다 됐어요'); say('앗, 벌써…?');
-    showBanner(lives ? `시간 끝!\n라이프가 ${lives}개 남았어\n${level + 1}단계를 다시 해 보자` : '라이프를 다 썼어!\n레벨, 꾸미기, 금화는 그대로 있어\n1단계부터 다시 가 보자');
+    sfx.timeUp(); chara.poke(1); if (why === 'fall') say('더는 못 버티겠어…'); else { tell('시간이 다 됐어요'); say('앗, 벌써…?'); }
+    showBanner(lives ? `${why === 'fall' ? '체력이 바닥났어!' : '시간 끝!'}\n라이프가 ${lives}개 남았어\n${level + 1}단계를 다시 해 보자` : '라이프를 다 썼어!\n레벨, 꾸미기, 금화는 그대로 있어\n1단계부터 다시 가 보자');
   }
   // 고개를 푹 숙이고 있다가 화면이 하얘지고, 다시 공간으로 떨어짐
   function timeUpStep(dt) {
     const k = Math.min(pt / 0.4, 1);
-    ex.headTilt = 0; ex.tilt = 0.16 * k; ex.press = 0.22 * k; ex.eyes = 1 - 0.75 * k; ex.headYaw = Math.sin(pt * 5) * 0.18 * k * Math.exp(-pt * 0.6);
+    if (lifeWhy === 'fall') lieFlat(1, 1);
+    else { ex.headTilt = 0; ex.tilt = 0.16 * k; ex.press = 0.22 * k; ex.eyes = 1 - 0.75 * k; ex.headYaw = Math.sin(pt * 5) * 0.18 * k * Math.exp(-pt * 0.6); }
     if (pt > 2.8) fadeEl.classList.add('on');
-    if (pt > 3.8) { ex.press = 0; if (!lives) { level = 0; setLives(LIVES); } fallIn(); }
+    if (pt > 3.8) { standUp(); if (!lives) { level = 0; setLives(LIVES); } fallIn(); }
   }
   // ── 공간 선물: 기운 상자를 직접 깰수록 별이 늘고, 별이 많을수록 귀한 꾸미기가 나옴
   let byHand = false; // 마지막으로 움직이게 한 것이 사람인지 (자동 진행이 켜지면 false)
@@ -2457,13 +2460,28 @@ async function start() {
     }
   }
   // ── 주인공이 바닥 끝 밖으로 떨어짐 (Neo): 가운데 빛기둥에서 툭 떨어져 체력과 방어력이 함께 줄고, 아래 물체를 밀어내며 철푸덕 자빠짐
-  const FALL_HP = 20, FALL_GUARD = 0.5; // 떨어진 값: 체력 20, 방어력은 가득의 절반 (보호막으로 막지 못함)
-  let heroOut = null;
+  // 떨어진 값 (Neo): 바닥에 닿는 순간 전체 체력의 30%. 남은 체력이 30%보다 적으면 라이프가 하나 사라짐. 방어력은 가득의 절반이 줄고, 보호막으로 체력을 막지 못함
+  const FALL_HP = 0.3, FALL_GUARD = 0.5;
+  function fallHurt() {
+    const dead = energy < FALL_HP - 1e-6;
+    hpLag = energy; hpLagWait = 0.45; // 줄어든 만큼이 잠깐 밝게 남았다가 스르르 사라짐
+    energy = dead ? 0 : Math.max(0, energy - FALL_HP); if (energy < 0.005) { energy = 0; down = true; }
+    guard = Math.max(0, guard - FALL_GUARD); guardWait = GUARD_WAIT; gaugeHit('hp'); gaugeHit('def');
+    ouchEl.classList.remove('on'); void ouchEl.offsetWidth; ouchEl.classList.add('on');
+    spillHearts(dead ? 12 : 7); sfx.part('key');
+    return dead;
+  }
+  let heroOut = null, touchedAt = -99; // touchedAt: 사람이 마지막으로 화면이나 키를 누른 때
+  for (const ev of ['pointerdown', 'pointerup', 'keydown', 'keyup']) window.addEventListener(ev, () => { touchedAt = clock; }, true);
   function edgeOut(vx, vz) {
     const r = Math.hypot(pos.x, pos.z);
     if (r < FLOOR_R - 0.52 || (vx * pos.x + vz * pos.z) / (r || 1) < 0.3) return false; // 끝에서 바깥쪽으로 밀릴 때만
-    if (heroOut || env.open >= 1 || doorOpening || ['fall', 'descend', 'land', 'enter', 'doorScene', 'drop', 'release', 'timeUp'].includes(phase)) {
-      const m = (FLOOR_R - 0.5) / r; pos.x *= m; pos.z *= m; return false;
+    // 기운을 다 모은 뒤에는 떨어지지 않음. 10초 넘게 아무도 만지지 않아 혼자 움직이는 중에 체력이 모자라면 끝에서 버팀 (안 보는 사이에 라이프를 잃지 않게)
+    const careful = clock - touchedAt > 10 && !pressing && energy < FALL_HP;
+    if (careful || heroOut || env.open >= 1 || doorOpening || filled.length >= stage.need || ['fall', 'descend', 'land', 'enter', 'doorScene', 'drop', 'release', 'timeUp'].includes(phase)) {
+      const m = (FLOOR_R - 0.5) / r; pos.x *= m; pos.z *= m;
+      if (careful && clock - lastFallSay > 4) { lastFallSay = clock; say('으앗, 떨어질 뻔했다!'); }
+      return false;
     }
     const nx = pos.x / r, nz = pos.z / r, out = Math.max(1.2, vx * nx + vz * nz);
     dropHeld(); goal = null; sitT = null; standUp(); kbX = kbZ = 0; awlSpree = 0; scare = null; ex.press = 0; ex.tilt = 0;
@@ -2497,12 +2515,13 @@ async function start() {
       for (const c of env.capsules) if (!c.opened && !c.away && !c.inBall && c.g.visible) { const dx = c.g.position.x - pos.x, dz = c.g.position.z - pos.z, d = Math.hypot(dx, dz); if (d < 0.7) { const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0; c.g.position.x = pos.x + nx * 0.7; c.g.position.z = pos.z + nz * 0.7; } }
       pushFromProps(pos, 0.3);
       chara.setState('idle'); h.st = 'flat'; h.land = 0;
-      tire(FALL_HP); guard = Math.max(0, guard - FALL_GUARD); guardWait = GUARD_WAIT; gaugeHit('hp'); gaugeHit('def');
-      say(['철푸덕!', '쿵! 아이고…', '털썩—!'][Math.floor(Math.random() * 3)]); tell('떨어져서 체력과 방어력이 줄었어요');
+      h.dead = fallHurt();
+      say(['철푸덕!', '쿵! 아이고…', '털썩—!'][Math.floor(Math.random() * 3)]); tell(h.dead ? '체력이 모자라서 라이프가 하나 사라져요' : '떨어져서 체력이 30% 줄었어요');
       return;
     }
     if (h.st === 'flat') { // 바로 철푸덕 누움 → 별이 빙글 → 영차
       h.land += dt; const hold = 1.6;
+      if (h.dead && h.land > 0.12 + hold - 0.1) { lightOpen(0); heroOut = null; loseLife('fall'); return; } // 누운 채로 화면이 하얘지고 다시 시작
       if (down && h.land > 0.12 + hold - 0.1) { lightOpen(0); heroOut = null; phase = 'rest'; pt = 0.3; restUp = 0; lieFlat(1, 1); say('힘이 다 빠졌다…'); return; } // 체력이 바닥났으면 누운 채로 쪽잠
       const a = Math.min(h.land / 0.12, 1), up = h.land > 0.12 + hold ? Math.min((h.land - 0.12 - hold) / 0.3, 1) : 0;
       lieFlat(a * (1 - up), h.land > 0.12 && up < 1 ? 1 - up : 0);
@@ -2912,6 +2931,33 @@ async function start() {
     speechEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     speechEl.style.setProperty('--tail', `${clamp(ax - x, 18, w - 18).toFixed(1)}px`); // 꼬리는 늘 머리 쪽
   }
+  // 떨어져서 체력이 줄어드는 효과 (Neo): 막대에서 줄어든 만큼이 밝게 남았다가 사라지고, 화면 가장자리가 붉어지고, 몸에서 하트가 쏟아짐
+  let hpLag = 0, hpLagWait = 0, heartTex = null; // hpLag: 줄어들기 전 체력에서 지금 체력까지 따라 내려옴
+  const hearts = [], ouchEl = document.querySelector('#ouch'), hpTrack = document.querySelector('#gauges .hp i');
+  function spillHearts(n) {
+    if (!heartTex) {
+      const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+      g.beginPath(); g.moveTo(32, 54); g.bezierCurveTo(2, 34, 6, 10, 20, 10); g.bezierCurveTo(27, 10, 32, 16, 32, 20); g.bezierCurveTo(32, 16, 37, 10, 44, 10); g.bezierCurveTo(58, 10, 62, 34, 32, 54); g.closePath();
+      g.lineWidth = 6; g.strokeStyle = '#3a2a2e'; g.stroke(); g.fillStyle = '#ff5f8a'; g.fill();
+      g.lineWidth = 4; g.lineJoin = 'round'; g.beginPath(); g.moveTo(32, 18); g.lineTo(26, 28); g.lineTo(37, 34); g.lineTo(31, 46); g.stroke(); // 금 간 하트
+      heartTex = new THREE.CanvasTexture(c); heartTex.colorSpace = THREE.SRGBColorSpace;
+    }
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })), a = (i / n) * Math.PI * 2 + Math.random() * 0.5, sp = 0.9 + Math.random() * 0.7;
+      m.renderOrder = 23; m.scale.setScalar(0.2 + Math.random() * 0.08); m.position.set(pos.x, 0.45, pos.z); scene.add(m);
+      hearts.push({ m, vx: Math.cos(a) * sp, vz: Math.sin(a) * sp, vy: 2.6 + Math.random() * 1.2, t: 0 });
+    }
+  }
+  function updateHearts(dt) {
+    for (let i = hearts.length - 1; i >= 0; i--) {
+      const h = hearts[i]; h.t += dt; h.vy -= 6.5 * dt;
+      h.m.position.x += h.vx * dt; h.m.position.z += h.vz * dt; h.m.position.y = Math.max(0.1, h.m.position.y + h.vy * dt);
+      h.m.material.opacity = THREE.MathUtils.clamp((1.5 - h.t) / 0.5, 0, 1); h.m.material.rotation = Math.sin(h.t * 7 + i) * 0.3;
+      if (h.t > 1.5) { scene.remove(h.m); h.m.material.dispose(); hearts.splice(i, 1); }
+    }
+    if (hpLag > energy) { if (hpLagWait > 0) hpLagWait -= dt; else hpLag -= dt * 0.45; }
+    if (hpLag < energy) hpLag = energy;
+  }
   function tire(n) { energy = Math.max(0, energy - n / closet.stats().hp); if (energy <= 0) down = true; }
   // 보호막: 방어력 1이 데미지 GUARD_HP 만큼 막음. 맞고 나서 GUARD_WAIT 초 쉬면 GUARD_T 초에 걸쳐 가득까지 다시 참
   const GUARD_HP = 3, GUARD_WAIT = 4, GUARD_T = 20;
@@ -2995,6 +3041,7 @@ async function start() {
     const st = heroStats(), v = { hp: energy, atk: Math.min(1, st.atk / BEST.atk), def: guard };
     for (const k in boost) gaugeEl[k].classList.toggle('boost', boost[k] > 0.02);
     gaugeEl.def.classList.toggle('armored', closet.bags.guarded(level)); // 방패를 쓰면 막대도 두꺼워짐
+    { const lag = Math.round(hpLag > energy ? hpLag * 100 : 0); if (lag !== gaugeNow.lag) { gaugeNow.lag = lag; hpTrack.style.setProperty('--lag', lag + '%'); } } // 막 줄어든 만큼
     for (const k in v) { const n = Math.round(v[k] * 100); if (n === gaugeNow[k]) continue; gaugeNow[k] = n; gaugeEl[k].querySelector('b').style.width = n + '%'; if (k !== 'atk') gaugeEl[k].classList.toggle('low', n <= 25); }
   }
   // ── 캐릭터 레벨 (hero-level.js): 경험치는 바로 저장되고, 레벨 업 축하는 다른 연출이 끝난 뒤에 함
@@ -3070,16 +3117,17 @@ async function start() {
     if (guardWait > 0) guardWait -= dt; else if (phase === 'play') guard = Math.min(1, guard + dt / GUARD_T);
     if (guardSay && phase === 'play' && !down) { guardSay = false; if (guard < 0.1) tell('방어력이 바닥났어요. 이제 맞으면 체력이 빠져요'); }
     dragRoom = Math.min(DRAG_MAX, dragRoom + DRAG_MAX * dt);
-    updateSurge(dt); drawGauges();
+    updateSurge(dt); updateHearts(dt); drawGauges();
     // 머리 위 막대는 늘 보임 (Neo). 문 너머로 사라질 때만 숨김. 체력이 차오를 땐 통통 커졌다 돌아옴
     lifeBar.sp.visible = phase !== 'enter';
     const puff = surge && surge.t > 0 && surge.e.fill.includes('hp') ? 1 + 0.18 * Math.sin(Math.min(surge.t / SURGE_T, 1) * Math.PI) : 1;
     lifeBar.sp.scale.set(0.8 * puff, 0.2 * puff, 1);
-    const v = Math.round(energy * 100), gv = Math.round(guard * 100), key = v * 1000 + gv;
+    const v = Math.round(energy * 100), gv = Math.round(guard * 100), lag = hpLag > energy ? Math.round(hpLag * 100) : 0, key = (lag * 1000 + v) * 1000 + gv;
     if (key !== lifeBar.shown) {
       lifeBar.shown = key;
       const g = lifeBar.g; g.clearRect(0, 0, 256, 64);
       g.fillStyle = 'rgba(58,42,74,0.9)'; g.beginPath(); g.roundRect(4, 12, 248, 44, 22); g.fill();
+      if (lag > v) { g.fillStyle = '#fff3c4'; g.beginPath(); g.roundRect(11, 19, Math.max(20, 234 * hpLag), 20, 10); g.fill(); } // 막 줄어든 만큼
       if (v > 0) { g.fillStyle = v > 25 ? '#ff8fb8' : '#ff5f6b'; g.beginPath(); g.roundRect(11, 19, Math.max(20, 234 * energy), 20, 10); g.fill(); }
       if (gv > 0) { g.fillStyle = '#8fe08a'; g.beginPath(); g.roundRect(16, 42, Math.max(8, 224 * guard), 8, 4); g.fill(); } // 아래 가는 줄은 방어력(보호막)
       lifeBar.tex.needsUpdate = true;
@@ -5393,7 +5441,7 @@ async function start() {
   function step(dt, t) {
     clock = t;
     pt += dt;
-    if (ticking && timeLeft <= 0 && phase === 'play' && filled.length < stage.need && !energyComing()) startTimeUp();
+    if (ticking && timeLeft <= 0 && phase === 'play' && filled.length < stage.need && !energyComing()) loseLife('time');
     if (phase === 'heroOut') {
       heroOutStep(dt, t);
     } else if (phase === 'descend') {

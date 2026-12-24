@@ -142,6 +142,7 @@
   @keyframes readyglow { 0%, 100% { box-shadow: 0 0 8px 2px #ffe45c99; } 50% { box-shadow: 0 0 0 2px #ffe45c, 0 0 18px 7px #ffe45ccc; } }
   @keyframes readyshine { 0% { transform: translateX(-90%); opacity: 1; } 45% { transform: translateX(90%); opacity: 1; } 46% { transform: translateX(-90%); } 90% { transform: translateX(90%); opacity: 1; } 100% { transform: translateX(90%); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { #spells .item.ready { animation: none; box-shadow: 0 0 0 2px #ffe45c, 0 0 14px 5px #ffe45ccc; } #spells .item.ready::before { animation: none; } }
+  #gauges .mp.locked { opacity: .5; } /* 마법 조각이 없으면 마나가 차지 않음 */
   #gauges .mp.shake { animation: manalow .4s; }
   @keyframes manalow { 25%, 75% { transform: translateX(-4px); } 50% { transform: translateX(4px); } }
   /* 게이지 아래부터 도구 위까지. 자리가 모자라면 옆 줄로 넘어감 */
@@ -390,7 +391,7 @@
     <span style="color:#4aa8ff">●</span> 물 (체력, 방어력): 물결이 빈 공을 밀어내요<br />
     <span style="color:#7f84ff">●</span> 바람 (체력, 방어력): 빈 공이 휘몰아쳐 날아가요<br />
     <span style="color:#c07aff">●</span> 달빛 (공격력, 방어력): 빈 공이 두둥실 떠올라요<br />
-    왼쪽 동그란 마법 버튼: 한 번 누르면 주인공 둘레에 바로 마법이 걸려요. 꾹 누르면 닿는 범위가 보여요. 마나가 가득 차야 쓸 수 있고(차는 동안은 흐리고, 쓸 수 있게 되면 반짝이며 켜져요), 쓰면 다시 처음부터 차요. 마나는 시간이 지나면 차고(1분에 가득), 마나 음료를 마시면 바로 가득 차요. 한 번 쓴 마법은 90초 동안 쉬어요<br />
+    왼쪽 동그란 마법 버튼: 한 번 누르면 주인공 둘레에 바로 마법이 걸려요. 꾹 누르면 닿는 범위가 보여요. 마나가 가득 차야 쓸 수 있고(차는 동안은 흐리고, 쓸 수 있게 되면 반짝이며 켜져요), 쓰면 다시 처음부터 차요. 마나는 마법서 조각을 하나라도 얻은 뒤부터 시간이 지나면 차고(1분에 가득), 마나 음료를 마시면 바로 가득 차요. 한 번 쓴 마법은 90초 동안 쉬어요<br />
     마법서 조각은 4, 7, 10단계부터 하나씩 나오고, 마법 레벨은 두 단계마다 하나씩 올라요(19단계에서 만렙). 마법은 주인공 둘레에 걸리고, 레벨과 체력이 높을수록 넓게(만렙에 체력 100%면 공간 전체), 레벨과 공격력이 높을수록 세게 걸려요. 쓰면 남은 체력이 절반으로 줄어요<br />
     물건이나 공을 톡: 다가가서 살펴보고 놀아요<br />
     몰랑이를 톡: 누른 부위마다 반응해요<br />
@@ -448,6 +449,6 @@
     gear.addEventListener('click', () => { set(panel.hidden); gear.blur(); });
   })();
 </script>
-<script src="play.js?v=20261224h"></script>
+<script src="play.js?v=20261224i"></script>
 </body>
 </html>

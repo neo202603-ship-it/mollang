@@ -2044,7 +2044,7 @@ async function start() {
     inv = MAGIC.filter((k) => closet.knows(k)); ammo = {}; // 모은 마법은 다음 공간에서도 그대로
     for (const [k, n] of cans) { inv.push(k); ammo[k] = n; }
     hornUses = 0; floorItems = []; renderItems();
-    clearMagic(); if (!carry) loadVitals(); saveVitals(); manaOn = false; showMana(true); // 몸 상태는 앞 단계에서 이어짐
+    clearMagic(); if (!carry) loadVitals(); if (!hasSpell()) mana = 0; saveVitals(); manaOn = false; showMana(true); // 몸 상태는 앞 단계에서 이어짐
     nature.clear(); { const bg = scene.background; nature.setLight(!!bg && bg.r * 0.3 + bg.g * 0.59 + bg.b * 0.11 > 0.55); }
     placeCubes(r);
     placeCapsules(r);
@@ -3660,7 +3660,7 @@ async function start() {
     lastInput = clock; goal = null; byHand = true;
     if (autoMode) { autoMode = false; document.body.classList.remove('auto'); }
     if (k === 'drink') { if (energy > 0.97) say('지금은 힘이 넘쳐! 지치면 마시자'); else startUse('drink'); return; }
-    if (k === 'manadrink') { if (hasMana()) say('마나가 벌써 가득해! 아껴 두자'); else { noteEl.classList.remove('on'); startUse(k); } return; }
+    if (k === 'manadrink') { if (!hasSpell()) say('마법 조각을 먼저 찾아야 해! 아껴 두자'); else if (hasMana()) say('마나가 벌써 가득해! 아껴 두자'); else { noteEl.classList.remove('on'); startUse(k); } return; }
     if (k === 'battery') { if (inv.includes('laser')) startUse('battery'); else say('레이저 총을 찾으면 끼우자!'); return; }
     if (equipped !== k) { equip(k); tell(k === 'springs' ? '스프링 신발: 한 번 더 누르면 점프해요' : `${ITEMS[k].name}: 한 번 더 누르면 써요`); chara.poke(0.4); return; }
     startUse(k);
@@ -4430,6 +4430,7 @@ async function start() {
   const CHANT_T = { lift: 1.35, squash: 1.35, gust: 1.9 }; // 준비 동작 시간
   let manaPour = 0; // 마나 음료를 마신 뒤 0.8초 동안 막대가 차오름
   let mana = 0, manaOn = false, manaShown = -1, chant = null;
+  const hasSpell = () => MAGIC.some((k) => inv.includes(k)); // 마법서 조각이 하나라도 있어야 마나가 참. 없으면 0에 머묾 (Neo)
   const hasMana = () => mana >= MANA.max, manaRate = () => (climate.mana ?? 1) * MANA.perSec; // 기후에 따라 조금 빨리 차는 공간이 있음
   // 쓴 마법은 COOL초 동안 쉼 (Neo). 다른 마법은 마나만 차면 쓸 수 있음. cool: 마법마다 남은 초
   const COOL = 90, cool = {};
@@ -4444,6 +4445,7 @@ async function start() {
   function showMana(force) {
     const v = Math.floor(mana); if (v === manaShown && !force) return;
     manaShown = v; manaEl.querySelector('b').style.width = v + '%';
+    manaEl.classList.toggle('locked', !hasSpell());
     let chime = false;
     for (const b of spellsEl ? spellsEl.children : []) {
       if (!b.dataset.k) continue;
@@ -4902,7 +4904,7 @@ async function start() {
     manaOn ||= phase === 'play'; // 떨어져 내려와 걸을 수 있게 된 때부터 차기 시작
     tickCool(dt);
     if (manaPour > 0) { manaPour -= dt / 0.8; mana = manaPour > 0 ? Math.min(MANA.max, mana + (MANA.max - mana) * Math.min(1, dt * 6)) : MANA.max; manaEl.classList.toggle('up', manaPour > 0); gaugesEl.classList.toggle('pour', manaPour > 0); showMana(); }
-    else if (manaOn && mana < MANA.max) { mana = Math.min(MANA.max, mana + manaRate() * dt); showMana(); }
+    else if (manaOn && mana < MANA.max && hasSpell()) { mana = Math.min(MANA.max, mana + manaRate() * dt); showMana(); }
     if (chant) { if (phase === 'useItem' && useKind === chant.k) chantStep(dt); else { const k = chant.k; endChant(true); if (byHand) wish = { k, until: clock + WISH_T }; } } // 끊기면 마나를 돌려받고, 직접 쓴 것이면 다시 씀. 도중에 놀라거나 넘어지면 마나를 돌려받음
     updateBlast(dt); updateMarks(dt); updateWish(dt); updateAim();
     // 상자가 깨지며 마법 몸짓이 먼저 끝난 경우에도 자세와 조각을 정리
